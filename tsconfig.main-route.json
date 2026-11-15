@@ -11,6 +11,9 @@
     "apps/web/src/components/reading-main-route-card.tsx",
     "apps/web/src/components/reading-explanation-workbench.tsx",
     "apps/web/src/components/local-reading-container.tsx",
+    "apps/web/src/components/reading-saved-main-route.tsx",
+    "apps/web/src/components/reading-saved-record.tsx",
+    "apps/web/src/pages/reading-reports-page.tsx",
     "apps/web/src/pages/dashboard-page.tsx"
   ]
 }

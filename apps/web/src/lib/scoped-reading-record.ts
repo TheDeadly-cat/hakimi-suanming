@@ -3,6 +3,8 @@ import { canonicalStringify } from "@hakimi/integrity";
 import { LOCAL_READING_SNAPSHOT_TAG } from "./local-reading-record";
 import { isPackedReadingSnapshot, unpackReadingSnapshot } from "./local-reading-snapshot-codec";
 import { decodeScopedReadingReport, isScopedReadingReport, SCOPED_READING_REPORT_TAG, type ScopedReadingReport } from "./scoped-reading-report";
+import { MAIN_ROUTE_READING_REPORT_TAG } from "./main-route-reading-report";
+import { assertMainRouteReadingRecordBinding, readMainRouteReadingRecord } from "./main-route-reading-record";
 
 export function assertScopedReadingRecordBinding(record: ResearchNoteRecord, report: ScopedReadingReport, revision?: RevisionRecord): void {
   if (!record.tags.includes(SCOPED_READING_REPORT_TAG) || !record.tags.includes(LOCAL_READING_SNAPSHOT_TAG)
@@ -41,15 +43,18 @@ export async function validateScopedReadingBackup(incoming: Pick<FullBackupPaylo
   const reportIds = new Set<string>();
   const attemptIds = new Set<string>();
   for (const note of incoming.researchNotes) {
-    const report = await readScopedReadingRecord(note);
+    const mainRoute = await readMainRouteReadingRecord(note);
+    const report = mainRoute ?? await readScopedReadingRecord(note);
     const existing = currentNotes.get(note.id);
-    if (existing && existing.body !== note.body && (report || existing.tags.includes(SCOPED_READING_REPORT_TAG))) {
+    if (existing && (existing.body !== note.body || mainRoute && canonicalStringify(existing) !== canonicalStringify(note))
+      && (report || existing.tags.includes(SCOPED_READING_REPORT_TAG) || existing.tags.includes(MAIN_ROUTE_READING_REPORT_TAG))) {
       throw new Error("备份中有同一记录 ID、不同内容的范围报告，已停止恢复；本机原报告不会被覆盖。");
     }
     if (!report) continue;
     const revision = revisions.get(report.source.revisionId);
     if (!revision) throw new Error("备份中的范围报告缺少所属资料修订，尚未恢复任何记录。");
-    assertScopedReadingRecordBinding(note, report, revision);
+    if (report.kind === "main_route_reading") assertMainRouteReadingRecordBinding(note, report, revision);
+    else assertScopedReadingRecordBinding(note, report, revision);
     if (reportIds.has(report.reportId) || attemptIds.has(report.saveAttemptId)) {
       throw new Error("备份包含重复的范围报告或保存尝试，已停止恢复，未创建重复报告。");
     }

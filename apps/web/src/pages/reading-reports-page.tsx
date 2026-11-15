@@ -5,6 +5,7 @@ import { caseRepository, researchRepository } from "@hakimi/storage";
 import { PageHeading } from "../components/page-heading";
 import { ReadingSavedRecord } from "../components/reading-saved-record";
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
+import { readMainRouteReadingRecordSummary } from "../lib/main-route-reading-record";
 import { AppLink, useAppLocation } from "../lib/router";
 import { safeVisibleErrorMessage, safeVisibleText } from "../lib/visible-text";
 import "./reading-reports-page.css";
@@ -49,10 +50,11 @@ export function ReadingReportsPage() {
     return () => { current = false; };
   }, [requestedCase, retry]);
   const groups = useMemo(() => state.groups.filter((group) => !query.trim()
-    || group.chart.alias.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), [state.groups, query]);
+    || group.chart.alias.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+    || group.reports.some(record => readMainRouteReadingRecordSummary(record)?.caseName.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))), [state.groups, query]);
   const total = state.groups.reduce((sum, group) => sum + group.reports.length, 0);
   return <div className="page page--reading-reports">
-    <PageHeading eyebrow="保存在本机" title="我的报告" description="点人名查看个人档案，也可直接打开完整报告或范围报告。未保存报告的正式命盘同样列在这里。"
+    <PageHeading eyebrow="保存在本机" title="我的报告" description="点人名查看个人档案，也可直接打开主走势快照、范围报告或完整报告。未保存报告的正式命盘同样列在这里。"
       actions={<><AppLink className="secondary-action" href="/cases">全部资料管理</AppLink><AppLink className="primary-action" href="/new">新建排盘</AppLink></>} />
     <p className="report-library-management-note">时辰待考、回收站和其他资料管理，请使用“全部资料管理”。</p>
     <div className="report-library-tools">
@@ -76,7 +78,7 @@ export function ReadingReportsPage() {
             {reports.slice(3).map((record) => <ReadingSavedRecord key={`${record.id}:${requestedReport ?? ""}`} record={record} defaultOpen={record.id === requestedReport} reportLabel={`${chart.alias} · 阅读报告`} />)}
           </details> : null}
         </>
-          : <p>这张命盘还没有保存报告。打开当前解读后，可以保存所选范围或完整报告。</p>}
+          : <p>这张命盘还没有保存报告。打开当前解读后，可以保存主走势、所选范围或完整报告。</p>}
       </section>)}
     </>}
   </div>;

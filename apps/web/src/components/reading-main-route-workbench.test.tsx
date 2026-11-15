@@ -264,15 +264,21 @@ describe("main-route integration in the reading workbench", () => {
     expect(onRequestYear).toHaveBeenLastCalledWith(2030);
   });
 
-  it("exposes scoped saving only after entering natal understanding, never labels three years as saved", () => {
-    const onSave = vi.fn(), onSelectionChange = vi.fn();
+  it("keeps whole-route snapshot saving distinct from the existing scope save", () => {
+    const onSave = vi.fn(), onSelectionChange = vi.fn(), onMainRouteSelectionChange = vi.fn();
     render(<ReadingExplanationWorkbench {...propsFor(scenario())} onSelectionChange={onSelectionChange}
+      onMainRouteSelectionChange={onMainRouteSelectionChange}
+      saveMainRouteAction={<button>保存测试主走势</button>}
       saveScopeAction={<button onClick={onSave}>保存测试范围</button>} />);
     expect(screen.queryByRole("button", { name: "保存测试范围" })).toBeNull();
+    expect(screen.getByRole("button", { name: "保存测试主走势" })).toBeTruthy();
     expect(onSelectionChange.mock.lastCall?.[0].isReady).toBe(false);
-    expect(screen.getByText(/范围快照不包含整条多年主线/)).toBeTruthy();
+    expect(onMainRouteSelectionChange.mock.lastCall?.[0]).toMatchObject({ isReady: true, model: { range: { mode: "three_years" } } });
+    expect(screen.getByText(/主走势快照保留上方所选时间范围的完整主线与年度依据/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "本命理解" }));
     expect(document.querySelector(".reading-main-route")).toBeNull();
+    expect(screen.queryByRole("button", { name: "保存测试主走势" })).toBeNull();
+    expect(onMainRouteSelectionChange.mock.lastCall?.[0]).toEqual({ model: null, isReady: false });
     expect(onSelectionChange.mock.lastCall?.[0]).toMatchObject({ topic: "summary", isReady: true });
     fireEvent.click(screen.getByRole("button", { name: "保存测试范围" }));
     expect(onSave).toHaveBeenCalledTimes(1);

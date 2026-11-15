@@ -7,11 +7,12 @@ import { decodeReadingReportBundle } from "../lib/local-reading-report-bundle";
 import { isPackedReadingSnapshot, unpackReadingSnapshot } from "../lib/local-reading-snapshot-codec";
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
 import { SCOPED_READING_REPORT_TAG } from "../lib/scoped-reading-report";
+import { MAIN_ROUTE_READING_REPORT_TAG } from "../lib/main-route-reading-report";
 import { frozenPlainConditionText, supportsFrozenPlainConditions } from "../lib/plain-reading-condition";
 import { safeVisibleErrorMessage } from "../lib/visible-text";
 import { readReadingNavigation, readingNavigationIdentity, readingTopicSelection, writeReadingNavigation,
   readReadingOverviewNavigation, writeReadingOverviewNavigation, type ReadingOverviewDetail } from "../lib/reading-navigation-context";
-import { buildMainRouteReading } from "../lib/main-route-reading";
+import { buildMainRouteReading, type MainRouteReading } from "../lib/main-route-reading";
 import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import type { LocalReadingTimeline } from "../lib/local-reading-timeline";
 import { ReadingMainRouteCard } from "./reading-main-route-card";
@@ -25,12 +26,15 @@ import "./reading-plain-summary.css";
 export interface ReadingNavigationSelection {
   topic: ReadingExplanationTopic; year?: number; comparisonYear?: number; branchId?: string; monthId?: string; isReady: boolean;
 }
+export interface MainRouteSaveSelection { model: MainRouteReading | null; isReady: boolean }
 interface Props {
   index: ReadingExplanationIndex; revision: RevisionRecord; records: ResearchNoteRecord[];
   onTimeUncertaintyChange?: (value: ReadingTimeUncertainty) => void;
   onRequestYear?: (year: number) => void; monthsLoading?: boolean; loading?: boolean;
   onSelectionChange?: (selection: ReadingNavigationSelection) => void;
+  onMainRouteSelectionChange?: (selection: MainRouteSaveSelection) => void;
   saveScopeAction?: ReactNode;
+  saveMainRouteAction?: ReactNode;
   mainRouteSource?: { caseName: string; annual: LocalAnnualOutlook | null; timeline: LocalReadingTimeline | null; includeHour: boolean; canEdit?: boolean };
 }
 const topics: { id: ReadingExplanationTopic; label: string }[] = [
@@ -97,7 +101,7 @@ export function ReadingExplanationWorkbench(props: Props) {
   return <ReadingExplanationContent key={identity} {...props} />;
 }
 
-function ReadingExplanationContent({ index, revision, records, onTimeUncertaintyChange, onRequestYear, onSelectionChange, saveScopeAction, mainRouteSource, monthsLoading, loading = false }: Props) {
+function ReadingExplanationContent({ index, revision, records, onTimeUncertaintyChange, onRequestYear, onSelectionChange, onMainRouteSelectionChange, saveScopeAction, saveMainRouteAction, mainRouteSource, monthsLoading, loading = false }: Props) {
   const componentId = useId();
   const [query, setQuery] = useState<ReadingExplanationQuery>(() => loading ? { topic: "summary" } : readReadingNavigation(index, revision));
   const [navigationRestored, setNavigationRestored] = useState(!loading);
@@ -142,7 +146,8 @@ function ReadingExplanationContent({ index, revision, records, onTimeUncertainty
   const [oldError, setOldError] = useState("");
   const [timeState, setTimeState] = useState<"idle" | "busy">("idle");
   const [timeError, setTimeError] = useState("");
-  const reports = records.filter(record => record.tags.includes(LOCAL_READING_SNAPSHOT_TAG) && !record.tags.includes(SCOPED_READING_REPORT_TAG));
+  const reports = records.filter(record => record.tags.includes(LOCAL_READING_SNAPSHOT_TAG)
+    && !record.tags.includes(SCOPED_READING_REPORT_TAG) && !record.tags.includes(MAIN_ROUTE_READING_REPORT_TAG));
   const oldRecord = reports.find(record => record.id === oldId);
   const oldKey = oldRecord ? `${oldRecord.id}:${oldRecord.editVersion}:${oldRecord.body}` : "";
   useEffect(() => {
@@ -176,6 +181,11 @@ function ReadingExplanationContent({ index, revision, records, onTimeUncertainty
     } catch (reason) { return { value: null, error: safeVisibleErrorMessage(reason, "当前人物与走势来源未能对应，请重新打开这份资料。") }; } },
   [revision, mainRouteSource?.annual, mainRouteSource?.timeline, mainRouteSource?.includeHour, index, query.year, query.branchId, overview.range]);
   const mainRoute = mainRouteResult.value;
+  useLayoutEffect(() => {
+    // Invalidate a confirmation before the changed selection becomes interactive.
+    onMainRouteSelectionChange?.({ model: mainVisible ? mainRoute : null,
+      isReady: mainVisible && navigationRestored && !loading && mainRoute?.status === "ready" });
+  }, [onMainRouteSelectionChange, mainRoute, mainVisible, navigationRestored, loading]);
   const validRouteDetail = routeDetail && mainRoute?.status === "ready"
     && routeDetail.year >= mainRoute.range.startYear! && routeDetail.year <= mainRoute.range.endYear!
     && (routeDetail.kind === "year" ? index.conclusions.some(item => item.scope.level === "year"
@@ -314,6 +324,7 @@ function ReadingExplanationContent({ index, revision, records, onTimeUncertainty
         setOverview(previous => ({ ...previous, view: "main" }));
         setRouteDetail({ kind: label === "转折前后" ? "turn" : "stage", year: first.year, label, periods }); onRequestYear?.(first.year);
       }} /> : null}
+    {mainVisible ? saveMainRouteAction : null}
     <h3 className="reading-navigation-heading" tabIndex={-1}>想先看什么</h3>
     {!mainVisible && mainReturn.current ? <button type="button" className="reading-return-button" onClick={() => {
       const previous = mainReturn.current; if (!previous) return;
@@ -338,7 +349,7 @@ function ReadingExplanationContent({ index, revision, records, onTimeUncertainty
     {!["summary", "uncertainty", "report_comparison"].includes(answer.topic) ? <ReadingBranchGuide index={index} branches={branches} selected={query.branchId}
       needed={answer.status === "needs_selection"}
       onChange={branchId => { setSelectedId(null); setQuery({ ...query, branchId, monthId: undefined }); }} /> : null}
-    {!mainVisible ? saveScopeAction : <p className="reading-explanation-limit">综合走势用于浏览时间变化。进入具体领域或月份后，可保存该范围；范围快照不包含整条多年主线。</p>}
+    {!mainVisible ? saveScopeAction : <p className="reading-explanation-limit">主走势快照保留上方所选时间范围的完整主线与年度依据；进入具体领域或月份后，也可单独保存该范围。</p>}
     {mainVisible && validRouteDetail ? <section className="reading-route-detail" aria-label="所选年份原结论" ref={routeDetailRef} tabIndex={-1}>
       <h3>{validRouteDetail.label ?? `${validRouteDetail.year} 年重点`}</h3>
       {validRouteDetail.periods?.map((period, n) => <p key={n}>{formatTime(period.startInstant)}起至{formatTime(period.endExclusiveInstant)}前（北京时间）</p>)}

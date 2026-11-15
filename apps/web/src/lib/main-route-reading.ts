@@ -6,7 +6,7 @@ import { buildReadingTimeline, type LocalReadingTimeline, type ReadingTimelineBr
 import { plainYearPeriods, plainYearTopic } from "./plain-year-overview";
 import { readingDirectionLabel, validateReadingExplanationIndex, type ReadingExplanationIndex } from "./reading-explanation-index";
 
-export const MAIN_ROUTE_READING_VERSION = "hakimi.main-route-reading/0.1.0" as const;
+export const MAIN_ROUTE_READING_VERSION = "hakimi.main-route-reading/0.1.1" as const;
 export type MainRouteRange = "year" | "three_years" | "ten_years";
 export type MainRouteState = "favorable" | "opportunity" | "caution" | "mixed" | "theme" | "unclear";
 export interface MainRouteTarget { year: number; branchId: ReadingTimelineBranchId; startInstant: string; endExclusiveInstant: string }
@@ -296,6 +296,6 @@ export function buildMainRouteReading(input: MainRouteReadingInput): MainRouteRe
     keyConditionPlain: plainKeyCondition(firstSource, keyCondition), conditions,
     branches, selectedBranchId: chosen, assumption: chosen && chosen !== "locked" ? `按${chosen === "forward" ? "顺行" : "逆行"}假设` : null,
     stages, gaps, turningPoints, nextTurningPoint, primaryYear: first?.target.year ?? null, domainNotes: notes,
-    limitations: unique([...timeline.limitations, ...annual.limitations, "本次主判断是当前规则支持的定性路线，不是现实事件概率。", "这里没有保存整条主线；年份与领域详情仍按明确范围保存。"])
+    limitations: unique([...timeline.limitations, ...annual.limitations, "本次主判断是当前规则支持的定性路线，不是现实事件概率。", "主走势快照保存所选时间范围的主判断与年度依据；月份详情须另按明确范围保存。"])
   };
 }
