@@ -383,4 +383,3 @@ export async function decodeMainRouteReadingReport(value: string): Promise<MainR
     await verifyHashes(report); return freeze(report);
   } catch { return fail(); }
 }
-
