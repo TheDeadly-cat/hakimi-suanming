@@ -1,0 +1,12 @@
+.reading-chart-topics { margin-block: 20px; }
+.reading-chart-topics > h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.reading-chart-topics__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.reading-chart-topics__buttons button {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 1em;
+  min-height: 44px; padding: 8px 14px; border: 1px solid var(--reading-line, #d1dcd6); border-radius: 6px;
+  background: var(--reading-paper, #fbfaf6); color: var(--reading-jade, #216b61); font: inherit; cursor: pointer;
+}
+.reading-chart-topics :is(button, a, summary):focus-visible { outline: 3px solid #216b61; outline-offset: 2px; }
+.reading-chart-topics__buttons button[aria-expanded="true"] { background: var(--reading-jade, #216b61); color: white; }
+.reading-chart-topics > [role="region"]:not([hidden]) { margin-top: 12px; padding: 16px; border: 1px solid var(--reading-line, #d1dcd6); border-radius: 8px; }
+.reading-chart-example-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--reading-jade, #216b61); text-underline-offset: 3px; }

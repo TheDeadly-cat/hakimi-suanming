@@ -43,7 +43,7 @@ import { annualEventCompositionChoices } from "../lib/local-annual-event-composi
 import { buildAnnualMonthStory, LOCAL_ANNUAL_MONTH_STORY_VERSION, type LocalAnnualMonthStory } from "../lib/local-annual-month-story";
 import { annualMonthStoryEntries, annualMonthStorySubjectId, annualMonthStoryFeedbackText, annualMonthStoryFeedbackVersions } from "../lib/local-annual-month-story-record";
 import { buildLocalReadingFeedback, LOCAL_READING_FEEDBACK_TAG, LOCAL_READING_SNAPSHOT_TAG, type LocalReadingAnnualScenarios } from "../lib/local-reading-record";
-import { buildLocalReadingReport, LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-edition";
+import { LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-version";
 import { buildReadingExplanationIndex, type ReadingTimeUncertainty, type ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { ReadingExplanationWorkbench, type ReadingNavigationSelection, type MainRouteSaveSelection } from "./reading-explanation-workbench";
 import { readReadingNavigationYearSeed } from "../lib/reading-navigation-context";
@@ -71,6 +71,7 @@ import { PreparedFileDeliveryDialog, type PreparedFileArtifact } from "./prepare
 import { DetailedOutlookPanel } from "./detailed-outlook-panel";
 import { ReadingSectionNavigation } from "./reading-section-navigation";
 import { ReadingSavedRecord } from "./reading-saved-record";
+import { ReadingChartTopics } from "./reading-chart-topics";
 import { PersonalReadingProvider, PersonalReadingOverview } from "./personal-reading-note";
 import { ContextualReadingProvider } from "./contextual-reading-provider";
 import { ReadingContextPanel } from "./reading-context-panel";
@@ -79,6 +80,7 @@ import mountainsUrl from "../assets/reading-mountains-v1.png";
 import "./local-reading-container.css";
 
 export interface MainRoutePreviewInput {
+  chartTopics?: ReactNode;
   revision: RevisionRecord;
   index: ReadingExplanationIndex | null;
   annual: LocalAnnualOutlook | null;
@@ -92,7 +94,7 @@ export interface MainRoutePreviewInput {
 type Props = {
   revision: RevisionRecord;
   caseName: string;
-} & ({ example: true; readOnly: true } | {
+} & ({ example: true; readOnly: true; dayStarsExample?: boolean } | {
   example?: false;
   readOnly: boolean;
   onEditBirthData: () => void;
@@ -974,7 +976,10 @@ function LocalReadingContent(props: Props) {
     try {
       timing?.count({ plannedYears: annual.years.length, readyYearsBefore: monthPreparation.ready().length });
       timing?.end(); // preconditions stop immediately before the complete month wait.
-      const allKeyMonths = timing ? await timing.measureAsync("month_preparation", () => monthPreparation.all()) : await monthPreparation.all();
+      const [{ buildLocalReadingReport }, allKeyMonths] = await Promise.all([
+        import("../lib/local-reading-edition"),
+        timing ? timing.measureAsync("month_preparation", () => monthPreparation.all()) : monthPreparation.all()
+      ]);
       timing?.count({ preparedYears: allKeyMonths.length, preparedMonths: allKeyMonths.reduce((sum, item) => sum + item.monthly.months.length, 0) });
       if (!active.current || currentReportInput.current !== reportInputToken) throw new Error("准备期间命盘、背景或年份已变化，本次没有保存旧请求；请在当前页面重新操作。");
       if (allKeyMonths.length !== annual.years.length || annual.years.some(year => !allKeyMonths.some(prepared => prepared.year === year.year))) {
@@ -1044,18 +1049,22 @@ function LocalReadingContent(props: Props) {
 
   if (!assessment) return <section className="reading-unavailable" role="alert"><h1>命局解读暂不可用</h1>
     <p>{assessmentResult.error}</p>{!props.example && <button className="secondary-action" onClick={props.onOpenDetails}>查看原始命盘</button>}</section>;
+  const chartTopics = <ReadingChartTopics key={revision.id} revision={revision} guidance={comprehensive?.usefulGuidance}
+    sample={props.example ? (props.dayStarsExample ? "day-stars" : "intro") : undefined} />;
   if (props.example) {
     const error = comprehensiveResult.error ?? annualError ?? lifeError ?? monthlyError ?? personalError ?? contextError
       ?? contextualResult.error ?? storyError ?? timelineResult.error ?? briefResult.error ?? explanationResult.error ?? keyMonthError;
     if (error) return <p role="alert">{error}</p>;
     if (!displayedExplanation) return <p role="status">正在打开示例解读…</p>;
-    return <div className="chart-reading-workbench"><ReadingExplanationWorkbench example index={displayedExplanation} revision={revision}
+    return <div className="chart-reading-workbench">
+      {props.dayStarsExample ? chartTopics : null}
+      <ReadingExplanationWorkbench example index={displayedExplanation} revision={revision} chartTopics={props.dayStarsExample ? undefined : chartTopics}
       mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour }}
       records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear}
       monthsLoading={keyMonthLoading} loading={!explanationResult.value || reportLoading} /></div>;
   }
   if (props.renderMainRoutePreview) return props.renderMainRoutePreview({
-    revision, index: explanationResult.value, annual, timeline, includeHour: assessment.sourceBinding.includeHour,
+    revision, index: explanationResult.value, annual, timeline, chartTopics, includeHour: assessment.sourceBinding.includeHour,
     loading: reportLoading || keyMonthLoading || !explanationResult.value,
     error: comprehensiveResult.error ?? annualError ?? lifeError ?? monthlyError ?? personalError ?? contextError
       ?? contextualResult.error ?? storyError ?? timelineResult.error ?? briefResult.error ?? explanationResult.error ?? keyMonthError,
@@ -1091,7 +1100,7 @@ function LocalReadingContent(props: Props) {
     {!displayedExplanation && <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />}
     <ChartReadingWorkbench revision={revision} caseName={props.caseName} assessment={assessment}
       comprehensive={comprehensive} synthesis={synthesis} briefReport={briefResult.value} priorities={priorities} annualEvents={annualEvents}
-      explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision}
+      explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision} chartTopics={chartTopics}
         mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour, canEdit: !props.readOnly }}
         records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear} monthsLoading={keyMonthLoading}
         onSelectionChange={setReadingSelection}

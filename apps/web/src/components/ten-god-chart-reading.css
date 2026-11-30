@@ -1,0 +1,22 @@
+.ten-god-chart-reading { min-width: 0; line-height: 1.7; }
+.ten-god-chart-reading p { margin: .4rem 0 .7rem; overflow-wrap: anywhere; }
+.ten-god-choices { display: flex; flex-wrap: wrap; gap: .4rem; margin: .85rem 0; }
+.ten-god-choices button {
+  display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; padding: .35rem .75rem;
+  color: var(--reading-jade, #235d54); background: var(--reading-paper, #fff);
+  border: 1px solid var(--reading-line, #a4b9b2); border-radius: .4rem; font: inherit; cursor: pointer;
+}
+.ten-god-choices button[aria-pressed="true"] { color: #fff; background: #205a50; border-color: #205a50; font-weight: 650; }
+.ten-god-choices button:focus-visible, .ten-god-selected summary:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.ten-god-choices small { font-size: .8em; }
+.ten-god-selected h4 { font-size: 1.12rem; margin: .9rem 0 .2rem; }
+.ten-god-pillar { padding: .5rem 0; border-bottom: 1px solid var(--reading-line, #d1dcd7); }
+.ten-god-pillar h5 { margin: 0; font: inherit; font-weight: 650; }
+.ten-god-pillar p { margin: .15rem 0; }
+.ten-god-selected details { margin-top: .5rem; }
+.ten-god-selected summary { min-height: 44px; padding: .48rem 0; cursor: pointer; }
+.ten-god-balance { margin-top: .85rem; }
+.ten-god-balance h5 { margin: 0; font: inherit; font-weight: 650; }
+@media (forced-colors: active) {
+  .ten-god-choices button[aria-pressed="true"] { border: 3px double ButtonText; }
+}

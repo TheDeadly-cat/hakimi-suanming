@@ -46,7 +46,7 @@ describe("research journal complete reading records", () => {
       expect(within(scopedArticle).queryByRole("button", { name: "编辑笔记" })).toBeNull();
       expect(within(scopedArticle).getByRole("button", { name: "归档笔记" })).toBeTruthy();
       expect(scopedArticle.textContent).not.toContain(scoped.body);
-      await userEvent.click(within(scopedArticle).getByText("范围报告", { exact: true }));
+      await userEvent.click(within(scopedArticle).getByText("专题解读", { exact: true }));
       expect(await within(scopedArticle).findByRole("alert")).toBeTruthy();
       expect((await repository.listResearchNotesByCase(revision.caseId)).find(item => item.id === scoped.id)?.body).toBe(scoped.body);
       await userEvent.click(within(packedArticle).getByText("解读快照", { exact: true }));

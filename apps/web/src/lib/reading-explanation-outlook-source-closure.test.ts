@@ -7,6 +7,7 @@ import { buildBaziComprehensiveReading } from "../../../../packages/bazi-interpr
 import { OUTLOOK_CLASSICAL_SOURCES, OUTLOOK_CLASSICAL_SOURCES_VERSION } from "../../../../packages/bazi-interpretation/src/outlook-classical-sources";
 import { buildLocalAnnualOutlookRange } from "./local-annual-outlook";
 import { buildAnnualDomainReading, ANNUAL_DOMAIN_READING_VERSION } from "./local-annual-domain-reading";
+import { ANNUAL_RELATIONSHIP_TIMING_SOURCES, ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION } from "./annual-relationship-timing-sources";
 import { buildReadingAnnualEvents } from "./local-annual-event-record";
 import { buildReadingAnnualLifeStories } from "./annual-life-story";
 import { buildReadingSynthesis } from "./local-reading-synthesis";
@@ -42,11 +43,18 @@ beforeAll(async () => {
 
 it("includes only real catalog entries referenced by the original outlook rules, without inventing sentence-level citation support", () => {
   const required = new Set(index.conclusions.flatMap(item => item.evidence.ruleApplications.flatMap(rule => rule.sourceIds)));
-  const expected = OUTLOOK_CLASSICAL_SOURCES.filter(source => required.has(source.id) && !originalSourceIds.has(source.id));
+  const catalogs = [...OUTLOOK_CLASSICAL_SOURCES, ...ANNUAL_RELATIONSHIP_TIMING_SOURCES];
+  const expected = catalogs.filter(source => required.has(source.id) && !originalSourceIds.has(source.id));
   const added = index.sources.filter(source => !originalSourceIds.has(source.id));
   expect(added).toEqual(expected.map(({ id, title, url, locator, excerpt, interpretation }) => ({ id, title, url, locator, excerpt, interpretation })));
-  expect(added.map(source => source.id)).toContain("outlook-zq-luck");
-  expect(added.length).toBeLessThan(OUTLOOK_CLASSICAL_SOURCES.length);
+  const relationSource = "relationship-timing-zq-luck-objects";
+  expect(added.map(source => source.id).sort()).toEqual(["outlook-zq-luck", relationSource]);
+  const relationship = index.conclusions.find(item => item.domain === "relationship"
+    && item.evidence.ruleApplications.some(rule => rule.sourceIds.includes(relationSource)))!;
+  expect(relationship.sourceVersions).toContain(ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION);
+  expect(index.sourceSnapshot.sourceVersions).toContain(ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION);
+  expect(relationship.evidence.citations).not.toContain(relationSource);
+  expect(index.citationBindings.some(binding => binding.conclusionId === relationship.stableId && binding.sourceId === relationSource)).toBe(false);
   const wealth = index.conclusions.find(item => item.domain === "wealth" && item.scope.level === "year")!;
   expect(wealth.evidence.ruleApplications.filter(rule => rule.sourceIds.includes("outlook-zq-luck")).map(rule => rule.ruleId))
     .toEqual(expect.arrayContaining(["role-rob", "role-resource", "hidden-is-auxiliary", "independent-event-evidence"]));

@@ -1,0 +1,40 @@
+.reading-relationship-stars {
+  display: grid;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.reading-relationship-stars h3,
+.reading-relationship-stars p,
+.reading-relationship-stars ul {
+  margin: 0;
+}
+
+.reading-relationship-stars section,
+.reading-relationship-stars ul,
+.reading-relationship-sources {
+  display: grid;
+  gap: .4rem;
+}
+
+.reading-relationship-stars h3 {
+  font-size: 1.1rem;
+  color: var(--jade-750);
+}
+
+.reading-relationship-stars ul {
+  list-style: none;
+  padding: 0 0 0 .8rem;
+  border-inline-start: 2px solid var(--line-200);
+}
+
+.reading-relationship-stars summary {
+  cursor: pointer;
+  color: var(--jade-750);
+  padding-block: .35rem;
+}
+
+.reading-relationship-stars details > p,
+.reading-relationship-sources {
+  margin-block-start: .5rem;
+}

@@ -22,6 +22,8 @@ import { composeAnnualEvents, annualEventCompositionSubjectId } from "./local-an
 import { buildMonthReadingRhythm, MONTH_READING_RHYTHM_VERSION } from "./local-month-reading-rhythm";
 import { buildBriefReadingReport, type BriefReadingReport } from "./brief-reading-report";
 import { appendReadingExplanationIndex, buildReadingExplanationIndex } from "./reading-explanation-index";
+import { buildReadingRelationshipStarsMarkdown } from "./natal-relationship-stars";
+import { formatTenGodChartReadingMarkdown } from "./ten-god-chart-reading";
 
 import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 export { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
@@ -579,6 +581,10 @@ export function buildLocalReadingReport(assessment: BaziPreliminaryAssessment, a
     detailed: buildDetailedReadingReport(assessment,annual,extras), brief: buildBriefReadingReport(assessment,annual,extras)
   }));
   if(!brief)return detailed;
+  const chartReading = extras.sourceRevision ? [
+    buildReadingRelationshipStarsMarkdown(extras.sourceRevision),
+    formatTenGodChartReadingMarkdown(extras.sourceRevision, extras.comprehensive?.usefulGuidance)
+  ].join("\n\n") : "";
   const archive = measure("evidence_index", () => {
     const explanation = extras.sourceRevision ? buildReadingExplanationIndex({ report: brief, revision: extras.sourceRevision,
     assessment, synthesis: extras.synthesis, context: extras.contextual?.contextSource ?? null,
@@ -589,7 +595,7 @@ export function buildLocalReadingReport(assessment: BaziPreliminaryAssessment, a
   return measure("report_generation", () => {
   const personal=brief.personalTexts.length?brief.personalTexts.flatMap((entry,index)=>[`### 个人原文${index+1} · ${entry.title.replace(/[\r\n]+/gu," ")}`,personalBlock(entry.text)]):["当前主报告没有已采用的个人修订原文。"];
   return {version:LOCAL_READING_EDITION_VERSION,archive,reading:["# 命理解读 · 大白话完整解读",brief.plainReading?.metrics.estimateNote ?? brief.metrics.estimateNote,brief.plainReading?.bodyText ?? brief.bodyText,
-    "## 已采用的个人修订原文",...personal,"## 完整详细阅读（按需展开）",`主报告版本：${brief.version}；来源版本：${brief.sourceVersions.join("、")}`,
+    chartReading,"## 已采用的个人修订原文",...personal,"## 完整详细阅读（按需展开）",`主报告版本：${brief.version}；来源版本：${brief.sourceVersions.join("、")}`,
     ...adoptedConclusionAndMonthEvidence(brief,detailed.archive),...briefEventEvidence(brief,detailed.archive),nestDetailedReading(detailed.reading)].join("\n\n")};
   });
 }

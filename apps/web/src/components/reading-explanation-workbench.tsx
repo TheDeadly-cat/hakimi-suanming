@@ -31,6 +31,7 @@ export interface MainRouteSaveSelection { model: MainRouteReading | null; isRead
 interface Props {
   index: ReadingExplanationIndex; revision: RevisionRecord; records: ResearchNoteRecord[];
   example?: boolean;
+  chartTopics?: ReactNode;
   onTimeUncertaintyChange?: (value: ReadingTimeUncertainty) => void;
   onRequestYear?: (year: number) => void; monthsLoading?: boolean; loading?: boolean;
   onSelectionChange?: (selection: ReadingNavigationSelection) => void;
@@ -123,7 +124,7 @@ export function ReadingExplanationWorkbench(props: Props) {
   return <ReadingExplanationContent key={identity} {...props} />;
 }
 
-function ReadingExplanationContent({ index, revision, records, example = false, onTimeUncertaintyChange, onRequestYear, onSelectionChange, onMainRouteSelectionChange, saveScopeAction, saveMainRouteAction, mainRouteSource, monthsLoading, loading = false }: Props) {
+function ReadingExplanationContent({ index, revision, records, example = false, chartTopics, onTimeUncertaintyChange, onRequestYear, onSelectionChange, onMainRouteSelectionChange, saveScopeAction, saveMainRouteAction, mainRouteSource, monthsLoading, loading = false }: Props) {
   const componentId = useId();
   const [query, setQuery] = useState<ReadingExplanationQuery>(() => loading || example ? { topic: "summary" } : readReadingNavigation(index, revision));
   const [navigationRestored, setNavigationRestored] = useState(example || !loading);
@@ -405,6 +406,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       }}>
       {detailPanel}
       {saveMainRouteAction}
+      {chartTopics}
     </ReadingMainRouteCard> : null}
     {mainVisible && !mainRoute ? saveMainRouteAction : null}
     <h3 className="reading-navigation-heading" tabIndex={-1}>想先看什么</h3>
@@ -436,6 +438,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
     {!["summary", "uncertainty", "report_comparison"].includes(answer.topic) ? <ReadingBranchGuide index={index} branches={branches} selected={query.branchId}
       needed={answer.status === "needs_selection"}
       onChange={branchId => { setSelectedId(null); setQuery({ ...query, branchId, monthId: undefined }); }} /> : null}
+    {summaryOverview && !selected ? chartTopics : null}
     {summaryOverview}
     {answer.topic === "report_comparison" ? <div className="reading-explanation-selectors"><label>选择旧报告<select value={oldId} onChange={event => setOldId(event.target.value)}>
       <option value="">选择已保存报告</option>{reports.map(record => <option key={record.id} value={record.id}>{formatTime(record.createdAt)} · 保存记录 {record.editVersion}</option>)}</select></label>

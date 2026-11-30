@@ -64,7 +64,7 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
           { view: "main", range: overview.range,
             detail: { kind: label === "转折前后" ? "turn" : "stage", year: first.year,
               periods: periods.map(period => ({ year: period.year, startInstant: period.startInstant, endExclusiveInstant: period.endExclusiveInstant })) } });
-      }} />
+      }}>{source.chartTopics}</ReadingMainRouteCard>
     {handoffError ? <p role="alert">{handoffError}</p> : null}
   </div>;
 }

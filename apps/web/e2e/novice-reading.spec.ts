@@ -51,6 +51,63 @@ test("电脑端从首页建档，重开后找回刚保存的年度专题原文",
   }
 });
 
+test("从首页示例看日柱带桃花，点开十神看它在这张盘里的作用", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
+  const stars = page.getByRole("button", { name: "桃花与红艳煞", exact: true });
+  await expect(stars).toHaveAttribute("aria-expanded", "false");
+  await stars.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "出生盘里的桃花", exact: true })).toContainText("没有见到桃花");
+  await page.getByRole("link", { name: /看一个桃花和红艳都落在日柱的例子/ }).click();
+  await expect(page.getByRole("heading", { name: "日柱带桃花和红艳的例子" })).toBeVisible();
+  const peach = page.getByRole("region", { name: "出生盘里的桃花", exact: true });
+  await expect(peach).toContainText("日柱带桃花（戊子）");
+  await expect(peach).toContainText("夫妻宫");
+  await expect(page.getByRole("region", { name: "出生盘里的红艳煞" })).toContainText("日柱带红艳（戊子）");
+  await peach.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("day-stars.png") });
+  await page.getByRole("button", { name: "本盘的十神", exact: true }).click();
+  const gods = page.getByRole("region", { name: "本命十神解读" });
+  await expect(gods.getByRole("group", { name: "选择十神" }).getByRole("button")).toHaveCount(10);
+  await gods.getByRole("button", { name: "正财", exact: true }).click();
+  await expect(gods.getByRole("heading", { name: "日柱 · 戊子" })).toBeVisible();
+  await expect(gods).toContainText("开销怎样商量");
+  await gods.getByText("看正财的判断依据", { exact: true }).click();
+  await expect(gods.getByText(/子中藏癸/).first()).toBeVisible();
+  await gods.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("ten-gods.png") });
+  await page.getByRole("link", { name: /回到小林的示例/ }).click();
+  await expect(stars).toHaveAttribute("aria-expanded", "false");
+});
+
+test("保存自己的完整报告，重新打开后从目录找到当时的桃花和十神", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await createPerson(page, "小满", "1995-08-25", true);
+  await page.getByRole("button", { name: "桃花与红艳煞", exact: true }).click();
+  const original = await page.getByRole("region", { name: "出生盘里的桃花", exact: true }).getByRole("listitem").innerText();
+  await page.getByRole("button", { name: "保存完整报告", exact: true }).click();
+  const receipt = page.getByRole("link", { name: "打开已保存报告", exact: true });
+  await expect(receipt).toBeVisible({ timeout: 75_000 });
+  const url = await receipt.getAttribute("href");
+  const next = await page.context().newPage();
+  await page.close();
+  await next.goto("/");
+  await next.getByRole("link", { name: "我的报告", exact: true }).click();
+  const resume = next.getByRole("region", { name: "最近保存" }).getByRole("link", { name: "打开这份原文" });
+  await expect(resume).toHaveAttribute("href", url!);
+  await resume.click();
+  const nav = next.getByRole("navigation", { name: "通读报告章节" });
+  const reader = next.getByRole("article", { name: "已保存的通读报告" });
+  for (const title of ["出生盘里的桃花和红艳", "本盘的十神"]) {
+    await nav.getByRole("link", { name: title, exact: true }).click();
+    await expect(reader.getByRole("heading", { name: title, exact: true })).toBeFocused();
+  }
+  for (const line of original.split(/\n+/u).filter(Boolean)) await expect(reader).toContainText(line.trim());
+  await expect(reader).toContainText("子中藏癸");
+});
+
 test("新手在小屏建档、看今年事业、返回多年范围，重开后按人找回", async ({ baseURL }, info) => {
   const profile = info.outputPath("isolated-profile");
   const open = () => chromium.launchPersistentContext(profile, {
