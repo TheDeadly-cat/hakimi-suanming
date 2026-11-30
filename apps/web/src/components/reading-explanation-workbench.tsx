@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ResearchNoteRecord, RevisionRecord } from "@hakimi/contracts";
-import { buildReadingTimeUncertainty, queryReadingExplanation, readReadingExplanationIndex, readingExplanationSearchQuery, readAnnualLifeHeading, readingDirectionLabel,
+import { buildReadingTimeUncertainty, queryReadingExplanation, readReadingExplanationIndex, readingExplanationSearchQuery, annualReadingOpening,
   type ReadingConclusion, type ReadingExplanationIndex, type ReadingExplanationQuery, type ReadingExplanationTopic,
   type ReadingTimeUncertainty } from "../lib/reading-explanation-index";
 import { decodeReadingReportBundle } from "../lib/local-reading-report-bundle";
@@ -99,9 +99,7 @@ function Evidence({ index, conclusion }: { index: ReadingExplanationIndex; concl
 export { Evidence as ReadingConclusionEvidence };
 
 function AnnualConclusion({ index, item }: { index: ReadingExplanationIndex; item: ReadingConclusion }) {
-  const heading = readAnnualLifeHeading(item);
-  const useOriginalText = !heading && (item.domain === "wealth" || item.domain === "relationship") && item.origin !== "personal";
-  const meaning = heading ?? (useOriginalText ? item.text : item.origin === "personal" ? "这里保存了你对这一年的个人解读。" : readingDirectionLabel(item.direction));
+  const { text: meaning, usesOriginal: useOriginalText } = annualReadingOpening(item);
   const condition = item.origin === "personal" ? "请结合记录时的情况阅读。"
     : item.domain === "wealth" || item.domain === "relationship" ? null
     : item.evidence.facts.includes("同时保留较长期的压力背景，不能只读眼前有利作用。") ? "之前遇到的难处，这段时间可能还在。"
@@ -133,6 +131,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
   const previousStageWindow = useRef<{ range: "three_years" | "ten_years"; year?: number } | null>(null);
   const [routeDetail, setRouteDetail] = useState<RouteDetail | null>(() => restoredRouteDetail(overview.detail));
   const routeDetailRef = useRef<HTMLElement>(null);
+  const detailTrigger = useRef<HTMLElement | null>(null);
   const mainReturn = useRef<{ query: ReadingExplanationQuery; overview: ReturnType<typeof readReadingOverviewNavigation>;
     detail: RouteDetail | null; scrollY: number; trigger: HTMLElement | null } | null>(null);
   const restoreMainPosition = useRef(false);
@@ -332,6 +331,33 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
           onOpen={trigger => openConclusion(conclusion, trigger)} />)}
       </details> : null}
     </div> : null;
+  const detailPanel = validRouteDetail ? <section className="reading-route-detail" aria-label="所选年份原结论" ref={routeDetailRef} tabIndex={-1}>
+      <h3>{validRouteDetail.label ?? `${validRouteDetail.year} 年重点`}</h3>
+      {validRouteDetail.periods?.map((period, n) => {
+        const stage = mainRoute?.stages.find(value => value.yearLinks.some(link => link.year === period.year
+          && link.startInstant === period.startInstant && link.endExclusiveInstant === period.endExclusiveInstant));
+        return <div key={period.startInstant}>
+          <p>{validRouteDetail.kind === "turn" ? (n === 0 ? "变化前" : "变化后") : `${period.year} 年`} · {stage?.caption} · {stage?.topic}</p>
+          <details><summary>排盘依据 · 规则切换时间</summary><p>{formatTime(period.startInstant)}起至{formatTime(period.endExclusiveInstant)}前（北京时间）</p></details>
+        </div>;
+      })}
+      {index.conclusions.filter(item => item.scope.level === "year"
+        && item.scope.branchId === mainRoute?.selectedBranchId
+        && (validRouteDetail.periods ? validRouteDetail.periods.some(period => item.scope.year === period.year
+          && item.scope.startInstant === period.startInstant && item.scope.endExclusiveInstant === period.endExclusiveInstant)
+          : item.scope.year === validRouteDetail.year))
+        .map(item => <article key={item.stableId} data-route-conclusion={item.stableId}><h4>{item.label}</h4>
+          <AnnualConclusion item={item} index={index} /></article>)}
+      <div className="reading-route-detail-actions">
+        <button type="button" onClick={() => choose("month")}>看 {validRouteDetail.year} 年月份</button>
+        <button type="button" onClick={() => {
+          const trigger = detailTrigger.current?.isConnected ? detailTrigger.current
+            : workbenchRef.current?.querySelector<HTMLButtonElement>(".reading-main-route-primary");
+          setRouteDetail(null);
+          trigger?.focus();
+        }}>收起详情</button>
+      </div>
+    </section> : null;
   if (loading) return <section className="reading-explanation-workbench" aria-label="按问题阅读与查看依据" aria-busy="true">
     <p role="status">正在核对所选年份与当前资料，完成后继续显示你刚才选择的专题。</p>
   </section>;
@@ -364,18 +390,23 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       onBranchChange={branchId => { setQuery({ ...query, branchId }); setRouteDetail(null); }}
       onOpenDomain={choose}
       onOpenYear={(year, interval) => {
+        detailTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setQuery({ topic: "summary", year: mainRoute.range.requestedStartYear ?? query.year ?? year, branchId: mainRoute.selectedBranchId ?? query.branchId });
         setOverview(previous => ({ ...previous, view: "main" })); setRouteDetail({ kind: interval ? "stage" : "year", year, periods: interval ? [{ year, ...interval }] : undefined });
         onRequestYear?.(year);
       }} onOpenPeriods={(label, periods) => {
         const first = periods[0]; if (!first) return;
+        detailTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         // Detail coordinates are subordinate to the selected overview window.
         // Opening a one-year stage must not silently narrow a three-year view.
         setQuery({ topic: "summary", year: mainRoute.range.requestedStartYear ?? query.year ?? first.year, branchId: mainRoute.selectedBranchId ?? query.branchId });
         setOverview(previous => ({ ...previous, view: "main" }));
         setRouteDetail({ kind: label === "转折前后" ? "turn" : "stage", year: first.year, label, periods }); onRequestYear?.(first.year);
-      }} /> : null}
-    {mainVisible ? saveMainRouteAction : null}
+      }}>
+      {detailPanel}
+      {saveMainRouteAction}
+    </ReadingMainRouteCard> : null}
+    {mainVisible && !mainRoute ? saveMainRouteAction : null}
     <h3 className="reading-navigation-heading" tabIndex={-1}>想先看什么</h3>
     {!mainVisible && (mainReturn.current || dashboardReturn) ? <button type="button" className="reading-return-button" onClick={() => {
       const previous = mainReturn.current ?? (dashboardReturn ? {
@@ -405,26 +436,6 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
     {!["summary", "uncertainty", "report_comparison"].includes(answer.topic) ? <ReadingBranchGuide index={index} branches={branches} selected={query.branchId}
       needed={answer.status === "needs_selection"}
       onChange={branchId => { setSelectedId(null); setQuery({ ...query, branchId, monthId: undefined }); }} /> : null}
-    {mainVisible && validRouteDetail ? <section className="reading-route-detail" aria-label="所选年份原结论" ref={routeDetailRef} tabIndex={-1}>
-      <h3>{validRouteDetail.label ?? `${validRouteDetail.year} 年重点`}</h3>
-      {validRouteDetail.periods?.map((period, n) => {
-        const stage = mainRoute?.stages.find(value => value.yearLinks.some(link => link.year === period.year
-          && link.startInstant === period.startInstant && link.endExclusiveInstant === period.endExclusiveInstant));
-        return <div key={period.startInstant}>
-          <p>{validRouteDetail.kind === "turn" ? (n === 0 ? "变化前" : "变化后") : `${period.year} 年`} · {stage?.caption} · {stage?.topic}</p>
-          <details><summary>排盘依据 · 规则切换时间</summary><p>{formatTime(period.startInstant)}起至{formatTime(period.endExclusiveInstant)}前（北京时间）</p></details>
-        </div>;
-      })}
-      <button type="button" onClick={() => choose("month")}>看 {validRouteDetail.year} 年月份</button>
-      {index.conclusions.filter(item => item.scope.level === "year"
-        && item.scope.branchId === mainRoute?.selectedBranchId
-        && (validRouteDetail.periods ? validRouteDetail.periods.some(period => item.scope.year === period.year
-          && item.scope.startInstant === period.startInstant && item.scope.endExclusiveInstant === period.endExclusiveInstant)
-          : item.scope.year === validRouteDetail.year))
-        .map(item => <article key={item.stableId} data-route-conclusion={item.stableId}><h4>{item.label}</h4>
-          <AnnualConclusion item={item} index={index} /></article>)}
-      <p>选择上方事业、收入或感情，可保存对应年份的该领域原文；月份需要选择具体月份后保存。</p>
-    </section> : null}
     {summaryOverview}
     {answer.topic === "report_comparison" ? <div className="reading-explanation-selectors"><label>选择旧报告<select value={oldId} onChange={event => setOldId(event.target.value)}>
       <option value="">选择已保存报告</option>{reports.map(record => <option key={record.id} value={record.id}>{formatTime(record.createdAt)} · 保存记录 {record.editVersion}</option>)}</select></label>

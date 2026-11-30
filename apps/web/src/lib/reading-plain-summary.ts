@@ -1,7 +1,7 @@
-import type { ReadingConclusion, ReadingExplanationIndex } from "./reading-explanation-index";
+import { annualReadingOpening, type ReadingConclusion, type ReadingExplanationIndex } from "./reading-explanation-index";
 import { frozenPlainConditionText, supportsFrozenPlainConditions } from "./plain-reading-condition";
 
-export const PLAIN_READING_CONTENT_VERSION = "hakimi.plain-summary/0.1.3" as const;
+export const PLAIN_READING_CONTENT_VERSION = "hakimi.plain-summary/0.1.4" as const;
 
 /** A display projection only. It never enters or upgrades a saved report contract. */
 export interface PlainReadingSummary {
@@ -217,6 +217,12 @@ export function buildPlainReadingSummary(index: ReadingExplanationIndex, conclus
         projectionState = "mapped";
       }
     }
+  }
+  if (conclusion.scope.level === "year" && ["career", "wealth", "relationship"].includes(conclusion.domain)) {
+    const opening = annualReadingOpening(conclusion);
+    explanation = opening.text;
+    plainTitle = conclusion.label;
+    if (conclusion.origin !== "personal") projectionState = opening.usesOriginal ? "original_required" : "mapped";
   }
   if (projectionState === "original_required") plainTitle = conclusion.label;
   const boundary = domainLimit[conclusion.domain];

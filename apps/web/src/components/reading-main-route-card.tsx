@@ -1,10 +1,11 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { MainRouteDomainNote, MainRouteReading, MainRouteRange, MainRouteStage } from "../lib/main-route-reading";
 import { AppLink } from "../lib/router";
 import "./reading-main-route-card.css";
 
 interface Props {
   model: MainRouteReading; caseName: string; range: MainRouteRange; years: number[];
+  children?: ReactNode;
   editHref?: string;
   onRangeChange: (range: MainRouteRange) => void;
   onYearChange: (year: number) => void;
@@ -16,7 +17,7 @@ interface Props {
 const date = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 10);
 const time = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
-export function ReadingMainRouteCard({ model, caseName, range, years, editHref, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
+export function ReadingMainRouteCard({ model, caseName, range, years, children, editHref, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const gaps = model.gaps.filter(gap => gap.kind !== "missing_background");
@@ -53,6 +54,7 @@ export function ReadingMainRouteCard({ model, caseName, range, years, editHref, 
       {(["career", "wealth", "relationship"] as const).filter(domain => domains.has(domain)).map(domain =>
         <button key={domain} type="button" onClick={() => onOpenDomain(domain, model.primaryYear!)}>{domains.get(domain)}</button>)}
     </nav> : null}
+    {children}
     {pieces.length ? <>
       <ol className="reading-main-route-stages" aria-label="按实际时间排列的阶段与缺口">
         {shown.map(piece => <li key={piece.key} data-state={"stage" in piece ? piece.stage.state : "gap"}>

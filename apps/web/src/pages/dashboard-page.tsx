@@ -443,7 +443,10 @@ export function DashboardPage() {
   const currentReadingPanel = <section className="dashboard-reading-context" aria-labelledby="dashboard-reading-person-title" data-reading-context-state={readingContext.status}>
         {readingContext.status === "ready" ? <>
           <h1 className="sr-only" id="dashboard-reading-person-title">{dashboardRecordAlias(readingContext.caseRecord.alias)}</h1>
-          <AppLink href="/example" className="text-link">先看一个例子</AppLink>
+          <div className="dashboard-reading-context__actions">
+            <AppLink href={`/reports?case=${encodeURIComponent(readingContext.caseRecord.id)}`} className="text-link">查看此人已保存的报告</AppLink>
+            <AppLink href="/example" className="text-link">先看一个例子</AppLink>
+          </div>
           {readingContext.revision.id !== readingContext.caseRecord.latestRevisionId
             ? <p className="dashboard-reading-history-note">这是上次查看的旧资料，不会自动切到新资料。</p> : null}
           <DashboardMainRoute caseRecord={readingContext.caseRecord} revision={readingContext.revision} href={readingContext.href} />
@@ -453,14 +456,13 @@ export function DashboardPage() {
           </div>
         </> : <>
           <div>
-            <p className="eyebrow">当前查看的人</p>
-            <h1 id="dashboard-reading-person-title">{readingContext.status === "checking" ? "正在核对上次阅读" : "先选要查看的人"}</h1>
+            <h1 id="dashboard-reading-person-title">{readingContext.status === "checking" ? "正在核对上次阅读" : "继续上次的阅读"}</h1>
             <p role="status">{readingContext.status === "checking" ? "核对完成后可继续上次的解读。"
               : readingContext.status === "unavailable" ? "上次阅读的资料已不可用或暂时无法核对，请重新选择。"
-                : "还没有选定阅读人物。打开档案，选择你想了解的人。"}</p>
+                : "在「我的报告」里可以打开保存的原文，也可以按名字找人，继续看当前的解读。"}</p>
           </div>
           {readingContext.status !== "checking" ? <div className="dashboard-reading-context__actions">
-            <AppLink href="/reports" className="primary-action">选择要查看的人 <ArrowRight aria-hidden="true" /></AppLink>
+            <AppLink href="/reports" className="primary-action">打开我的报告 <ArrowRight aria-hidden="true" /></AppLink>
             <AppLink href="/example" className="text-link">先看一个例子</AppLink>
           </div> : null}
         </>}
@@ -679,7 +681,7 @@ export function DashboardPage() {
               ) : (
                 <div className="dashboard-panel-message is-warning" role="status">
                   <strong>尚未确认完整备份</strong>
-                  <small>已存在本地研究记录；浏览器数据可能被系统清理，请尽快导出完整备份并确认文件可打开。</small>
+                  <small>要换电脑或清理浏览器，先导出完整备份，并确认文件能打开。平时重读保存的解读，点「我的报告」。</small>
                 </div>
               )}
               <AppLink href="/settings/data" className="text-link">导出完整备份 <ArrowRight aria-hidden="true" /></AppLink>
@@ -688,7 +690,7 @@ export function DashboardPage() {
 
           <section className="dashboard-panel dashboard-panel--saved" aria-labelledby="saved-view-title">
             <div className="dashboard-panel-heading">
-              <div><p className="eyebrow">Saved research</p><h2 id="saved-view-title">最近保存视图</h2></div>
+              <div><p className="eyebrow">Saved research</p><h2 id="saved-view-title">保存的研究筛选条件</h2></div>
               <Bookmark aria-hidden="true" />
             </div>
             {savedViewsLoading ? <p className="dashboard-panel-message" role="status">正在读取本机保存视图…</p> : null}

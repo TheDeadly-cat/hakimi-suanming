@@ -79,19 +79,19 @@ describe("DashboardPage", () => {
 
     render(<DashboardPage />);
 
-    expect(await screen.findByRole("heading", { name: "先选要查看的人" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "继续上次的阅读" })).toBeTruthy();
     expect(await screen.findByRole("link", { name: /首页待考/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /首页待考/ }).getAttribute("href"))
       .toBe(`/candidate-sets/${candidate.id}`);
     expect(screen.getByText("2 条本地记录")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "继续阅读这份解读" })).toBeNull();
     expect(screen.getByRole("complementary", { name: "研究快捷入口" })).toBeTruthy();
-    expect(screen.getByText("最近保存视图")).toBeTruthy();
+    expect(screen.getByText("保存的研究筛选条件")).toBeTruthy();
     expect(screen.getByRole("link", { name: /最近事业复盘/ }).getAttribute("href"))
       .toBe(`/cases/research?view=${savedView.id}`);
-    const chooser = screen.getByRole("region", { name: "先选要查看的人" });
+    const chooser = screen.getByRole("region", { name: "继续上次的阅读" });
     expect(chooser.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("link", { name: "选择要查看的人" }).classList.contains("primary-action")).toBe(true);
+    expect(screen.getByRole("link", { name: "打开我的报告" }).classList.contains("primary-action")).toBe(true);
     expect(screen.getAllByRole("link").filter(link => link.classList.contains("primary-action"))).toHaveLength(1);
     fireEvent.click(screen.getByText("资料管理与专业工具"));
     expect(screen.getByRole("link", { name: /CSV 批量导入/ }).getAttribute("href")).toBe("/cases?import=csv");
@@ -241,9 +241,9 @@ describe("DashboardPage", () => {
     if (reason === "malformed") window.sessionStorage.setItem(READING_NAVIGATION_STORAGE_KEY, "not-json");
     render(<DashboardPage />);
 
-    const selected = await screen.findByRole("region", { name: "先选要查看的人" });
+    const selected = await screen.findByRole("region", { name: "继续上次的阅读" });
     expect(within(selected).getByText(/上次阅读的资料已不可用/)).toBeTruthy();
-    expect(within(selected).getByRole("link", { name: "选择要查看的人" }).getAttribute("href")).toBe("/reports");
+    expect(within(selected).getByRole("link", { name: "打开我的报告" }).getAttribute("href")).toBe("/reports");
     expect(screen.queryByRole("link", { name: "继续阅读这份解读" })).toBeNull();
   });
 

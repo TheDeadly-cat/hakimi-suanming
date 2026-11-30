@@ -15,7 +15,7 @@ async function openSimple() {
     const view = render(<NewChartPage presentation="simple" />);
     expect(loading).toHaveBeenCalledTimes(1);
     await act(async () => { await loading.mock.results[0]!.value; });
-    expect(screen.queryByText("正在核对活动规则包")).toBeNull();
+    expect(screen.queryByText("正在准备排盘")).toBeNull();
     return view;
   } finally {
     loading.mockRestore();
@@ -28,8 +28,8 @@ function enterBirth(date = "1995-08-18", time = "08:26") {
 }
 
 async function generateExact() {
-  fireEvent.click(screen.getByRole("button", { name: "生成我的命盘" }));
-  await screen.findByRole("heading", { name: "四柱候选结果" });
+  fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
+  await screen.findByRole("heading", { name: "命盘已生成" });
 }
 
 beforeEach(async () => {
@@ -51,10 +51,11 @@ describe("新建命盘的简化主流程", () => {
 
     expect(within(screen.getByRole("list", { name: "排盘步骤" })).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByRole("heading", { name: "先填写你的出生资料" })).toBeTruthy();
-    expect(screen.getByLabelText(/命盘名称（可选）/)).toHaveProperty("value", "");
-    expect(screen.getByLabelText(/命盘名称（可选）/)).toHaveProperty("required", false);
+    expect(screen.getByLabelText(/怎么称呼你（可选）/)).toHaveProperty("value", "");
+    expect(screen.getByLabelText(/怎么称呼你（可选）/)).toHaveProperty("required", false);
+    expect(screen.getByLabelText(/怎么称呼你（可选）/).closest("details")).toBeNull();
     expect(screen.getByRole("combobox", { name: "出生地时区" })).toHaveProperty("value", "Asia/Shanghai");
-    for (const label of ["命盘名称与备注（可选）", "经纬度与太阳时对照（可选）", "时间校准与换日规则（通常无需更改）"]) {
+    for (const label of ["标签与备注（可选）", "经纬度与太阳时对照（可选）", "时间校准与换日规则（通常无需更改）"]) {
       expect(screen.getByText(label).closest("details")).toHaveProperty("open", false);
     }
     enterBirth();
@@ -65,7 +66,7 @@ describe("新建命盘的简化主流程", () => {
     expect(create).not.toHaveBeenCalled();
     expect(await caseRepository.listCases()).toEqual([]);
     expect(window.location.pathname).toBe("/new");
-    fireEvent.click(screen.getByRole("button", { name: "保存到本机并查看解读" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存出生资料，看解读" }));
     await waitFor(() => expect(window.location.pathname).toMatch(/^\/cases\/[^/]+\/revisions\/[^/]+$/));
 
     expect(create).toHaveBeenCalledTimes(1);
@@ -88,10 +89,10 @@ describe("新建命盘的简化主流程", () => {
     const createCandidates = vi.spyOn(caseRepository, "createCandidateSet");
     await openSimple();
     fireEvent.change(screen.getByLabelText(/出生日期/), { target: { value: "1995-08-18" } });
-    fireEvent.change(screen.getByRole("combobox", { name: /时间精度/ }), { target: { value: "unknown_hour" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /记得几点出生吗/ }), { target: { value: "unknown_hour" } });
     expect(screen.getByLabelText(/出生时间/)).toHaveProperty("disabled", true);
     expect(screen.getByLabelText(/出生时间/)).toHaveProperty("value", "");
-    fireEvent.click(screen.getByRole("button", { name: "生成我的命盘" }));
+    fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
     await screen.findByRole("heading", { name: "出生时间还未确定" }, { timeout: 10_000 });
     const candidateDetails = screen.getByText("查看 13 个候选及计算详情").closest("details")!;
     expect(candidateDetails.open).toBe(false);
@@ -102,7 +103,7 @@ describe("新建命盘的简化主流程", () => {
     expect(screen.getAllByRole("article")).toHaveLength(13);
     expect(createCandidates).not.toHaveBeenCalled();
     expect(await caseRepository.listCandidateSets()).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "保存并打开候选组" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存资料，看可能的命盘" }));
     await waitFor(() => expect(window.location.pathname).toMatch(/^\/candidate-sets\/[^/]+$/));
 
     const records = await caseRepository.listCandidateSets();
@@ -120,15 +121,15 @@ describe("新建命盘的简化主流程", () => {
     const calculate = vi.spyOn(bazi, "calculateChart");
     const create = vi.spyOn(caseRepository, "createCase");
     await openSimple();
-    fireEvent.click(screen.getByRole("button", { name: "生成我的命盘" }));
+    fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
     expect(screen.getByRole("alert").textContent).toContain("还不能继续");
     expect(screen.getByRole("heading", { name: "先填写你的出生资料" })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText(/出生日期/), { target: { value: "1995-08-18" } });
-    fireEvent.click(screen.getByRole("button", { name: "生成我的命盘" }));
+    fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
     expect(screen.getByLabelText(/出生日期/)).toHaveProperty("value", "1995-08-18");
     expect(screen.getByLabelText(/出生时间/).getAttribute("aria-invalid")).toBe("true");
-    expect(screen.queryByRole("heading", { name: "四柱候选结果" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "命盘已生成" })).toBeNull();
     expect(calculate).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
     expect(await caseRepository.listCases()).toEqual([]);
@@ -144,7 +145,7 @@ describe("新建命盘的简化主流程", () => {
     enterBirth(date, time);
     fireEvent.change(screen.getByRole("combobox", { name: "出生地时区" }), { target: { value: "America/New_York" } });
     expect(screen.getByText("时间校准与换日规则（通常无需更改）").closest("details")).toHaveProperty("open", true);
-    fireEvent.click(screen.getByRole("button", { name: "生成我的命盘" }));
+    fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
     expect(screen.getByRole("alert").textContent).toContain("请明确处理 DST 重叠或空档");
     expect(screen.getByRole("radio", { name: /先不选择/ })).toHaveProperty("checked", true);
     expect(calculate).not.toHaveBeenCalled();
@@ -161,7 +162,7 @@ describe("新建命盘的简化主流程", () => {
     expect(screen.getByText("出生时间").parentElement!.textContent).toContain(time);
     if (time === "02:30") expect(screen.getByText(/原钟表时间处于夏令时空档/)).toBeTruthy();
     expect(await caseRepository.listCases()).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "保存到本机并查看解读" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存出生资料，看解读" }));
     await waitFor(() => expect(window.location.pathname).toMatch(/^\/cases\/[^/]+\/revisions\/[^/]+$/));
     const saved = await caseRepository.getCase((await caseRepository.listCases())[0]!.id);
     expect(saved!.revisions[0]!.input).toMatchObject({ date, time, timeZone: "America/New_York" });
@@ -178,15 +179,15 @@ describe("新建命盘的简化主流程", () => {
     const view = await openSimple();
     enterBirth();
     await generateExact();
-    fireEvent.click(screen.getByRole("button", { name: "保存到本机并查看解读" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存出生资料，看解读" }));
     await screen.findByRole("heading", { name: certainty === "call_unknown" ? "写入调用未知，不要在本页再次保存" : "写入已返回，不要在本页再次保存" });
 
     expect(view.container.querySelector("form")!.getAttribute("data-commit-certainty")).toBe(certainty);
     expect(screen.getByRole("link", { name: /前往案例库核对/ }).getAttribute("href")).toBe("/cases");
-    expect(screen.getByRole("button", { name: "保存到本机并查看解读" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "保存出生资料，看解读" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "上一步" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "返回步骤 1：出生资料" })).toHaveProperty("disabled", true);
-    fireEvent.click(screen.getByRole("button", { name: "保存到本机并查看解读" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存出生资料，看解读" }));
     fireEvent.submit(view.container.querySelector("form")!);
 
     expect(create).toHaveBeenCalledTimes(1);
@@ -200,15 +201,15 @@ describe("新建命盘的简化主流程", () => {
     fireEvent.change(screen.getByLabelText(/选择出生城市/), { target: { value: "6173331" } });
     expect(screen.getByRole("combobox", { name: "出生地时区" })).toHaveProperty("value", "America/Vancouver");
     fireEvent.change(screen.getByLabelText(/出生日期/), { target: { value: "2024-11-03" } });
-    fireEvent.change(screen.getByRole("combobox", { name: /时间精度/ }), { target: { value: "hour_range" } });
-    fireEvent.click(screen.getByRole("button", { name: "生成我的命盘" }));
+    fireEvent.change(screen.getByRole("combobox", { name: /记得几点出生吗/ }), { target: { value: "hour_range" } });
+    fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
     expect(screen.getByRole("alert").textContent).toContain("请选择记得的出生时段");
     fireEvent.change(screen.getByLabelText(/记得的出生时段/), { target: { value: "01:00—03:00" } });
-    fireEvent.click(screen.getByRole("button", { name: "生成我的命盘" }));
+    fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
     const preview = await screen.findByText("查看所填时段内的候选");
     expect(preview.parentElement?.querySelectorAll("article")).toHaveLength(1);
     expect(preview.parentElement?.textContent).toContain("2 个 DST 变体");
-    fireEvent.click(screen.getByRole("button", { name: "保存并打开候选组" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存资料，看可能的命盘" }));
     await waitFor(() => expect(window.location.pathname).toMatch(/^\/candidate-sets\//));
     const record = await caseRepository.getCandidateSet(window.location.pathname.split("/").pop()!);
     expect(record!.candidateSet.input).toMatchObject({
@@ -252,13 +253,13 @@ describe("新建命盘的简化主流程", () => {
 
   it("手写地名保留明确选择的时区，确认原始城市与实际采用的时间", async () => {
     await openSimple();
-    const precision = screen.getByRole("combobox", { name: /时间精度/ });
+    const precision = screen.getByRole("combobox", { name: /记得几点出生吗/ });
     expect(within(precision).queryByRole("option", { name: /精确到秒/ })).toBeNull();
     expect(screen.getByText("秒级时间设置（边界研究）").closest("details")).toHaveProperty("open", false);
     fireEvent.change(screen.getByRole("combobox", { name: "出生地时区" }), { target: { value: "America/New_York" } });
-    fireEvent.change(screen.getByLabelText(/出生城市（可选）/), { target: { value: "北京（合成标签）" } });
+    fireEvent.change(screen.getByLabelText(/手填出生地（城市未列出时）/), { target: { value: "北京（合成标签）" } });
     expect(screen.getByRole("combobox", { name: "出生地时区" })).toHaveProperty("value", "America/New_York");
-    expect(screen.getByText(/手写的地名会按原样保存/)).toBeTruthy();
+    expect(screen.getByText(/手填地名后/)).toBeTruthy();
     enterBirth();
     await generateExact();
     expect(screen.getByText("出生城市").parentElement!.textContent).toContain("北京（合成标签）");

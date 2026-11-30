@@ -82,9 +82,9 @@ async function verifyMobileHelpChrome(page: Page) {
 
 async function createDemoCase(page: Page): Promise<string> {
   await openPage(page, "/new?demo=1", "新建排盘");
-  await page.getByRole("button", { name: "生成我的命盘", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "四柱候选结果" })).toBeVisible();
-  await page.getByRole("button", { name: "保存到本机并查看解读", exact: true }).click();
+  await page.getByRole("button", { name: "核对出生资料", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "命盘已生成" })).toBeVisible();
+  await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   await page.waitForURL(/\/cases\/[0-9a-f-]+\/revisions\/[0-9a-f-]+$/i);
   await waitForReady(page);
   return new URL(page.url()).pathname;

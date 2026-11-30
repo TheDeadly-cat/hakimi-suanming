@@ -30,4 +30,5 @@
 .reading-main-route-evidence ul { padding-left: 1.25em; }
 .reading-main-route-evidence p { overflow-wrap: anywhere; }
 .reading-route-detail { margin-block: 24px; padding: 16px; background: #f0f4ed; border: 1px solid var(--reading-line); scroll-margin-top: 110px; }
+.reading-route-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 @media (max-width: 430px) { .reading-main-route-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); } .reading-main-route-stages li > button { padding: 10px 8px; } }

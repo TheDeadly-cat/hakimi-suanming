@@ -1,4 +1,8 @@
 .page--reading-reports { max-width: 1240px; margin-inline: auto; }
+.report-library-recent { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 18px 22px; border: 1px solid #cbd6ce; border-radius: 8px; background: #f0f4ed; }
+.report-library-recent p { margin: 0 0 6px; }
+.report-library-recent h2 { margin: 0; overflow-wrap: anywhere; }
+.report-library-group details[data-report-id] > summary { scroll-margin-block-start: 20px; }
 .report-library-tools { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; margin: 28px 0 12px; }
 .report-library-tools .field { flex: 1 1 260px; margin: 0; max-width: 560px; }
 .report-search { display: flex; align-items: center; gap: 12px; background: #fffef9; border: 1px solid #cbd6ce; border-radius: 8px; padding-inline: 14px; }

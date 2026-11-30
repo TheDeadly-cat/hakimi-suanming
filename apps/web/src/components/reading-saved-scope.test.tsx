@@ -93,9 +93,9 @@ it("distinguishes scoped reports from legacy full reports without relabeling or 
   await screen.findByRole("region", { name: "保存时的范围报告" });
   await screen.findByRole("heading", { name: "旧完整报告原文" });
   const summaries = [...view.container.querySelectorAll(".reading-saved-record > summary")].map(node => node.textContent);
-  expect(summaries[0]).toContain("范围报告");
+  expect(summaries[0]).toContain("2030立春月");
   expect(summaries[1]).toContain("旧完整报告");
-  expect(summaries[1]).not.toContain("范围报告");
+  expect(summaries[1]).not.toContain("专题解读");
   expect(screen.getByRole("button", { name: "导出这个范围的全部内容" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "导出这份完整档案" })).toBeTruthy();
   expect(screen.getByText(/这份报告当时没有保存逐条结论与依据索引/)).toBeTruthy();

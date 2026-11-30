@@ -10,6 +10,10 @@ import { LOCAL_READING_CASE_REVIEW_TAG } from "./reading-case-review";
 
 const summaryPrefix = "hakimi.main-route-summary/v1:";
 export type MainRouteReadingRecordSummary = { caseName: string; scopeTitle: string; branchLabel: string; reportId: string };
+export function mainRouteLibraryTitle(caseName: string, scopeTitle: string): string {
+  const period = scopeTitle.replace(/ · 按当前修订的起运方向$/u, "");
+  return `${caseName} · ${period}的解读`;
+}
 const summaryFor = (report: MainRouteReadingReport): MainRouteReadingRecordSummary => ({ caseName: report.caseName, scopeTitle: report.scope.title,
   branchLabel: report.scope.branchLabel, reportId: report.reportId });
 export function buildMainRouteReadingRecordSourceRefs(report: MainRouteReadingReport): string[] {

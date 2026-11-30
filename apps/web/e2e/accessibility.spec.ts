@@ -64,7 +64,7 @@ async function verifyMobileHelpChrome(page: Page) {
 // The form enables its primary action after reading local defaults. Sample that
 // exact style transition by time, even on machines that paint only its last frame.
 async function expectGenerateButtonContrastDuringEnable(page: Page) {
-  const action = page.getByRole("button", { name: "生成我的命盘", exact: true });
+  const action = page.getByRole("button", { name: "核对出生资料", exact: true });
   await expect(action).toBeEnabled();
   const minimum = await action.evaluate(element => {
     const button = element as HTMLButtonElement;
@@ -112,9 +112,9 @@ async function expectGenerateButtonContrastDuringEnable(page: Page) {
 
 async function createDemoCase(page: Page): Promise<string> {
   await openPage(page, "/new?demo=1", "新建排盘");
-  await page.getByRole("button", { name: "生成我的命盘", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "四柱候选结果" })).toBeVisible();
-  await page.getByRole("button", { name: "保存到本机并查看解读", exact: true }).click();
+  await page.getByRole("button", { name: "核对出生资料", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "命盘已生成" })).toBeVisible();
+  await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   await page.waitForURL(/\/cases\/[0-9a-f-]+\/revisions\/[0-9a-f-]+$/i);
   await expect(page.getByRole("region", { name: "当前人物的综合阅读" }).getByText("演示案例 · 辰时研究", { exact: true }).first()).toBeVisible();
   return new URL(page.url()).pathname;

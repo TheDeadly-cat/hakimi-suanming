@@ -46,7 +46,7 @@ it("turns only source-bound forbidden inferences into restrictions while preserv
     limitations: ["任何正财都代表工资上涨", "实际发生保证、统计概率"] });
   const before = JSON.stringify(index);
   const result = buildPlainReadingSummary(index, conclusion);
-  expect(result.contentVersion).toBe("hakimi.plain-summary/0.1.3");
+  expect(result.contentVersion).toBe("hakimi.plain-summary/0.1.4");
   expect(result.conditions).toEqual([
     "不能把跨过18岁的整段时间都按成人经历解释，也不能为出生前编写人生事件。",
     "这些线索不保证事情实际发生，也不能用来表示发生概率。",

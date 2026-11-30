@@ -11,6 +11,7 @@ import { lookupConditionalContentRule, type ConditionalContentAssessment } from 
 import { attachReadingMonthHeadline, bindReadingMonthHeadline } from "./reading-month-preview";
 import { readAnnualMoneyHeading } from "./annual-money-display";
 import { readAnnualRelationshipHeading } from "./annual-relationship-display";
+import { ANNUAL_RELATIONSHIP_TIMING_SOURCES, ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION } from "./annual-relationship-timing-sources";
 
 export const READING_EXPLANATION_INDEX_VERSION = "hakimi.reading-explanation-index/0.1.0" as const;
 export const READING_EXPLANATION_MARKER = "<!-- hakimi-reading-explanation-index-v1 -->";
@@ -153,6 +154,14 @@ export function readAnnualLifeHeading(conclusion: ReadingConclusion): string | u
   const entry = liveAnnualHeadings.get(conclusion);
   return entry && entry.binding === annualHeadingBinding(conclusion) ? entry.heading : undefined;
 }
+/** The annual topic and its newly saved copy must open with the same words. */
+export function annualReadingOpening(item: ReadingConclusion) {
+  const heading = readAnnualLifeHeading(item);
+  if (heading) return { text: heading, usesOriginal: false };
+  if (item.origin === "personal") return { text: "这里保存了你对这一年的个人解读。", usesOriginal: false };
+  if (item.domain === "wealth" || item.domain === "relationship") return { text: item.text, usesOriginal: true };
+  return { text: readingDirectionLabel(item.direction), usesOriginal: false };
+}
 function periodFacts(facts: readonly ConcretePeriodFact[]): string[] {
   return unique(facts.map(fact => `${fact.actor || "未单列角色"} · ${fact.visibility || "未单列透藏"} · ${fact.mechanism}（作用轴 ${fact.axisId}）`));
 }
@@ -291,13 +300,18 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
   // assessment's smaller source set. Carry only those actually referenced
   // catalog records; the original rule.sourceIds remain the precise binding.
   const requiredRuleSources = new Set(index.conclusions.flatMap(item => item.evidence.ruleApplications.flatMap(rule => rule.sourceIds)));
-  const supplemental = OUTLOOK_CLASSICAL_SOURCES.filter(source => requiredRuleSources.has(source.id) && !sources.has(source.id));
-  if (supplemental.length) {
+  for (const [catalog, catalogVersion] of [
+    [OUTLOOK_CLASSICAL_SOURCES, OUTLOOK_CLASSICAL_SOURCES_VERSION],
+    [ANNUAL_RELATIONSHIP_TIMING_SOURCES, ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION],
+  ] as const) {
+    const supplemental = catalog.filter(source => requiredRuleSources.has(source.id) && !sources.has(source.id));
+    if (!supplemental.length) continue;
+    for (const source of supplemental) sources.set(source.id, source);
     const addedIds = new Set(supplemental.map(source => source.id));
     index.sources.push(...supplemental.map(({ id, title, url, locator, excerpt, interpretation }) => ({ id, title, url, locator, excerpt, interpretation })));
-    index.sourceSnapshot.sourceVersions = unique([...index.sourceSnapshot.sourceVersions, OUTLOOK_CLASSICAL_SOURCES_VERSION]);
+    index.sourceSnapshot.sourceVersions = unique([...index.sourceSnapshot.sourceVersions, catalogVersion]);
     for (const conclusion of index.conclusions) if (conclusion.evidence.ruleApplications.some(rule => rule.sourceIds.some(id => addedIds.has(id)))) {
-      conclusion.sourceVersions = unique([...conclusion.sourceVersions, OUTLOOK_CLASSICAL_SOURCES_VERSION]);
+      conclusion.sourceVersions = unique([...conclusion.sourceVersions, catalogVersion]);
     }
   }
   const validated = validateReadingExplanationIndex(index);

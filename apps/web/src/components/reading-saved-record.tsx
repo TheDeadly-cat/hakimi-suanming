@@ -15,9 +15,9 @@ import { ReadingReportText } from "./reading-report-text";
 import { ReadingSavedExplanation } from "./reading-saved-explanation";
 import { decodeScopedReadingReport, isScopedReadingReport, SCOPED_READING_REPORT_TAG, type ScopedReadingReport } from "../lib/scoped-reading-report";
 import { ReadingSavedScope } from "./reading-saved-scope";
-import { assertScopedReadingRecordBinding } from "../lib/scoped-reading-record";
+import { assertScopedReadingRecordBinding, listedScopedReadingTitle, scopedReadingTitle } from "../lib/scoped-reading-record";
 import { decodeMainRouteReadingReport, isMainRouteReadingReport, MAIN_ROUTE_READING_REPORT_TAG, type MainRouteReadingReport } from "../lib/main-route-reading-report";
-import { assertMainRouteReadingRecordBinding, readMainRouteReadingRecordSummary } from "../lib/main-route-reading-record";
+import { assertMainRouteReadingRecordBinding, mainRouteLibraryTitle, readMainRouteReadingRecordSummary } from "../lib/main-route-reading-record";
 import { ReadingSavedMainRoute } from "./reading-saved-main-route";
 import "./reading-saved-record.css";
 
@@ -84,12 +84,12 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
       .catch((reason) => { if (current) setDecodeError({ body: record.body, recordIdentity, message: reason instanceof Error ? reason.message : "解读暂未打开，原记录仍保留。" }); });
     return () => { current = false; };
   }, [open, packed, requiresDecode, allowBundle, record.body, recordIdentity, record.caseId, record.anchor, record.createdAt, scopedTag, mainRouteTag, text]);
-  return <><details className="reading-saved-record" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}><summary>
+  return <><details className="reading-saved-record" data-report-id={record.id} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}><summary>
     <strong>{mainRouteIdentity || mainRoute ? mainRoute
-      ? `${mainRoute.caseName} · 主走势快照 · ${mainRoute.scope.title} · 保存时`
-      : savedRouteSummary ? `${savedRouteSummary.caseName} · 主走势快照 · ${savedRouteSummary.scopeTitle} · 保存时（打开后核对）`
-        : "主走势快照 · 打开核对保存时的人物、范围与分支"
-      : scopedTag ? `${reportLabel ? `${reportLabel} · ` : ""}范围报告${scoped ? ` · ${scoped.scope.title}` : ""}`
+      ? mainRouteLibraryTitle(mainRoute.caseName, mainRoute.scope.title)
+      : savedRouteSummary ? mainRouteLibraryTitle(savedRouteSummary.caseName, savedRouteSummary.scopeTitle)
+        : "多年解读 · 打开查看保存的原文"
+      : scopedTag ? `${reportLabel ? `${reportLabel} · ` : ""}${scoped ? scopedReadingTitle(scoped) : listedScopedReadingTitle(record) ?? "专题解读"}`
       : bundle ? `${reportLabel ? `${reportLabel} · ` : ""}完整报告`
         : caseReview ? "具体结论复盘" : context ? "阅读背景记录" : reviewRecord ? "追加复核记录" : feedback ? "用户反馈" : reportLabel ?? "解读快照"}</strong>
     <time dateTime={record.createdAt}>{formatDateTime(record.createdAt)}</time></summary>

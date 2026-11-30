@@ -370,7 +370,7 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
       {saveFeedback?.status === "unconfirmed" ? <p className="reading-save-error" role="alert">{saveFeedback.message}请勿重复保存。
         {onCheckSave ? <button className="text-button" type="button" onClick={onCheckSave}>核对保存记录</button> : <AppLink href={reportHref}>查看保存记录</AppLink>}</p> : null}
       {!saveFeedback && saveState === "failed" ? <p className="reading-save-error" role="alert">{saveError}</p> : null}
-      {saved ? <p className="reading-save-message" role="status">{saveFeedback?.status === "saved" ? "报告已保存并核对" : "报告已保存"}，已保存到本机。下次从“档案 → 已保存报告”找回完整报告原文。
+      {saved ? <p className="reading-save-message" role="status">{saveFeedback?.status === "saved" ? "报告已保存并核对" : "报告已保存"}。下次在同一浏览器打开首页，点「我的报告」，按“{caseName || "我的命盘"}”找回完整原文。
         {saveFeedback?.status === "saved" && saveFeedback.refreshStatus === "pending" ? "正在更新本页，可以直接打开已保存的原文。" : null}
         {saveFeedback?.status === "saved" && (saveFeedback.refreshStatus === "failed" || saveFeedback.refreshIssue) ? "本页更新尚未完成，报告仍已保存，可以直接打开原文。" : null}
         <AppLink href={reportHref}>{saveFeedback?.status === "saved" ? "打开已保存报告" : "打开我的报告"}</AppLink>

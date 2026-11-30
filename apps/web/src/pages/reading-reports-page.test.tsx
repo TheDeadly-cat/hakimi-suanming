@@ -50,10 +50,14 @@ describe("我的报告", () => {
   });
   it("未保存报告的正式命盘仍列出可点击人名和当前解读", async () => {
     const empty = await chart("尚无报告的人"), saved = await chart("已有报告的人");
-    await researchRepository.createResearchNote({ caseId: saved.caseRecord.id, anchor: { kind: "revision", revisionId: saved.revisions[0]!.id },
+    const latest = await researchRepository.createResearchNote({ caseId: saved.caseRecord.id, anchor: { kind: "revision", revisionId: saved.revisions[0]!.id },
       body: "已保存原文继续保留。", tags: [LOCAL_READING_SNAPSHOT_TAG], sourceRefs: [], lifecycle: "active" });
     render(<ReadingReportsPage />);
     const link = await screen.findByRole("link", { name: "尚无报告的人的个人档案" });
+    expect(screen.getByRole("link", { name: "打开这份原文" }).getAttribute("href")).toBe(`/reports?case=${saved.caseRecord.id}&report=${latest.id}`);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "尚无报告的人" } });
+    expect(screen.queryByRole("link", { name: "打开这份原文" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     expect(link.getAttribute("href")).toBe(`/cases/${empty.caseRecord.id}`);
     expect(link.classList.contains("report-profile-link")).toBe(true);
     expect(screen.getByRole("link", { name: "已有报告的人的个人档案" }).getAttribute("href")).toBe(`/cases/${saved.caseRecord.id}`);

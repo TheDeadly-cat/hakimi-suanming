@@ -53,6 +53,7 @@ import type { MainRouteReading } from "../lib/main-route-reading";
 import { buildMainRouteReadingReport, describeMainRouteReadingScope, encodeMainRouteReadingReport,
   MAIN_ROUTE_READING_REPORT_TAG, type MainRouteReadingScope } from "../lib/main-route-reading-report";
 import { buildMainRouteReadingRecordSourceRefs } from "../lib/main-route-reading-record";
+import { scopedReadingTitleRefs } from "../lib/scoped-reading-record";
 import { ReadingMainRouteSave } from "./reading-main-route-save";
 import { ReadingCaseReviewPanel } from "./reading-case-review-panel";
 import { createReadingMonthPreparation } from "../lib/reading-month-preparation";
@@ -865,6 +866,7 @@ function LocalReadingContent(props: Props) {
         const report = await timing.measureAsync("report_generation", () => buildScopedReadingReport({ index: request.index, query: request.selection,
           reportId: request.reportId, saveAttemptId: request.saveAttemptId, createdAt: request.createdAt }));
         requireCurrentScope(); attempt.reportPrepared = true;
+        attempt.sourceRefs = scopedReadingTitleRefs(report);
         timing.count({ readingCharacters: report.reading.length, plannedYears: 0, preparedYears: 0 });
         // Old journal editors already preserve packed snapshots as read-only.
         // Their report reader then rejects the scoped subtype explicitly.
@@ -888,6 +890,9 @@ function LocalReadingContent(props: Props) {
     if (!model || !mainRouteSelection.isReady || !explanationResult.value || reportLoading || !personalReadingReady || !annual) {
       return { scope: null, error: model?.status === "choose_branch" ? "请先明确选择一条假设路径，再保存这条主走势。"
         : model?.status === "unavailable" ? "当前范围没有足够的主走势结果，暂不能保存。" : "请等当前主走势与资料核对完成后再保存。" };
+    }
+    if (model.range.mode === "year" && model.domainNotes.some(note => note.target.year === model.primaryYear)) {
+      return { scope: null, error: "想保存这一年的某个话题，先点上面的专题，再保存那段解读。" };
     }
     try { return { scope: describeMainRouteReadingScope(model), error: "" }; }
     catch (reason) { return { scope: null, error: safeVisibleErrorMessage(reason, "请先选择明确的主走势范围后保存。") }; }
@@ -1091,13 +1096,13 @@ function LocalReadingContent(props: Props) {
         records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear} monthsLoading={keyMonthLoading}
         onSelectionChange={setReadingSelection}
         onMainRouteSelectionChange={setMainRouteSelection}
-        saveMainRouteAction={props.readOnly ? undefined : <ReadingMainRouteSave caseId={revision.caseId} scope={mainRouteDescription.scope}
+        saveMainRouteAction={props.readOnly ? undefined : <ReadingMainRouteSave caseId={revision.caseId} caseName={props.caseName} scope={mainRouteDescription.scope}
           unavailable={mutation.status !== "idle" && mainRouteFeedback.status !== "working" ? "另一项保存正在进行或等待核对，请先核对记录。" : mainRouteDescription.error}
           confirmation={mainRouteRequest} confirmationStale={!!mainRouteRequest && !mainRouteRequestCurrent(mainRouteRequest)}
           feedback={mutation.status === "call_unknown" ? { status: "unconfirmed", message: "有一笔写入结果尚未确认，请先核对已有报告。" } : mainRouteFeedback}
           notice={mainRouteNotice} onPrepare={prepareMainRouteSave} onConfirm={() => { void saveMainRouteReport(); }} onCancel={cancelMainRouteSave}
           onRetryRefresh={() => retrySavedRefresh("main_route")} canCancel={!saveTiming.current?.writeStarted} />}
-        saveScopeAction={props.readOnly ? undefined : <ReadingScopedSave caseId={revision.caseId} scope={scopeDescription.scope}
+        saveScopeAction={props.readOnly ? undefined : <ReadingScopedSave caseId={revision.caseId} caseName={props.caseName} scope={scopeDescription.scope}
           unavailable={mutation.status !== "idle" && scopedFeedback.status !== "working" ? "另一项保存正在进行或等待核对，请先核对记录。" : scopeDescription.error}
           confirmation={scopedRequest?.scope ?? null} confirmationStale={!!scopedRequest && !scopeRequestCurrent(scopedRequest)}
           feedback={mutation.status === "call_unknown" ? { status: "unconfirmed", message: "有一笔写入结果尚未确认，请先核对已有记录。" } : scopedFeedback}

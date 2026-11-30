@@ -80,7 +80,7 @@ describe("saved main-route reader", () => {
     const decode = vi.spyOn(snapshotModule, "decodeMainRouteReadingReport");
     const view = render(<ReadingSavedRecord record={record} reportLabel="现在已改名的人 · 阅读报告" />);
     const summary = view.container.querySelector("summary")!;
-    expect(summary.textContent).toContain(caseName); expect(summary.textContent).toContain(report.scope.title);
+    expect(summary.textContent).toContain(caseName); expect(summary.textContent).toContain(report.model.range.label);
     expect(summary.textContent).not.toContain("现在已改名的人"); expect(decode).not.toHaveBeenCalled();
     await userEvent.click(summary);
     const saved = await screen.findByRole("region", { name: "保存时的主走势快照" });

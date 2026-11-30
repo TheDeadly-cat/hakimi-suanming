@@ -34,8 +34,8 @@ async function ready() {
   while (pendingMonths.size) await act(async () => { await Promise.allSettled([...pendingMonths]); });
   await waitFor(() => expect(button()?.disabled).toBe(false), { timeout: 30_000 });
 }
-async function prepare() { await ready(); fireEvent.click(button()); expect(saveAction().getByRole("heading", { name: "确认保存整条主走势" })).toBeTruthy(); }
-function confirm() { fireEvent.click(saveAction().getByRole("button", { name: "确认保存这条主走势" })); }
+async function prepare() { await ready(); fireEvent.click(button()); expect(saveAction().getByRole("heading", { name: "要保存这份多年解读吗？" })).toBeTruthy(); }
+function confirm() { fireEvent.click(saveAction().getByRole("button", { name: "确认保存这份解读" })); }
 function noAllMonths() { expect(preparations.length).toBeGreaterThan(0); for (const item of preparations) expect(item.all).not.toHaveBeenCalled(); }
 
 beforeAll(async () => {
@@ -75,9 +75,9 @@ it.each(["three_years", "ten_years"] as const)("freezes the complete %s shown by
   fireEvent.change(main().getByLabelText("查看范围"), { target: { value: mode } });
   const selectedYear = Number((main().getByLabelText("起始年份") as HTMLSelectElement).value);
   await prepare(); confirm(); confirm();
-  await waitFor(() => expect(saveAction().queryByRole("link", { name: "打开这份主走势快照" }) || saveAction().queryByRole("alert")).toBeTruthy(), { timeout: 30_000 });
+  await waitFor(() => expect(saveAction().queryByRole("link", { name: "打开刚保存的原文" }) || saveAction().queryByRole("alert")).toBeTruthy(), { timeout: 30_000 });
   expect(saveAction().queryByRole("alert")?.textContent ?? "saved").toBe("saved");
-  expect(saveAction().getByRole("link", { name: "打开这份主走势快照" })).toBeTruthy();
+  expect(saveAction().getByRole("link", { name: "打开刚保存的原文" })).toBeTruthy();
   expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
   const records = await repository.listResearchNotesByCase(revisionA.caseId); expect(records).toHaveLength(1);
   const report = await readMainRouteReadingRecord(records[0]!); expect(report).not.toBeNull();
@@ -88,7 +88,7 @@ it.each(["three_years", "ten_years"] as const)("freezes the complete %s shown by
   expect(coveredYears.size).toBe(mode === "ten_years" ? 10 : 3);
   if (mode === "ten_years") expect(report!.model.stages.length).toBeGreaterThan(3);
   expect(report!.index.conclusions.every(item => item.scope.level === "year")).toBe(true);
-  expect(saveAction().getByRole("link", { name: "打开这份主走势快照" }).getAttribute("href"))
+  expect(saveAction().getByRole("link", { name: "打开刚保存的原文" }).getAttribute("href"))
     .toBe(`/reports?case=${revisionA.caseId}&report=${records[0]!.id}`);
   noAllMonths();
 }, 60_000);
@@ -99,7 +99,7 @@ it("requires an explicit parallel branch and invalidates a prepared range confir
   expect(button().disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "若按逆行" })); await prepare();
   fireEvent.change(main().getByLabelText("查看范围"), { target: { value: "ten_years" } });
-  expect(saveAction().getByRole<HTMLButtonElement>("button", { name: "确认保存这条主走势" }).disabled).toBe(true);
+  expect(saveAction().getByRole<HTMLButtonElement>("button", { name: "确认保存这份解读" }).disabled).toBe(true);
   expect(saveAction().getByRole("alert").textContent).toContain("这次确认已失效");
   expect(researchRepository.createResearchNote).not.toHaveBeenCalled();
 }, 60_000);
@@ -131,9 +131,9 @@ it("offers the verified snapshot immediately while derived page refresh is pendi
   beforeMonthPublication = () => gate.promise;
   try {
     confirm();
-    await waitFor(() => expect(saveAction().getByRole("link", { name: "打开这份主走势快照" })).toBeTruthy(), { timeout: 30_000 });
+    await waitFor(() => expect(saveAction().getByRole("link", { name: "打开刚保存的原文" })).toBeTruthy(), { timeout: 30_000 });
     await waitFor(() => expect(pendingMonths.size).toBeGreaterThan(0), { timeout: 30_000 });
-    expect(document.querySelector(".reading-main-route-save")?.textContent).toContain("正在更新本页，快照现在就能打开");
+    expect(document.querySelector(".reading-main-route-save")?.textContent).toContain("正在更新本页。");
     expect(getResearchJournalMutationSnapshot().status).toBe("idle");
     expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
   } finally { await act(async () => { gate.resolve(); await Promise.allSettled([...pendingMonths]); }); }
@@ -152,7 +152,7 @@ it.each(["lost-write-reply", "mismatched-metadata"] as const)("locks %s instead 
   });
   render(<LocalReadingContainer {...propsFor(revisionA)} />); await prepare(); confirm();
   await waitFor(() => expect(getResearchJournalMutationSnapshot().status).toBe("call_unknown"), { timeout: 30_000 });
-  expect(screen.queryByRole("link", { name: "打开这份主走势快照" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "打开刚保存的原文" })).toBeNull();
   // Readback can replace the evidence index while the unknown-write lock stays
   // active. Wait for the live action to reappear, then verify it remains locked.
   await waitFor(() => expect(button()?.disabled).toBe(true), { timeout: 30_000 });
@@ -167,7 +167,7 @@ it("retries only page refresh after a verified main-route save", async () => {
   confirm();
   await waitFor(() => expect(saveAction().getByRole("button", { name: "只重试本页更新" })).toBeTruthy(), { timeout: 30_000 });
   const notes = await repository.listResearchNotesByCase(revisionA.caseId); expect(notes).toHaveLength(1);
-  expect(saveAction().getByRole("link", { name: "打开这份主走势快照" })).toBeTruthy();
+  expect(saveAction().getByRole("link", { name: "打开刚保存的原文" })).toBeTruthy();
   fail = false; fireEvent.click(saveAction().getByRole("button", { name: "只重试本页更新" }));
   await waitFor(() => expect(saveAction().queryByRole("button", { name: "只重试本页更新" })).toBeNull(), { timeout: 30_000 });
   expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);

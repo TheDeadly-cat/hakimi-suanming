@@ -20,7 +20,7 @@ const text = z.string().max(30_000);
 const texts = z.array(text).max(500);
 const version = z.string().min(1).max(160).regex(/^[^\s\u0000-\u001f\u007f-\u009f]+$/u);
 const sha = z.string().regex(/^[a-f0-9]{64}$/u);
-const plainPresentationVersion = z.enum(["hakimi.plain-summary/0.1.2", "hakimi.plain-summary/0.1.3"]);
+const plainPresentationVersion = z.enum(["hakimi.plain-summary/0.1.2", "hakimi.plain-summary/0.1.3", "hakimi.plain-summary/0.1.4"]);
 const domain = z.enum(["natal", "career", "wealth", "relationship", "timing"]);
 const scopeSegment = z.object({ level: z.enum(["natal", "year", "month"]), year: z.number().int().nullable(),
   branchId: text.nullable(), startInstant: text.nullable(), endExclusiveInstant: text.nullable() }).strict();
@@ -130,7 +130,7 @@ export function describeScopedReadingScope(index: ReadingExplanationIndex, query
 
 /** Stable v1 export rendering from frozen literals only; never call live producers here. */
 function renderFrozen(report: Pick<ScopedReadingReport, "scope" | "source" | "createdAt" | "index" | "presentations">): string {
-  const currentConditions = report.source.presentationVersion === "hakimi.plain-summary/0.1.3";
+  const currentConditions = report.source.presentationVersion !== "hakimi.plain-summary/0.1.2";
   const lines = ["# 已保存的当前范围报告", "", report.scope.title, `保存时间：${report.createdAt}`, `资料修订：${report.source.revisionId}`,
     "", "## 本次未纳入", ...report.scope.excludedScopeLabels.map(value => `- ${value}`)];
   for (const [i, conclusion] of report.index.conclusions.entries()) {
@@ -186,7 +186,7 @@ function validateReport(raw: unknown): ScopedReadingReport {
       if (item.scope.level === "month" || summary.contentVersion !== presentation.contentVersion || summary.contentVersion !== report.source.presentationVersion || summary.topic !== item.domain
         || !same(summary.unknowns, item.evidence.unknowns) || item.evidence.limits.some(limit => !summary.limitations.includes(limit))
         || !same(summary.conditions, item.origin === "personal" ? [] : unique(item.evidence.ruleApplications.flatMap(rule => rule.limitations.map(raw =>
-          summary.contentVersion === "hakimi.plain-summary/0.1.3" && supportsFrozenPlainConditions(item.sourceVersions)
+          summary.contentVersion !== "hakimi.plain-summary/0.1.2" && supportsFrozenPlainConditions(item.sourceVersions)
             && supportsFrozenPlainConditions(source.sourceVersions) ? frozenPlainConditionText(rule.ruleId, raw) : raw))))
         || !same(summary.ruleRefs, item.origin === "personal" ? [] : item.evidence.ruleApplications.map(rule => rule.ruleId))
         || !same(summary.evidenceRefs, item.origin === "personal" ? [] : index.citationBindings.filter(binding => binding.conclusionId === item.stableId)

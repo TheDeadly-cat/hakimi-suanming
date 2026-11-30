@@ -252,7 +252,7 @@ describe("main-route integration in the reading workbench", () => {
 
   it("opens a real three-year route before topics without showing natal text as its answer", () => {
     render(<ReadingExplanationWorkbench {...propsFor(scenario())} />);
-    expect(main().getByRole("heading", { name: "先费力，随后出现改善窗口。" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: /办事可能比平时费劲。$/u })).toBeTruthy();
     expect(main().getByText("2026—2028年", { exact: true })).toBeTruthy();
     expect(main().getByLabelText("查看范围")).toHaveProperty("value", "three_years");
     expect(screen.queryByText("本命专属原文，不得冒充年度走势。")).toBeNull();
@@ -263,11 +263,17 @@ describe("main-route integration in the reading workbench", () => {
   it("changes the actual main sentence and range with 2030 and clears the previously opened details", () => {
     const onRequestYear = vi.fn();
     render(<ReadingExplanationWorkbench {...propsFor(scenario(annual, year => year === 2026 ? "caution" : year >= 2030 ? "favorable" : "opportunity"))} onRequestYear={onRequestYear} />);
-    fireEvent.click(main().getByRole("button", { name: "看 2026 年重点" }));
+    const yearButton = main().getByRole("button", { name: "看 2026 年重点" });
+    yearButton.focus();
+    fireEvent.click(yearButton);
     expect(within(detail()).getByRole("heading", { name: "2026 年重点" })).toBeTruthy();
     expect(onRequestYear).toHaveBeenLastCalledWith(2026);
+    expect(main().getByRole("region", { name: "所选年份原结论" })).toBe(detail());
+    fireEvent.click(within(detail()).getByRole("button", { name: "收起详情" }));
+    expect(document.activeElement).toBe(yearButton);
+    fireEvent.click(yearButton);
     fireEvent.change(main().getByLabelText("起始年份"), { target: { value: "2030" } });
-    expect(main().getByRole("heading", { name: "整体较易推进。" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: /办事可能比较顺手。$/u })).toBeTruthy();
     expect(main().getByText("2030—2032年", { exact: true })).toBeTruthy();
     expect(main().getByLabelText("查看范围")).toHaveProperty("value", "three_years");
     expect(screen.queryByRole("region", { name: "所选年份原结论" })).toBeNull();
@@ -287,7 +293,8 @@ describe("main-route integration in the reading workbench", () => {
     expect(screen.getByRole("button", { name: "保存测试主走势" })).toBeTruthy();
     expect(onSelectionChange.mock.lastCall?.[0].isReady).toBe(false);
     expect(onMainRouteSelectionChange.mock.lastCall?.[0]).toMatchObject({ isReady: true, model: { range: { mode: "three_years" } } });
-    expect(screen.getByText(/主走势快照保留上方所选时间范围的完整主线与年度依据/)).toBeTruthy();
+    const timeline = main().getByRole("list", { name: "按实际时间排列的阶段与缺口" });
+    expect(main().getByRole("button", { name: "保存测试主走势" }).compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "本命理解" }));
     expect(document.querySelector(".reading-main-route")).toBeNull();
     expect(screen.queryByRole("button", { name: "保存测试主走势" })).toBeNull();
@@ -306,7 +313,7 @@ describe("main-route integration in the reading workbench", () => {
     expect(segments).toHaveLength(2);
     render(<ReadingExplanationWorkbench {...props} />);
     fireEvent.change(main().getByLabelText("起始年份"), { target: { value: "2028" } });
-    expect(main().getByRole("heading", { name: "先费力，随后出现改善窗口。" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: /办事可能比平时费劲。$/u })).toBeTruthy();
     fireEvent.click(main().getByRole("button", { name: "查看转折前后" }));
     expect(detailIds()).toEqual(props.index.conclusions.filter(item => item.scope.year === 2028).map(item => item.stableId));
     for (const segment of segments) expect(detail().textContent).toContain(`${localTime(segment.startInstant)}起至${localTime(segment.endExclusiveInstant)}前`);
@@ -344,14 +351,14 @@ describe("main-route integration in the reading workbench", () => {
     fireEvent.click(within(assumptions).getByRole("button", { name: /逆行/ }));
     fireEvent.change(main().getByLabelText("起始年份"), { target: { value: "2030" } });
     fireEvent.change(main().getByLabelText("查看范围"), { target: { value: "ten_years" } });
-    expect(main().getByRole("heading", { name: "整体较易推进。" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: /办事可能比较顺手。$/u })).toBeTruthy();
     cleanup();
     render(<ReadingExplanationWorkbench {...props} />);
     expect(main().getByLabelText("起始年份")).toHaveProperty("value", "2030");
     expect(main().getByLabelText("查看范围")).toHaveProperty("value", "ten_years");
     expect(main().getByLabelText("查看路径")).toHaveProperty("value", "backward");
     expect(main().getByText("按逆行假设")).toBeTruthy();
-    expect(main().getByRole("heading", { name: "整体较易推进。" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: /办事可能比较顺手。$/u })).toBeTruthy();
   });
 
   it("discards prior details and reading preferences when the birth revision changes", () => {
@@ -365,7 +372,7 @@ describe("main-route integration in the reading workbench", () => {
     expect(main().getByLabelText("起始年份")).toHaveProperty("value", "2026");
     expect(main().getByLabelText("查看范围")).toHaveProperty("value", "three_years");
     expect(view.container.textContent).not.toContain("修订1独立原文");
-    expect(main().getByRole("heading", { name: "整体较易推进。" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: /办事可能比较顺手。$/u })).toBeTruthy();
     fireEvent.click(main().getByRole("button", { name: "看 2026 年重点" }));
     expect(detail().textContent).toContain("修订2独立原文");
     expect(detailIds().every(id => id?.startsWith(nextRevision.id))).toBe(true);

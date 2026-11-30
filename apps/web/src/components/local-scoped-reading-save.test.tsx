@@ -51,9 +51,9 @@ async function waitForReady() {
 async function beginConfirmation() {
   await waitForReady();
   fireEvent.click(scopeButton());
-  expect(screen.getByRole("heading", { name: "确认保存范围" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "要保存这段解读吗？" })).toBeTruthy();
 }
-function confirm() { fireEvent.click(screen.getByRole("button", { name: "确认保存这个范围" })); }
+function confirm() { fireEvent.click(screen.getByRole("button", { name: "确认保存这段解读" })); }
 const expectNoFullPreparation = () => {
   expect(preparations.length).toBeGreaterThan(0);
   for (const preparation of preparations) expect(preparation.all).not.toHaveBeenCalled();
@@ -120,7 +120,7 @@ it("saves the actually selected year/domain through real controls and codec with
   confirm();
   await waitFor(() => expect(getResearchJournalMutationSnapshot().status).not.toBe("writing"), { timeout: 30_000 });
   expect(document.querySelector(".reading-scoped-save")?.textContent ?? "").not.toContain("本次没有保存");
-  await screen.findByRole("link", { name: "打开这份范围报告" }, { timeout: 30_000 });
+  await screen.findByRole("link", { name: "打开刚保存的原文" }, { timeout: 30_000 });
   expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
   const records = await repository.listResearchNotesByCase(revisionA.caseId);
   expect(records).toHaveLength(1);
@@ -137,7 +137,7 @@ it("cancels before confirmation without building or writing a report", async () 
   render(<LocalReadingContainer {...propsFor(revisionA)} />);
   await beginConfirmation();
   fireEvent.click(screen.getByRole("button", { name: "取消" }));
-  expect(screen.queryByRole("heading", { name: "确认保存范围" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "要保存这段解读吗？" })).toBeNull();
   expect(screen.getByText(/已取消，本次未保存/)).toBeTruthy();
   expect(build).not.toHaveBeenCalled();
   expect(researchRepository.createResearchNote).not.toHaveBeenCalled();
@@ -176,7 +176,7 @@ it("saves only the opened month's exact conclusion through the real detail actio
     fireEvent.click(article.querySelector<HTMLButtonElement>(".reading-text-button")!);
     expect((screen.getByLabelText("月份与领域") as HTMLSelectElement).value).toBe("");
     await beginConfirmation();
-    const confirmationButton = screen.getByRole<HTMLButtonElement>("button", { name: "确认保存这个范围" });
+    const confirmationButton = screen.getByRole<HTMLButtonElement>("button", { name: "确认保存这段解读" });
     expect(confirmationButton.disabled, document.querySelector(".reading-scoped-save")?.textContent ?? "missing scope action").toBe(false);
     // A verified write refreshes context/personal reading and prepares this year
     // again. Hold only publication of that real result so the two completion
@@ -196,9 +196,9 @@ it("saves only the opened month's exact conclusion through the real detail actio
     expect(records).toEqual([savedRecord]);
     expect(pendingMonths.size).toBeGreaterThan(0);
     expect(saveTimings[0]!.snapshot().stages.find(stage => stage.stage === "page_refresh")?.status).toBe("running");
-    const savedLink = within(document.querySelector<HTMLElement>(".reading-scoped-save")!).getByRole("link", { name: "打开这份范围报告" });
+    const savedLink = within(document.querySelector<HTMLElement>(".reading-scoped-save")!).getByRole("link", { name: "打开刚保存的原文" });
     expect(savedLink.getAttribute("href")).toBe(`/reports?case=${revisionA.caseId}&report=${savedRecord!.id}`);
-    expect(document.querySelector(".reading-scoped-save")?.textContent).toContain("范围报告已保存并核对。正在更新本页");
+    expect(document.querySelector(".reading-scoped-save")?.textContent).toContain("正在更新本页，已保存的报告现在就能打开");
     expect(build).toHaveBeenCalledTimes(1);
     const request = build.mock.calls[0]![0];
     const original = queryReadingExplanation(request.index, request.query).conclusions;
@@ -215,7 +215,7 @@ it("saves only the opened month's exact conclusion through the real detail actio
     await waitFor(() => {
       const action = document.querySelector<HTMLElement>(".reading-scoped-save");
       expect(action).not.toBeNull();
-      expect(within(action!).getByRole("link", { name: "打开这份范围报告" })).toBeTruthy();
+      expect(within(action!).getByRole("link", { name: "打开刚保存的原文" })).toBeTruthy();
     }, { timeout: 30_000 });
     expect(saveTimings[0]!.snapshot().status).toBe("succeeded");
     expect(getResearchJournalMutationSnapshot().status).toBe("idle");
@@ -242,7 +242,7 @@ it("keeps a verified report accessible after derived refresh fails and retries o
   await waitFor(() => expect(action().getByRole("button", { name: "只重试本页更新" })).toBeTruthy(), { timeout: 30_000 });
   const notes = await repository.listResearchNotesByCase(revisionA.caseId);
   expect(notes).toHaveLength(1);
-  expect(action().getByRole("link", { name: "打开这份范围报告" }).getAttribute("href"))
+  expect(action().getByRole("link", { name: "打开刚保存的原文" }).getAttribute("href"))
     .toBe(`/reports?case=${revisionA.caseId}&report=${notes[0]!.id}`);
   expect(document.querySelector(".reading-scoped-save")?.textContent).toContain("本页更新尚未完成，报告仍已保存");
   expect(document.querySelector(".reading-scoped-save")?.textContent).not.toContain("保存结果尚未确认");
@@ -253,7 +253,7 @@ it("keeps a verified report accessible after derived refresh fails and retries o
     expect(action().queryByRole("button", { name: "只重试本页更新" })).toBeNull();
     expect(document.querySelector(".reading-scoped-save")?.textContent).not.toMatch(/正在更新本页|本页更新尚未完成/);
   }, { timeout: 30_000 });
-  expect(action().getByRole("link", { name: "打开这份范围报告" })).toBeTruthy();
+  expect(action().getByRole("link", { name: "打开刚保存的原文" })).toBeTruthy();
   expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
   expect(await repository.listResearchNotesByCase(revisionA.caseId)).toEqual(notes);
   expectNoFullPreparation();
@@ -274,13 +274,13 @@ it("does not publish an old person's verified save after switching people during
   try {
     await beginConfirmation(); confirm();
     await act(async () => { await entered.promise; });
-    expect(screen.queryByRole("link", { name: "打开这份范围报告" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "打开刚保存的原文" })).toBeNull();
     view.rerender(<LocalReadingContainer {...propsFor(revisionB)} />);
     await act(async () => { gate.resolve(); });
     await waitForReady();
     expect(screen.getByTestId("current-revision").textContent).toBe(revisionB.id);
-    expect(screen.queryByRole("link", { name: "打开这份范围报告" })).toBeNull();
-    expect(document.querySelector(".reading-scoped-save")?.textContent).not.toContain("已保存并核对");
+    expect(screen.queryByRole("link", { name: "打开刚保存的原文" })).toBeNull();
+    expect(document.querySelector(".reading-scoped-save")?.textContent).not.toContain("已存到「我的报告」");
     expect(await repository.listResearchNotesByCase(revisionA.caseId)).toHaveLength(1);
     expect(await repository.listResearchNotesByCase(revisionB.caseId)).toHaveLength(0);
     expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
@@ -346,9 +346,9 @@ it.each(["write-then-throw", "different-readback"] as const)("locks an uncertain
   await waitFor(() => expect(scopeButton()?.disabled).toBe(true), { timeout: 30_000 });
   expect(scopeButton().textContent).toBe("保存结果待核对");
   fireEvent.click(scopeButton());
-  fireEvent.click(screen.getByRole("button", { name: "确认保存这个范围" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认保存这段解读" }));
   expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole("link", { name: "打开这份范围报告" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "打开刚保存的原文" })).toBeNull();
   expect(getResearchJournalMutationSnapshot().issue?.phase).toBe(scenario === "write-then-throw" ? "call_unknown" : "returned_unreconciled");
   expectNoFullPreparation();
 }, 60_000);

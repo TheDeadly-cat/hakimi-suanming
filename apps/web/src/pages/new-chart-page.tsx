@@ -1247,6 +1247,12 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     );
   }
 
+  const miniPillars = step === 3 && calculated && (
+    <div className="mini-pillars">
+      {Object.values(calculated.facts.pillars).map((pillar) => <div key={pillar.name}><small>{pillar.label}</small><strong>{pillar.stem}</strong><strong>{pillar.branch}</strong><span>{pillar.stemTenGod}</span></div>)}
+    </div>
+  );
+
   return (
     <div
       className="page page--wizard"
@@ -1261,7 +1267,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         title={revisionMode ? "由历史修订派生新版" : "新建排盘"}
         description={revisionMode
           ? `以修订 R${revisionSource!.revision.revisionNumber} 的原始输入、时间校准和规则快照为起点。保存只会追加新 Revision，不覆盖历史版本，也不修改案例别名、标签或笔记。`
-          : "填写出生资料，生成命盘后即可阅读命局初判与未来十年的变化。资料保存在本机，之后可以补充反馈或创建修订。"}
+          : simple ? "填好自己的出生资料，就可以看工作、收入和感情的解读。" : "填写出生资料，生成命盘后即可阅读命局初判与未来十年的变化。资料保存在本机，之后可以补充反馈或创建修订。"}
       />
 
       {useDemo ? (
@@ -1273,7 +1279,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       ) : null}
 
       {revisionMode ? <div className="info-panel" role="status"><History aria-hidden="true" /><p><strong>{safeVisibleText(revisionSource!.caseRecord.alias, "未命名案例", 120)} · 来源 R{revisionSource!.revision.revisionNumber}</strong> 案例元数据保持只读；只有下方出生输入与规则会进入新修订。</p></div> : null}
-      {!revisionMode && rulePackLoading ? <div className="info-panel" role="status"><LoaderCircle aria-hidden="true" /><p><strong>正在核对活动规则包</strong> 最终生成前会再次读取并执行完整性校验；当前可先填写资料。</p></div> : null}
+      {!revisionMode && rulePackLoading ? <div className="info-panel" role="status"><LoaderCircle aria-hidden="true" /><p><strong>{simple ? "正在准备排盘" : "正在核对活动规则包"}</strong> {simple ? "可以先填出生资料。" : "最终生成前会再次读取并执行完整性校验；当前可先填写资料。"}</p></div> : null}
       {!revisionMode && rulePackContext?.source === "installed" ? <div className="info-panel" role="status"><ShieldCheck aria-hidden="true" /><p><strong>活动规则包：{safeVisibleText(rulePackContext.title, "未命名规则包", 160)}</strong> 本次按精确 profile 与包摘要计算；包内审核属于作者自述，本机激活不等于来源认证。摘要 {shortHash(rulePackContext.packDigest)}。</p></div> : null}
 
       {!simple ? <section className="wizard-command-bar" aria-label="当前录入状态">
@@ -1287,7 +1293,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
           <div><dt>时间输入</dt><dd>{timeInputLabel}</dd></div>
           <div><dt>本地写入</dt><dd>{writeStateLabel}</dd></div>
         </dl>
-      </section> : <p className="wizard-local-note">无需注册 · 本机计算 · 确认后保存并查看解读</p>}
+      </section> : <p className="wizard-local-note">资料保存在这台电脑的当前浏览器。</p>}
 
       <ol className="wizard-steps" aria-label="排盘步骤">
         {displayedSteps.map((label, index) => (
@@ -1340,17 +1346,17 @@ export function NewChartPage(props: NewChartPageProps = {}) {
 
           {step === 1 ? (
             <div className="form-section">
-              <div className="section-intro"><p className="eyebrow">{simple ? "填写资料" : "步骤 2 / 4"}</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{simple ? "先填写你的出生资料" : "录入出生资料"}</h2><p>按出生地当时的钟表时间填写；如果不知道时辰，可以选择未知时辰。</p></div>
+              <div className="section-intro"><p className="eyebrow">{simple ? "填写资料" : "步骤 2 / 4"}</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{simple ? "先填写你的出生资料" : "录入出生资料"}</h2><p>时间按出生地当时的钟表填。记不清几点，可以选大概时段，也可以选“不知道”。</p></div>
               <div className="field-grid">
-                <label className="field"><span>输入历法</span><select value={form.calendarType} onChange={(event) => updateCalendarType(event.target.value as FormState["calendarType"])}><option value="gregorian">公历</option><option value="lunar">农历</option></select><small>切换历法会清空日期，防止同一串数字被静默换一种历法解释。</small></label>
-                <label className="field"><span>时间精度</span><select value={form.timePrecision} onChange={(event) => updateTimePrecision(event.target.value as FormState["timePrecision"])}><option value="exact_minute">知道具体时间 · 精确到分钟</option>{!simple || form.timePrecision === "exact_second" ? <option value="exact_second">精确到秒 · 边界研究</option> : null}<option value="hour_range" disabled={revisionMode}>只知道大概时段</option><option value="unknown_hour" disabled={revisionMode}>不知道出生时辰 · 查看候选命盘</option></select><small>{revisionMode ? "正式 Revision 只能保留精确时间；未知时辰请单独新建候选组。" : "只记得早上或某个时辰，可以按时段查看可能的命盘。"}</small></label>
+                <label className="field"><span>{simple ? "生日按公历还是农历？" : "输入历法"}</span><select value={form.calendarType} onChange={(event) => updateCalendarType(event.target.value as FormState["calendarType"])}><option value="gregorian">公历</option><option value="lunar">农历</option></select><small>切换公历和农历后，请重新填写日期。</small></label>
+                <label className="field"><span>{form.calendarType === "lunar" ? "农历日期" : "出生日期"} <em>必填</em></span>{form.calendarType === "gregorian" ? <input ref={dateInputRef} type="date" min="1900-01-01" max="2100-12-31" value={form.date} onChange={(event) => update("date", event.target.value)} autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} /> : <input ref={dateInputRef} type="text" inputMode="numeric" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} value={form.date} onChange={(event) => update("date", event.target.value)} placeholder="例如 1995-07-23" autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} />}<small id="birth-date-help">{form.calendarType === "lunar" ? "例如农历七月二十三，月份和日期填 07-23。" : "填写公历生日。"}</small></label>
+                {form.calendarType === "lunar" ? <label className={`lunar-leap-toggle${form.lunarLeapMonth ? " is-selected" : ""}`}><input type="checkbox" checked={form.lunarLeapMonth} onChange={(event) => update("lunarLeapMonth", event.target.checked)} /><span><strong>这是闰月</strong><small>生日是闰月才勾选。</small></span></label> : null}
+                <label className="field"><span>{simple ? "记得几点出生吗？" : "时间精度"}</span><select value={form.timePrecision} onChange={(event) => updateTimePrecision(event.target.value as FormState["timePrecision"])}><option value="exact_minute">知道几点几分</option>{!simple || form.timePrecision === "exact_second" ? <option value="exact_second">精确到秒 · 边界研究</option> : null}<option value="hour_range" disabled={revisionMode}>只知道大概时段</option><option value="unknown_hour" disabled={revisionMode}>不知道几点出生</option></select><small>{revisionMode ? "正式 Revision 只能保留精确时间；未知时辰请单独新建候选组。" : "选大概时段或不知道，都可以继续。"}</small></label>
                 {form.timePrecision === "hour_range" ? <label className="field"><span>记得的出生时段</span><select ref={rangeRef} value={rangeLabel} onChange={event => update("reportedTimeWindow", timeWindowChoices.find(choice => formatReportedWindow(choice.window) === event.target.value)?.window)}>
                   <option value="">请选择时段</option>
                   {timeWindowChoices.map(choice => <option key={formatReportedWindow(choice.window)} value={formatReportedWindow(choice.window)}>{choice.label} · {formatReportedWindow(choice.window)}</option>)}
                 </select><small>以所填日期的当地钟表时间为准。范围含开始、不含结束，午夜前后分别列出。</small></label> : null}
-                <label className="field"><span>{form.calendarType === "lunar" ? "农历日期" : "出生日期"} <em>必填</em></span>{form.calendarType === "gregorian" ? <input ref={dateInputRef} type="date" min="1900-01-01" max="2100-12-31" value={form.date} onChange={(event) => update("date", event.target.value)} autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} /> : <input ref={dateInputRef} type="text" inputMode="numeric" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} value={form.date} onChange={(event) => update("date", event.target.value)} placeholder="例如 1995-07-23" autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} />}<small id="birth-date-help">{form.calendarType === "lunar" ? "按农历年、月、日填写 YYYY-MM-DD；不是转换后的公历日期。" : "按资料中的公历民用日期填写。"}</small></label>
-                {form.calendarType === "lunar" ? <label className={`lunar-leap-toggle${form.lunarLeapMonth ? " is-selected" : ""}`}><input type="checkbox" checked={form.lunarLeapMonth} onChange={(event) => update("lunarLeapMonth", event.target.checked)} /><span><strong>这是闰月</strong><small>仅当该农历年确有同名闰月时勾选；无效组合会明确拒绝。</small></span></label> : null}
-                <label className="field"><span>{simple ? "出生时间" : "民用时间"} {form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? <em>必填</em> : null}</span><input ref={timeInputRef} type="time" step={form.timePrecision === "exact_second" ? 1 : 60} value={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? form.time : ""} disabled={form.timePrecision !== "exact_minute" && form.timePrecision !== "exact_second"} onChange={(event) => update("time", event.target.value)} required={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second"} aria-invalid={validationField === "time" || undefined} aria-describedby={describedBy("birth-time-help", "time")} /><small id="birth-time-help">{candidateTime ? "保持未知；不会写入任何伪造时刻。" : form.timePrecision === "exact_second" ? "秒级输入只用于节气、换日等边界研究，并原样保存。" : "请填写资料中真实记录的民用时间。"}</small></label>
+                <label className="field"><span>{simple ? "出生时间" : "民用时间"} {form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? <em>必填</em> : null}</span><input ref={timeInputRef} type="time" step={form.timePrecision === "exact_second" ? 1 : 60} value={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? form.time : ""} disabled={form.timePrecision !== "exact_minute" && form.timePrecision !== "exact_second"} onChange={(event) => update("time", event.target.value)} required={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second"} aria-invalid={validationField === "time" || undefined} aria-describedby={describedBy("birth-time-help", "time")} /><small id="birth-time-help">{candidateTime ? "这项可以空着。" : form.timePrecision === "exact_second" ? "秒级输入只用于节气、换日等边界研究，并原样保存。" : "例如上午八点二十六分，填 08:26。"}</small></label>
                 {simple ? <BirthCityPicker region={region} cityId={form.cityId ?? ""} onRegionChange={next => {
                   update("region", next); update("customTimeZone", false); update("cityId", ""); update("locationLabel", ""); update("timeZone", "");
                   update("latitude", ""); update("longitude", "");
@@ -1366,20 +1372,22 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                   <option value="">请选择出生地采用的时间</option>
                   {[...timeZones].map(([zone, label]) => <option key={zone} value={zone}>{label}</option>)}
                   <option value="custom">其他时区（手动填写）</option>
-                </select><small>{form.cityId ? "已按" + form.locationLabel + "带入时区，请核对。" : "可选择使用相同当地时间的城市。"} 夏令时造成两个可能时刻时，会分别列出。</small></label> : null}
+                </select><small>{form.cityId ? "已按" + form.locationLabel + "选好当地时间。" : "可选择使用相同当地时间的城市。"}</small></label> : null}
                 {!simple || form.customTimeZone ? <label className="field"><span>IANA 时区 <em>必填</em></span><input ref={timeZoneInputRef} list="iana-time-zones" value={form.timeZone} onChange={(event) => update("timeZone", event.target.value)} placeholder="Asia/Shanghai" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={MAX_TIME_ZONE_CHARACTERS} required aria-invalid={validationField === "timeZone" || undefined} aria-describedby={describedBy("birth-time-zone-help", "timeZone")} /><small id="birth-time-zone-help">请填写可识别的 IANA 名称。</small></label> : null}
                 <label className="field"><span>出生性别</span><select ref={sexRef} value={form.sex} onChange={(event) => update("sex", event.target.value as FormState["sex"])}><option value="unspecified">未指定</option><option value="male">男</option><option value="female">女</option></select><small>帮助确定阶段变化的先后。暂时不填也能建档，之后可再补充。</small></label>
-                <label className="field"><span>{simple ? "出生城市（可选）" : "地点标签"}</span><span className="input-with-icon"><MapPin aria-hidden="true" /><input ref={locationLabelInputRef} value={form.locationLabel} onChange={(event) => { if (form.cityId) update("cityId", ""); update("locationLabel", event.target.value); }} placeholder="例如：北京；可留空" autoComplete="off" maxLength={MAX_LOCATION_LABEL_CHARACTERS} aria-invalid={validationField === "locationLabel" || undefined} aria-describedby={describedBy("birth-location-help", "locationLabel")} /></span><small id="birth-location-help">{form.cityId ? "已选择城市；可保留上方名称。" : "手写的地名会按原样保存，请核对上方时区。"}</small></label>
+                {simple && (
+                  <div className="field">
+                    <label htmlFor="reading-case-alias">怎么称呼你（可选）</label>
+                    <input id="reading-case-alias" ref={aliasInputRef} value={form.alias} onChange={(event) => update("alias", event.target.value)} placeholder="例如：小陆" autoComplete="off" maxLength={MAX_ALIAS_CHARACTERS} disabled={revisionMode} aria-invalid={validationField === "alias" || undefined} aria-describedby={describedBy("case-alias-help", "alias")} />
+                    <span className="wizard-field-support"><small id="case-alias-help">{revisionMode ? "案例元数据只读；请回到案例库单独修改。" : "下次可以用这个名字找回解读。留空会用出生日期命名。"}</small><small className="wizard-field-counter" aria-label={`已输入 ${form.alias.length} 个字符，上限 ${MAX_ALIAS_CHARACTERS} 个`}>{form.alias.length}/{MAX_ALIAS_CHARACTERS}</small></span>
+                  </div>
+                )}
+                {(!simple || !form.cityId) && <label className="field"><span>{simple ? "手填出生地（城市未列出时）" : "地点标签"}</span><span className="input-with-icon"><MapPin aria-hidden="true" /><input ref={locationLabelInputRef} value={form.locationLabel} onChange={(event) => { if (form.cityId) update("cityId", ""); update("locationLabel", event.target.value); }} placeholder="例如：北京；可留空" autoComplete="off" maxLength={MAX_LOCATION_LABEL_CHARACTERS} aria-invalid={validationField === "locationLabel" || undefined} aria-describedby={describedBy("birth-location-help", "locationLabel")} /></span><small id="birth-location-help">{form.cityId ? "已选择城市；可保留上方名称。" : "手填地名后，请在上方选好当地时间。"}</small></label>}
               </div>
               {simple ? <details className="wizard-technical-details"><summary>秒级时间设置（边界研究）</summary>
                 <label className="field"><span>钟表记录精度</span><select value={form.timePrecision} disabled={candidateTime} onChange={(event) => updateTimePrecision(event.target.value as FormState["timePrecision"])}><option value="exact_minute">记录到分钟</option><option value="exact_second">记录到秒</option>{candidateTime ? <option value={form.timePrecision}>未填写具体时刻</option> : null}</select><small>只在资料真实记录了秒数时使用。从分钟切换会先显示 00 秒，请按原记录核对；没有秒数记录请保留分钟精度。</small></label>
               </details> : null}
-              {simple ? <details className="wizard-technical-details"><summary>命盘名称与备注（可选）</summary>
-              <label className="field">
-                <span>命盘名称（可选）</span>
-                <input ref={aliasInputRef} value={form.alias} onChange={(event) => update("alias", event.target.value)} placeholder="不填则按出生日期命名" autoComplete="off" maxLength={MAX_ALIAS_CHARACTERS} disabled={revisionMode} aria-invalid={validationField === "alias" || undefined} aria-describedby={describedBy("case-alias-help", "alias")} />
-                <span className="wizard-field-support"><small id="case-alias-help">{revisionMode ? "案例元数据只读；请回到案例库单独修改。" : `最多 ${MAX_ALIAS_CHARACTERS} 个字符；可用昵称，方便下次找到。`}</small><small className="wizard-field-counter" aria-label={`已输入 ${form.alias.length} 个字符，上限 ${MAX_ALIAS_CHARACTERS} 个`}>{form.alias.length}/{MAX_ALIAS_CHARACTERS}</small></span>
-              </label>
+              {simple ? <details className="wizard-technical-details"><summary>标签与备注（可选）</summary>
               <label className="field">
                 <span>标签</span>
                 <input ref={tagsInputRef} value={form.tags} onChange={(event) => update("tags", event.target.value)} placeholder="用逗号分隔，例如：教学、待复核" autoComplete="off" maxLength={MAX_TAG_INPUT_CHARACTERS} disabled={revisionMode} aria-invalid={validationField === "tags" || undefined} aria-describedby={describedBy("case-tags-help", "tags")} />
@@ -1515,21 +1523,21 @@ export function NewChartPage(props: NewChartPageProps = {}) {
 
           {step === 3 ? (
             <div className="form-section review-section">
-              <div className="section-intro"><p className="eyebrow">{simple ? "核对命盘" : "步骤 4 / 4"}</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{simple ? candidateTime ? "确认候选命盘" : "确认出生资料与命盘" : candidateTime ? "检查并生成候选探针" : "检查、生成并保存"}</h2><p>{candidateTime ? (rangeLabel ? "按记得的时段分别查看可能的命盘。具体出生时刻仍待确认。" : "候选组保留“未知时辰”事实，不会选出或猜出一张主盘。") : "核对出生资料与四柱，点击保存后即可阅读命局和运势。"}</p></div>
+              <div className="section-intro"><p className="eyebrow">{simple ? "核对命盘" : "步骤 4 / 4"}</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{simple ? "核对出生资料" : candidateTime ? "检查并生成候选探针" : "检查、生成并保存"}</h2><p>{candidateTime ? (rangeLabel ? "按记得的时段分别查看可能的命盘。具体出生时刻仍待确认。" : "没有出生时间，可以先保存已知资料，再分别看不同时段的解读。") : simple ? "请核对下面的生日、时间和地点。出生资料会保存在这个浏览器，打开解读后可以另存报告。" : "核对出生资料与四柱，点击保存后即可阅读命局和运势。"}</p></div>
               {simple ? <dl className="review-list">
-                <div><dt>命盘名称</dt><dd>{safeVisibleText(form.alias || `我的命盘 · ${form.date}`, "我的命盘", 120)}</dd></div>
+                <div><dt>以后按这个名字找</dt><dd>{safeVisibleText(form.alias.trim() || `我的命盘 · ${form.date}`, "我的命盘", 120)}</dd></div>
                 <div><dt>出生日期</dt><dd>{form.calendarType === "lunar" ? "农历" : "公历"} {form.date}{form.lunarLeapMonth ? "（闰月）" : ""}</dd></div>
-                <div><dt>出生时间</dt><dd>{candidateTime ? (rangeLabel ? rangeLabel + " · 按时段查看候选" : "不知道时辰 · 将分别展示候选") : form.time}</dd></div>
+                <div><dt>出生时间</dt><dd>{candidateTime ? (rangeLabel ? rangeLabel + " · 按时段查看候选" : "不知道几点 · 可分别看不同时段") : form.time}</dd></div>
                 <div><dt>出生地时区</dt><dd>{COMMON_TIME_ZONES.find(([value]) => value === form.timeZone)?.[1] ?? form.timeZone}</dd></div>
-                <div><dt>出生城市</dt><dd>{safeVisibleText(form.locationLabel, "未填写", MAX_LOCATION_LABEL_CHARACTERS)} · {form.cityId ? "已按该城市匹配时区" : "采用已选时区"}</dd></div>
+                <div><dt>出生城市</dt><dd>{safeVisibleText(form.locationLabel, "未填写", MAX_LOCATION_LABEL_CHARACTERS)}</dd></div>
                 <div><dt>实际采用的时间</dt><dd>{candidateTime ? "尚无唯一时间；各候选分别计算" : timePreview?.timeZoneResolution.selectedCandidate ? `${timePreview.timeZoneResolution.selectedCandidate.resolvedWallTime.replace("T", " ")}（公历，${timePreview.utcOffset}）` : "尚未确认唯一时间"}</dd></div>
                 {!candidateTime && timePreview?.timeZoneResolution.selectedCandidate?.matchesInputWallTime === false ? <div><dt>本次时间调整</dt><dd>原钟表时间处于夏令时空档；按你选定的方案调整为上面的时间，原始填写仍保留。</dd></div> : null}
-                <div><dt>采用的换日方式</dt><dd>{dayBoundaryLabel(form.dayBoundary)} · 太阳时未用于本次排盘</dd></div>
-                <div><dt>大运顺逆依据</dt><dd>{form.sex === "male" ? "男" : form.sex === "female" ? "女" : "未指定 · 分别展示顺逆分支"}</dd></div>
+                <div><dt>出生性别</dt><dd>{form.sex === "male" ? "男" : form.sex === "female" ? "女" : "未填写"}</dd></div>
               </dl> : null}
               <details className="wizard-technical-details" open={simple ? undefined : true}><summary>查看完整资料与排盘规则</summary>
               <dl className="review-list">
-                <div><dt>案例</dt><dd>{safeVisibleText(form.alias || `我的命盘 · ${form.date}`, "未命名命盘", 120)}</dd></div>
+                {simple && <div><dt>采用的换日方式</dt><dd>{dayBoundaryLabel(form.dayBoundary)} · 太阳时未用于本次排盘</dd></div>}
+                <div><dt>案例</dt><dd>{safeVisibleText(form.alias.trim() || `我的命盘 · ${form.date}`, "未命名命盘", 120)}</dd></div>
                 <div><dt>标签</dt><dd>{parsedTags.length ? safeVisibleText(parsedTags.join("、"), "标签不可显示", 320) : "未设置标签"}</dd></div>
                 <div><dt>来源说明</dt><dd>{form.sourceNote.trim() ? safeVisibleText(form.sourceNote, "来源说明不可显示", MAX_SOURCE_NOTE_CHARACTERS) : "未填写来源说明"}</dd></div>
                 <div><dt>出生输入</dt><dd>{form.date} {form.lunarLeapMonth ? "闰月 · " : ""}{candidateTime ? "时辰未知" : form.time} · {form.calendarType === "lunar" ? "农历" : "公历"} · {safeVisibleText(form.timeZone, "时区不可显示", 120)}</dd></div>
@@ -1592,11 +1600,10 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 <div className="generate-callout" hidden={simple && calculating}><span className="spine-dot" /><div><h3>{candidateTime ? "尚未生成候选组" : "尚未生成命盘"}</h3><p>{candidateTime ? "点击“生成 13 个候选”，歧义时刻会保留为未解析，不影响其他探针。" : "点击“生成命盘”后，页面会调用当前本地历法适配层，并显示所有工程预览警告；生成本身不会写入案例库。"}</p></div></div>
               ) : (
                 <div className="calculation-preview" aria-live="polite">
-                  <div className="preview-heading"><div><p className="eyebrow">计算完成</p><h3>四柱候选结果</h3></div><StatusPill tone="info">保存后查看解读</StatusPill></div>
-                  <div className="mini-pillars">
-                    {Object.values(calculated.facts.pillars).map((pillar) => <div key={pillar.name}><small>{pillar.label}</small><strong>{pillar.stem}</strong><strong>{pillar.branch}</strong><span>{pillar.stemTenGod}</span></div>)}
-                  </div>
-                  <details className="wizard-technical-details"><summary>查看计算依据与适用范围</summary>
+                  <div className="preview-heading"><div>{!simple && <p className="eyebrow">计算完成</p>}<h3>{simple ? "命盘已生成" : "四柱候选结果"}</h3></div>{!simple && <StatusPill tone="info">保存后查看解读</StatusPill>}</div>
+                  {!simple && miniPillars}
+                  <details className="wizard-technical-details"><summary>{simple ? "查看四柱与计算依据" : "查看计算依据与适用范围"}</summary>
+                    {simple && miniPillars}
                   <dl className="hash-preview"><div><dt>结果哈希</dt><dd title={calculated.manifest.resultHash}>{shortHash(calculated.manifest.resultHash)}</dd></div><div><dt>规则哈希</dt><dd title={calculated.manifest.ruleProfileDigest}>{shortHash(calculated.manifest.ruleProfileDigest)}</dd></div></dl>
                   <ul className="warning-list">{calculated.manifest.warnings.map((warning, index) => <li key={`${index}-${warning}`}>{safeVisibleText(warning, "计算结果返回了不可显示的警告。")}</li>)}</ul>
                   </details>
@@ -1612,7 +1619,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
             </div>
           ) : null}
 
-          {step === 3 && simple && !commitReceiptIssue ? <p className="wizard-local-note" role="status">{calculating ? "正在根据出生资料生成命盘…" : saving ? "正在保存到本机…" : calculated || candidateResult ? "命盘已生成，核对后即可保存并查看解读。" : "请检查资料后重新生成命盘。"}</p> : null}
+          {step === 3 && simple && !commitReceiptIssue && (calculating || saving) ? <p className="wizard-local-note" role="status">{calculating ? "正在根据出生资料生成命盘…" : "正在保存出生资料…"}</p> : null}
 
           {commitReceiptIssue ? (
             <div className="wizard-write-receipt-issue" data-certainty={commitReceiptIssue.certainty} role="alert" aria-labelledby="wizard-write-receipt-title">
@@ -1639,7 +1646,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
           <div className="wizard-actions">
             <button type="button" className="secondary-action" onClick={previousStep} disabled={step === initialStep || calculating || saving || writeCommitted || Boolean(commitReceiptIssue)}><ArrowLeft aria-hidden="true" />上一步</button>
             <button type="submit" className="primary-action" disabled={calculating || saving || writeCommitted || Boolean(commitReceiptIssue)} aria-busy={calculating || saving}>
-              {step < 3 ? <>{simple ? "生成我的命盘" : "下一步"} <ArrowRight aria-hidden="true" /></> : candidateTime ? candidateResult ? <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {saving ? "正在保存候选组" : "保存并打开候选组"}</> : <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在生成候选" : "生成 13 个候选"}</> : !calculated ? <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在计算" : "生成命盘"}</> : <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {revisionMode ? saving ? "正在保存新修订" : "保存为新修订并打开" : saving ? "正在保存" : simple ? "保存到本机并查看解读" : "保存并打开"}</>}
+              {step < 3 ? <>{simple ? "核对出生资料" : "下一步"} <ArrowRight aria-hidden="true" /></> : candidateTime ? candidateResult ? <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {saving ? "正在保存候选组" : simple ? "保存资料，看可能的命盘" : "保存并打开候选组"}</> : <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在生成候选" : "生成 13 个候选"}</> : !calculated ? <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在计算" : "生成命盘"}</> : <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {revisionMode ? saving ? "正在保存新修订" : "保存为新修订并打开" : saving ? "正在保存" : simple ? "保存出生资料，看解读" : "保存并打开"}</>}
             </button>
           </div>
         </fieldset>

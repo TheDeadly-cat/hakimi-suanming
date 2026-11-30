@@ -156,13 +156,13 @@ describe("NewChartPage 时间校准", () => {
     const view = render(form(true));
     const birthDate = screen.getByLabelText(/出生日期/) as HTMLInputElement;
     expect(birthDate.matches(":disabled")).toBe(true);
-    expect(screen.getByRole("button", { name: "生成我的命盘" }).matches(":disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "核对出生资料" }).matches(":disabled")).toBe(true);
     view.rerender(form(false));
     expect(birthDate.matches(":disabled")).toBe(false);
     fireEvent.change(birthDate, { target: { value: "1995-08-18" } });
     fireEvent.change(screen.getByLabelText(/选择出生城市/), { target: { value: "1796236" } });
     await act(async () => finishSettings(compactLunarSettings));
-    expect(screen.getByLabelText(/输入历法/)).toHaveProperty("value", "gregorian");
+    expect(screen.getByLabelText(/生日按公历还是农历/)).toHaveProperty("value", "gregorian");
     expect(birthDate.value).toBe("1995-08-18");
     expect(screen.getByRole("combobox", { name: "出生地时区" })).toHaveProperty("value", "Asia/Shanghai");
   });
@@ -474,7 +474,7 @@ describe("NewChartPage 时间校准", () => {
     expect(screen.getByLabelText(/出生日期/)).toHaveProperty("value", historicalInput.date);
     expect(screen.getByLabelText(/民用时间/)).toHaveProperty("value", historicalInput.time);
     expect(screen.getByLabelText(/IANA 时区/)).toHaveProperty("value", historicalInput.timeZone);
-    expect(screen.getByRole("option", { name: /不知道出生时辰/ })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("option", { name: /不知道几点出生/ })).toHaveProperty("disabled", true);
 
     fireEvent.click(screen.getByRole("button", { name: /下一步/ }));
     expect(screen.getByRole("radio", { name: /00:00 午夜换日/ })).toHaveProperty("checked", true);

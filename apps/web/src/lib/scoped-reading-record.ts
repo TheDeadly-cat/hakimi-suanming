@@ -7,7 +7,30 @@ import { decodeScopedReadingReport, isScopedReadingReport, SCOPED_READING_REPORT
 import { MAIN_ROUTE_READING_REPORT_TAG } from "./main-route-reading-report";
 import { assertMainRouteReadingRecordBinding, readMainRouteReadingRecord } from "./main-route-reading-record";
 
+const titlePrefix = "hakimi.scoped-reading-title/v1:";
+export function scopedReadingTitle(report: ScopedReadingReport): string {
+  const choice = report.scope.selection;
+  if (choice.kind === "summary") return "个人解读摘要";
+  const path = choice.branchId === "forward" ? " · 按顺行假设" : choice.branchId === "backward" ? " · 按逆行假设" : "";
+  if (choice.kind === "month") return `${report.index.conclusions[0]!.label}${path}`;
+  const topic = { career: "工作", wealth: "收支", relationship: "感情" }[choice.domain];
+  return `${choice.year ? `${choice.year}年` : ""}${topic}解读${path}`;
+}
+export function scopedReadingTitleRefs(report: ScopedReadingReport): string[] {
+  const ref = titlePrefix + scopedReadingTitle(report);
+  return ref.length <= 500 ? [ref] : [];
+}
+/** Optional listing hint. Old records open without one. */
+export function listedScopedReadingTitle(record: ResearchNoteRecord): string | null {
+  if (!record.tags.includes(SCOPED_READING_REPORT_TAG)) return null;
+  const refs = record.sourceRefs.filter(ref => ref.startsWith(titlePrefix));
+  return refs.length === 1 ? refs[0]!.slice(titlePrefix.length).trim() || null : null;
+}
 export function assertScopedReadingRecordBinding(record: ResearchNoteRecord, report: ScopedReadingReport, revision?: RevisionRecord): void {
+  const titleRefs = record.sourceRefs.filter(ref => ref.startsWith(titlePrefix));
+  if (titleRefs.length && canonicalStringify(titleRefs) !== canonicalStringify(scopedReadingTitleRefs(report))) {
+    throw new Error("报告标题和保存的原文不一致，请核对这份记录。");
+  }
   if (!record.tags.includes(SCOPED_READING_REPORT_TAG) || !record.tags.includes(LOCAL_READING_SNAPSHOT_TAG)
     || record.anchor.kind !== "revision" || report.source.caseId !== record.caseId || report.source.revisionId !== record.anchor.revisionId
     || !Number.isFinite(Date.parse(record.createdAt)) || Date.parse(report.createdAt) > Date.parse(record.createdAt)) {
