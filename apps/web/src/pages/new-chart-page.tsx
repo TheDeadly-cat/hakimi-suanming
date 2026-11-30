@@ -2,8 +2,6 @@ import { ArrowLeft, ArrowRight, Check, Clock3, History, Info, LoaderCircle, MapP
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   birthInputSchema,
-  isCandidateBirthInput,
-  type ReportedTimeWindow,
   caseTagsSchema,
   ruleProfileSchema,
   type BirthInput,
@@ -34,7 +32,8 @@ import {
 } from "../lib/active-rule-pack";
 import { useLocalAppSettings, type LocalAppSettings } from "../lib/local-app-settings";
 import { BirthCityPicker, regionalTimeZones, findStoredBirthCity } from "../components/birth-city-picker";
-import { candidatesInReportedWindow, formatReportedWindow, timeWindowChoices } from "../lib/reported-time-window";
+import { saveObservedTimeRange } from "../lib/save-observed-time-range";
+import { type ReportedTimeWindow, createTimeObservation, candidatesInReportedWindow, formatReportedWindow, timeWindowChoices } from "../lib/reported-time-window";
 import "./new-chart-page.css";
 import "./birth-input-guidance.css";
 
@@ -418,8 +417,7 @@ function buildBirthInput(state: FormState): BirthInput {
     calendarType: state.calendarType,
     date: state.date,
     time: hasExactTime ? state.time || null : null,
-    timePrecision: state.timePrecision,
-    ...(state.reportedTimeWindow && state.timePrecision === "hour_range" ? { reportedTimeWindow: state.reportedTimeWindow } : {}),
+    timePrecision: state.timePrecision === "hour_range" ? "unknown_hour" : state.timePrecision,
     timeZone: state.timeZone.trim(),
     sex: state.sex,
     lunarLeapMonth: state.calendarType === "lunar" && state.lunarLeapMonth,
@@ -484,6 +482,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
   const [error, setError] = useState<string | null>(null);
   const [validationField, setValidationField] = useState<ValidationField | null>(null);
   const [calculated, setCalculated] = useState<CalculatedChart | null>(null);
+  const [birthObservation, setBirthObservation] = useState<Awaited<ReturnType<typeof createTimeObservation>>["observation"] | null>(null);
   const [candidateResult, setCandidateResult] = useState<UnknownHourCandidateResult | null>(null);
   const [calculating, setCalculating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -970,12 +969,15 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         ? resolvedRulePackContext.binding
         : revisionRulePackBinding;
       const input = buildBirthInput(calculationForm);
-      if (isCandidateBirthInput(input)) {
+      if (input.timePrecision === "unknown_hour") {
         if (revisionMode) throw new Error("正式案例修订不能生成未知时辰候选组。");
-        const nextCandidateResult = await calculateUnknownHourCandidates(input, calculationRule, {
+        const reported = calculationForm.timePrecision === "hour_range" && calculationForm.reportedTimeWindow
+          ? await createTimeObservation(input, calculationForm.alias.trim() || `我的命盘 · ${input.date}`, calculationForm.reportedTimeWindow) : null;
+        const nextCandidateResult = await calculateUnknownHourCandidates(reported?.input ?? input, calculationRule, {
           rulePackBinding
         });
         assertCandidateResultIntegrity(nextCandidateResult, calculationRuleDigest);
+        setBirthObservation(reported?.observation ?? null);
         setCandidateResult(nextCandidateResult);
         setCalculated(null);
       } else {
@@ -1104,12 +1106,13 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     let committedReceipt: PendingCommitReceipt | null = null;
     try {
       mutationInvoked = true;
-      const record = await caseRepository.createCandidateSet({
+      const request = {
         alias: form.alias.trim() || `我的命盘 · ${form.date}`,
         tags: parsedTags,
         notes: "",
         candidateSet: candidateResult
-      });
+      };
+      const record = birthObservation ? await saveObservedTimeRange(caseRepository, request, birthObservation) : await caseRepository.createCandidateSet(request);
       writeCommittedRef.current = true;
       setWriteCommitted(true);
       committedReceipt = {

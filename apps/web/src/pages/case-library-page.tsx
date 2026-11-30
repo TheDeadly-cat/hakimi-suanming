@@ -1,3 +1,4 @@
+import { observationRecordParts, verifyTimeObservation } from "../lib/reported-time-window";
 import {
   ArrowRight,
   BookmarkPlus,
@@ -17,6 +18,7 @@ import {
   Fragment,
   useCallback,
   useDeferredValue,
+  useMemo,
   useEffect,
   useRef,
   useState,
@@ -347,7 +349,13 @@ function MetadataEditorRow({ subject, saving, onCancel, onSave }: MetadataEditor
   const visibleSubjectAlias = safeLibraryText(subject.alias, "未命名记录", 240);
   const [alias, setAlias] = useState(subject.alias);
   const [tags, setTags] = useState(subject.tags.join("，"));
-  const [notes, setNotes] = useState(subject.notes);
+  const noteFields = useMemo(() => {
+    try {
+      const saved = isCandidateSetRecord(subject) ? observationRecordParts(subject) : null;
+      return { content: saved?.memo ?? subject.notes, limit: 20_000 - (saved?.header.length ?? 0), valid: true };
+    } catch { return { content: "", limit: 0, valid: false }; }
+  }, [subject]);
+  const [notes, setNotes] = useState(noteFields.content);
   const [error, setError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<"alias" | "tags" | "notes" | null>(null);
   const aliasRef = useRef<HTMLInputElement>(null);
@@ -388,8 +396,8 @@ function MetadataEditorRow({ subject, saving, onCancel, onSave }: MetadataEditor
       tagsRef.current?.focus();
       return;
     }
-    if (notes.length > 20_000) {
-      setError("案例备注最多 20,000 个字符。");
+    if (!noteFields.valid || notes.length > noteFields.limit) {
+      setError(noteFields.valid ? `案例备注最多 ${noteFields.limit.toLocaleString()} 个字符。` : "出生时段记录未通过核对，无法保存。");
       setInvalidField("notes");
       notesRef.current?.focus();
       return;
@@ -459,13 +467,14 @@ function MetadataEditorRow({ subject, saving, onCancel, onSave }: MetadataEditor
             </label>
             <label className="field case-editor-notes">
               <span>案例备注</span>
+              {noteFields.limit < 20_000 ? <small>{noteFields.valid ? `此记录还可容纳 ${noteFields.limit.toLocaleString()} 个备注字符。` : "出生时段记录无法核对。"}</small> : null}
               <textarea
                 ref={notesRef}
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 disabled={saving}
                 rows={4}
-                maxLength={20_000}
+                maxLength={noteFields.limit}
                 aria-invalid={invalidField === "notes" || undefined}
                 aria-describedby={invalidField === "notes" && error ? errorId : undefined}
               />
@@ -1005,9 +1014,11 @@ export function CaseLibraryPage() {
       action: "metadata",
       operationLabel: `更新${subjectTypeLabel(subject)}“${subject.alias}”的研究元数据`,
       committedMessage: `已更新${subjectTypeLabel(subject)}“${patch.alias}”的别名、标签和备注。`,
-      commit: () => isCandidateSetRecord(subject)
-        ? caseRepository.updateCandidateSetMetadata(subject.id, patch)
-        : caseRepository.updateCaseMetadata(subject.id, patch)
+      commit: async () => {
+        if (!isCandidateSetRecord(subject)) return caseRepository.updateCaseMetadata(subject.id, patch);
+        const saved = await verifyTimeObservation(subject);
+        return caseRepository.updateCandidateSetMetadata(subject.id, saved ? { ...patch, notes: saved.header + patch.notes } : patch);
+      }
     });
     if (subjectMutationWasCommitted(outcome)) {
       setEditingSubject(null);
@@ -1501,13 +1512,12 @@ export function CaseLibraryPage() {
         <section className="library-unavailable" aria-labelledby="library-unavailable-title">
           <RotateCcw aria-hidden="true" />
           <div>
-            <p className="eyebrow">Result unavailable</p>
-            <h2 id="library-unavailable-title">没有把读取失败解释成空库</h2>
-            <p>当前筛选没有取得可靠结果，因此列表、计数、CSV 导入和新建写入入口均保持关闭。你可以重新读取，或调整范围触发一条新的只读查询。</p>
-            <div className="library-unavailable-diagnostic" role="alert">
-              <strong>案例索引诊断</strong>
+            <h2 id="library-unavailable-title" role="alert">档案暂时打不开</h2>
+            <p>请先重新读取。仍然打不开时，可以核对备份或查看读取详情。</p>
+            <details className="library-unavailable-diagnostic">
+              <summary>查看读取详情</summary>
               <p>{safeLibraryText(error, "无法读取本地研究记录。", 1_200)}</p>
-            </div>
+            </details>
             <div className="button-row">
               <button type="button" className="secondary-action" onClick={() => void refresh()}><RotateCcw aria-hidden="true" />重新读取</button>
               <AppLink href="/settings/data" className="text-link">检查数据与备份</AppLink>

@@ -188,6 +188,7 @@
 /apps/web/src/lib/service-worker-takeover-retry.ts text eol=lf
 /apps/web/src/lib/app-failure-phase.ts text eol=lf
 /scripts/fixtures/sw-critical-source-c0f9fdc.json text eol=lf
+/scripts/fixtures/sw-critical-source-226d155.json text eol=lf
 /apps/web/src/main.tsx text eol=lf
 /apps/web/src/pages/case-library-page.tsx text eol=lf
 /apps/web/sw-two-generation-artifact-identity.ts text eol=lf

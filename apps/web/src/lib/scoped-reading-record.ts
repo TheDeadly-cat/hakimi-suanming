@@ -1,3 +1,4 @@
+import { verifyTimeObservation } from "./reported-time-window";
 import type { FullBackupPayload, ResearchNoteRecord, RevisionRecord } from "@hakimi/contracts";
 import { canonicalStringify } from "@hakimi/integrity";
 import { LOCAL_READING_SNAPSHOT_TAG } from "./local-reading-record";
@@ -36,8 +37,20 @@ export async function readScopedReadingRecord(record: ResearchNoteRecord): Promi
 }
 
 /** Application-level semantic preflight, alongside the existing full-backup hashes. */
-export async function validateScopedReadingBackup(incoming: Pick<FullBackupPayload, "researchNotes" | "revisions">,
-  current?: Pick<FullBackupPayload, "researchNotes" | "revisions">): Promise<void> {
+type ReadingBackupRecords = Pick<FullBackupPayload, "researchNotes" | "revisions"> & Partial<Pick<FullBackupPayload, "candidateSets">>;
+export async function validateScopedReadingBackup(incoming: ReadingBackupRecords, current?: ReadingBackupRecords): Promise<void> {
+  const observations = new Set<string>();
+  const currentCandidates = new Map(current?.candidateSets?.map(record => [record.id, record]) ?? []);
+  for (const record of incoming.candidateSets ?? []) {
+    const parts = await verifyTimeObservation(record);
+    const local = currentCandidates.get(record.id);
+    if (local && (parts || await verifyTimeObservation(local)) && local.snapshotDigest !== record.snapshotDigest) {
+      throw new Error("同一候选资料的出生时段或原始快照不同，已停止恢复。");
+    }
+    if (!parts) continue;
+    if (observations.has(parts.observation.observationId)) throw new Error("出生时段原始记录重复，无法恢复。");
+    observations.add(parts.observation.observationId);
+  }
   const revisions = new Map(incoming.revisions.map(revision => [revision.id, revision]));
   const currentNotes = new Map(current?.researchNotes.map(note => [note.id, note]) ?? []);
   const reportIds = new Set<string>();

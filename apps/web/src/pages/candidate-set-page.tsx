@@ -1,9 +1,8 @@
-import { candidatesInReportedWindow, formatReportedWindow } from "../lib/reported-time-window";
+import { candidatesInReportedWindow, formatReportedWindow, verifyTimeObservation, observationRecordParts } from "../lib/reported-time-window";
 import { ArrowLeft, ArrowRight, CheckCircle2, Download, Info, Microscope, RefreshCw, TriangleAlert } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   isCandidateSetRecord,
-  isCandidateBirthInput,
   type CandidateSetRecord,
   type CandidateSetTzdbProbeDiffChangedField,
   type TzdbMigrationReceipt
@@ -287,7 +286,7 @@ function candidateSetPayloadIntegrityIssue(
   if (candidateSet.warnings.length > MAX_CANDIDATE_SET_WARNINGS) {
     return `候选组生成警告超过 ${MAX_CANDIDATE_SET_WARNINGS} 条，已拒绝在单页展示。`;
   }
-  if (!isCandidateBirthInput(candidateSet.input)) {
+  if (candidateSet.input.time !== null || candidateSet.input.timePrecision !== "unknown_hour") {
     return "候选组原始输入不再保持 time=null 与 unknown_hour，已拒绝展示为未知时辰记录。";
   }
   if (candidateSet.probeCount !== 13 || candidates.length !== 13) {
@@ -769,6 +768,8 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
           setState({ requestId: candidateSetId, status: "error", record: null, message: integrityIssue });
           return;
         }
+        await verifyTimeObservation(loaded);
+        if (!active) return;
         setState({ requestId: candidateSetId, status: "ready", record: loaded, message: null });
       } catch (reason: unknown) {
         if (!active) return;
@@ -891,7 +892,8 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
 
   const { record } = state;
   const { candidateSet } = record;
-  const range = candidateSet.input.reportedTimeWindow;
+  const observed = observationRecordParts(record);
+  const range = observed?.observation.range;
   const applicableCandidates = candidatesInReportedWindow(candidateSet);
   const isTrashed = record.deletedAt !== null;
   const receiptIndexMatchesRecord = receiptIndex.requestId === record.id;
@@ -913,7 +915,7 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
   const resolverStatus = classifyStoredTimeZoneDatabaseForReplay(candidateSet);
   const resolverPresentation = getCandidateSetResolverPresentation(resolverStatus);
   const sourceUsesBundledSnapshot = resolverPresentation.exactResolverAvailable;
-  const targetSnapshots = BUNDLED_TZDB_ARTIFACT_REGISTRY.filter((snapshot) => (
+  const targetSnapshots = range ? [] : BUNDLED_TZDB_ARTIFACT_REGISTRY.filter((snapshot) => (
     sourceUsesBundledSnapshot
       ? snapshot.snapshotId !== candidateSet.tzdbVersion
       : snapshot.snapshotId === RUNTIME_TZDB_VERSION
@@ -1112,6 +1114,7 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
         </div>
       </aside> : null}
 
+      {range ? <p>此时段资料与保存时的候选结果一起核对。更换时区规则时，请按原始资料另建一份。</p> : null}
       {!isTrashed ? <CandidateMainRoutePanel record={record} /> : null}
 
       <aside className="candidate-set-export-boundary" aria-label="候选组敏感文件交付边界">
@@ -1250,7 +1253,8 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
           <div><dt>IANA 时区</dt><dd>{safeVisibleText(candidateSet.input.timeZone, "未识别时区", 100)}</dd></div>
           <div><dt>性别字段</dt><dd>{safeVisibleText(candidateSet.input.sex, "未识别", 40)}</dd></div>
           <div><dt>标签</dt><dd>{record.tags.length ? record.tags.map((tag) => safeVisibleText(tag, "未命名标签", 80)).join("、") : "未设置"}</dd></div>
-          <div><dt>记录说明</dt><dd>{safeVisibleText(record.notes, "未填写", 600)}</dd></div>
+          {observed ? <div><dt>原始资料说明</dt><dd>{safeVisibleText(observed.observation.originalSourceNote, "未填写", 500)}</dd></div> : null}
+          <div><dt>记录说明</dt><dd>{safeVisibleText(observed?.memo ?? record.notes, "未填写", 600)}</dd></div>
           <div><dt>创建 / 更新</dt><dd>{formatDateTime(record.createdAt)} / {formatDateTime(record.updatedAt)}</dd></div>
         </dl>
       </section>

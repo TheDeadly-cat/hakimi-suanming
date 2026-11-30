@@ -1,4 +1,4 @@
-import { candidatesInReportedWindow, formatReportedWindow } from "../lib/reported-time-window";
+import { candidatesInReportedWindow, formatReportedWindow, reportedWindowFromInput } from "../lib/reported-time-window";
 import { useEffect, useRef, useState } from "react";
 import type { CandidateSetRecord } from "@hakimi/contracts";
 import { candidateRouteKey, prepareCandidateMainRoutes, type CandidateMainRoute, type CandidateMainRouteProgress } from "../lib/candidate-main-route";
@@ -41,7 +41,7 @@ function CandidateMainRouteContent({ record }: { record: CandidateSetRecord }) {
     } finally { if (current()) inFlight.current = false; }
   };
   const picked = result?.outcomes.find(outcome => candidateRouteKey(outcome.source) === selectedRoute && outcome.status === "ready");
-  const window = record.candidateSet.input.reportedTimeWindow;
+  const window = reportedWindowFromInput(record.candidateSet.input);
   const intervals = result ? showAll ? result.intervals : result.intervals.slice(0, 3) : [];
   return <section className="candidate-main-route" aria-label="未知时刻的候选共同走势" data-candidate-record={record.id}>
     <p className="candidate-main-route-kicker">{record.alias} · 出生时刻仍未确定</p>

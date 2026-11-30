@@ -1,4 +1,4 @@
-import { candidatesInReportedWindow } from "./reported-time-window";
+import { candidatesInReportedWindow, reportedWindowFromInput, verifyTimeObservation } from "./reported-time-window";
 import { storedCandidateSetRecordSchema, storedRevisionRecordSchema, type CandidateSetRecord, type UnknownHourProbeVariant } from "@hakimi/contracts";
 import { verifyCandidateSetRecordIntegrity } from "@hakimi/chart-integrity";
 import { canonicalStringify } from "@hakimi/integrity";
@@ -144,12 +144,12 @@ export function aggregateCandidateMainRoutes(raw: CandidateSetRecord, range: Can
   const completeVariant = (candidateId: string, variantId: string) => branchIds(record).every(branchId => readyKeys.has(candidateRouteKey({ candidateId, variantId, branchId })));
   return { version: CANDIDATE_MAIN_ROUTE_VERSION,
     source: { recordId: record.id, snapshotDigest: record.snapshotDigest, candidateSetResultHash: record.candidateSet.resultHash,
-      ruleProfileDigest: record.candidateSet.ruleProfileDigest, tzdbVersion: record.candidateSet.tzdbVersion, inputTimePrecision: record.candidateSet.input.timePrecision, inputTime: null },
+      ruleProfileDigest: record.candidateSet.ruleProfileDigest, tzdbVersion: record.candidateSet.tzdbVersion, inputTimePrecision: reportedWindowFromInput(record.candidateSet.input) ? "hour_range" : "unknown_hour", inputTime: null },
     range: { ...range }, status, headline,
     summary: status === "common" ? "共同内容只表示所有已列探针在同一实际区间的方向一致；各候选的原因和适用条件仍分别查看。"
       : status === "divergent" ? "出生时刻、重复墙上时刻或顺逆假设仍影响结果。下方保留实际分歧区间，可明确选择一条假设查看。"
         : "未核对、失败或有覆盖缺口的候选不能被略过，其余候选也不能代替它。",
-    issues: unique(issues), limitations: [record.candidateSet.input.reportedTimeWindow ? "只比较所填时段内的代表性候选；具体出生时刻仍未知。" : "出生时刻仍为未知，未建立或保存唯一主盘。", "13个代表性探针并未穷尽全天每一刻，不是对所有可能出生瞬时的证明。",
+    issues: unique(issues), limitations: [reportedWindowFromInput(record.candidateSet.input) ? "只比较所填时段内的代表性候选；具体出生时刻仍未知。" : "出生时刻仍为未知，未建立或保存唯一主盘。", "13个代表性探针并未穷尽全天每一刻，不是对所有可能出生瞬时的证明。",
       "一致指已有规则的定性方向一致，不代表现实结果的概率，也不表示各候选具有共同原因。", "当前辅助走势只在本页计算，未改写原候选组或旧报告。"],
     expectedProbeCount: candidatesInReportedWindow(record.candidateSet).length, checkedProbeCount: candidatesInReportedWindow(record.candidateSet).filter(candidate => candidate.variants.length
       && candidate.variants.every(variant => completeVariant(candidate.candidateId, variant.variantId))).length,
@@ -169,6 +169,7 @@ export async function prepareCandidateMainRoutes(raw: CandidateSetRecord, option
   const assertActive = () => { if (options.isCancelled?.()) throw new DOMException("候选核对已取消。", "AbortError"); };
   assertActive();
   const record = await verifyCandidateSetRecordIntegrity(raw); assertActive();
+  await verifyTimeObservation(record); assertActive();
   const expected = expectedSources(record), outcomes: CandidateRouteOutcome[] = [];
   const variants = candidatesInReportedWindow(record.candidateSet).flatMap(candidate => candidate.variants.map(variant => ({ candidate, variant })));
   let completedVariants = 0;

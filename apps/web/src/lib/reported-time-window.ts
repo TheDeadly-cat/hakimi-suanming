@@ -1,4 +1,12 @@
-import { UNKNOWN_HOUR_PROBE_DEFINITIONS, type ReportedTimeWindow, type UnknownHourCandidateResult } from "@hakimi/contracts";
+import { UNKNOWN_HOUR_PROBE_DEFINITIONS, type UnknownHourCandidateResult, type BirthInput, type CandidateSetRecord } from "@hakimi/contracts";
+
+import { z } from "zod";
+import { sha256Hex } from "@hakimi/integrity";
+
+const hourBoundary = z.enum(["00:00","01:00","03:00","05:00","07:00","09:00","11:00","13:00","15:00","17:00","19:00","21:00","23:00","24:00"]);
+const windowSchema = z.strictObject({ startInclusive: hourBoundary, endExclusive: hourBoundary })
+  .refine(range => range.startInclusive < range.endExclusive);
+export type ReportedTimeWindow = z.infer<typeof windowSchema>;
 
 export const commonTimeWindows: { label: string; window: ReportedTimeWindow }[] = [
   { label: "凌晨", window: { startInclusive: "00:00", endExclusive: "05:00" } },
@@ -21,10 +29,76 @@ export function formatReportedWindow(window: ReportedTimeWindow) {
   return window.startInclusive + "—" + window.endExclusive;
 }
 
+const anchorPrefix = "hakimi:birth-time-observation:";
+const notesPrefix = "hakimi:birth-time-record:";
+const observationSchema = z.strictObject({
+  format: z.literal("hakimi.birth-time-observation/1"),
+  observationId: z.uuid(), personAtEntry: z.string().min(1).max(80),
+  precision: z.literal("hour_range"), time: z.null(), range: windowSchema,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), timeZone: z.string().min(1).max(128),
+  inputDigest: z.string().regex(/^[0-9a-f]{64}$/), originalSourceNote: z.string().max(500)
+});
+type Observation = z.infer<typeof observationSchema>;
+const headerSchema = z.strictObject({
+  format: z.literal("hakimi.birth-time-record/1"), recordId: z.uuid(), observation: observationSchema,
+  resultHash: z.string().regex(/^[0-9a-f]{64}$/), snapshotDigest: z.string().regex(/^[0-9a-f]{64}$/)
+});
+
+export async function createTimeObservation(input: BirthInput, personAtEntry: string, range: ReportedTimeWindow) {
+  const observation = observationSchema.parse({
+    format: "hakimi.birth-time-observation/1", observationId: crypto.randomUUID(), personAtEntry,
+    precision: "hour_range", time: null, range, date: input.date, timeZone: input.timeZone,
+    inputDigest: await sha256Hex(input), originalSourceNote: input.sourceNote
+  });
+  const marker = anchorPrefix + "1:" + await sha256Hex(observation) + ":" + formatReportedWindow(range);
+  return { observation, input: { ...input, sourceNote: marker } };
+}
+
+export function reportedWindowFromInput(input: BirthInput): ReportedTimeWindow | undefined {
+  if (!input.sourceNote?.startsWith(anchorPrefix)) return undefined;
+  const match = /^1:[a-f0-9]{64}:(\d\d:\d\d)—(\d\d:\d\d)$/.exec(input.sourceNote.slice(anchorPrefix.length));
+  const parsed = match && windowSchema.safeParse({ startInclusive: match[1], endExclusive: match[2] });
+  if (!parsed?.success || input.time !== null || input.timePrecision !== "unknown_hour") throw new Error("出生时段标记不完整，无法核对资料。");
+  return parsed.data;
+}
+
 export function candidatesInReportedWindow(set: UnknownHourCandidateResult) {
-  const range = set.input.reportedTimeWindow;
+  const range = reportedWindowFromInput(set.input);
   return range ? set.candidates.filter(candidate =>
     candidate.civilTimeRange.startInclusive >= range.startInclusive &&
     candidate.civilTimeRange.endExclusive <= range.endExclusive
   ) : set.candidates;
+}
+
+export function bindObservationNotes(record: CandidateSetRecord, observation: Observation, memo: string) {
+  const header = headerSchema.parse({ format: "hakimi.birth-time-record/1", recordId: record.id,
+    observation, resultHash: record.candidateSet.resultHash, snapshotDigest: record.snapshotDigest });
+  return notesPrefix + JSON.stringify(header) + "\n" + memo;
+}
+
+export function observationRecordParts(record: CandidateSetRecord) {
+  const range = reportedWindowFromInput(record.candidateSet.input);
+  if (!range && !record.notes.startsWith(notesPrefix)) return null;
+  const split = record.notes.indexOf("\n");
+  const invalid = () => new Error("出生时段原始记录与这份候选资料不一致，已停止读取。");
+  if (!range || !record.notes.startsWith(notesPrefix) || split < 0 || split > 7000) throw invalid();
+  const raw = record.notes.slice(notesPrefix.length, split);
+  let header: z.infer<typeof headerSchema>;
+  try { header = headerSchema.parse(JSON.parse(raw)); } catch { throw invalid(); }
+  const { observation } = header;
+  if (header.recordId !== record.id || header.resultHash !== record.candidateSet.resultHash ||
+      header.snapshotDigest !== record.snapshotDigest || observation.date !== record.candidateSet.input.date ||
+      observation.timeZone !== record.candidateSet.input.timeZone || formatReportedWindow(observation.range) !== formatReportedWindow(range)) throw invalid();
+  return { observation, memo: record.notes.slice(split + 1), header: record.notes.slice(0, split + 1) };
+}
+
+export async function verifyTimeObservation(record: CandidateSetRecord) {
+  const parts = observationRecordParts(record);
+  if (!parts) return null;
+  const { observation } = parts;
+  const input = { ...record.candidateSet.input, sourceNote: observation.originalSourceNote };
+  const [observationDigest, inputDigest] = await Promise.all([sha256Hex(observation), sha256Hex(input)]);
+  if (record.candidateSet.input.sourceNote !== anchorPrefix + "1:" + observationDigest + ":" + formatReportedWindow(observation.range)
+      || observation.inputDigest !== inputDigest) throw new Error("出生时段的原始填写已改变，无法核对这份资料。");
+  return parts;
 }

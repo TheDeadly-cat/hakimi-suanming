@@ -356,7 +356,7 @@ describe("NewChartPage 时间校准", () => {
 
     expect(await screen.findByRole("heading", { name: "13 个代表性候选" })).toBeTruthy();
     expect(screen.getAllByRole("article")).toHaveLength(13);
-    expect(screen.getByText(/独立 CandidateSetRecord/)).toBeTruthy();
+    expect(screen.getByText(/候选组会保存原填的时间范围或未知时间/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "保存并打开候选组" }));
     await waitFor(() => expect(window.location.pathname).toMatch(/^\/candidate-sets\/[0-9a-f-]+$/));

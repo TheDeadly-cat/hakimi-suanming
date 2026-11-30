@@ -1,3 +1,5 @@
+import { validateScopedReadingBackup } from "../lib/scoped-reading-record";
+import { verifyTimeObservation } from "../lib/reported-time-window";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as bazi from "@hakimi/bazi-core";
@@ -210,9 +212,22 @@ describe("新建命盘的简化主流程", () => {
     await waitFor(() => expect(window.location.pathname).toMatch(/^\/candidate-sets\//));
     const record = await caseRepository.getCandidateSet(window.location.pathname.split("/").pop()!);
     expect(record!.candidateSet.input).toMatchObject({
-      time: null, timePrecision: "hour_range", reportedTimeWindow: { startInclusive: "01:00", endExclusive: "03:00" },
+      time: null, timePrecision: "unknown_hour",
       timeZone: "America/Vancouver", location: { label: "温哥华" }
     });
+    const bound = await verifyTimeObservation(record!);
+    expect(bound?.observation).toMatchObject({ precision: "hour_range", time: null, date: "2024-11-03", timeZone: "America/Vancouver", range: { startInclusive: "01:00", endExclusive: "03:00" } });
+    await expect(verifyTimeObservation({ ...record!, id: crypto.randomUUID() })).rejects.toThrow();
+    await expect(verifyTimeObservation({ ...record!, notes: "" })).rejects.toThrow();
+    await expect(verifyTimeObservation({ ...record!, notes: record!.notes.replace("01:00", "00:00") })).rejects.toThrow();
+    const records = { researchNotes: [], revisions: [], candidateSets: [record!] };
+    const plain = structuredClone(record!);
+    plain.notes = ""; plain.candidateSet.input.sourceNote = ""; plain.snapshotDigest = "a".repeat(64);
+    await expect(validateScopedReadingBackup({ ...records, candidateSets: [plain] }, records)).rejects.toThrow("已停止恢复");
+    await expect(validateScopedReadingBackup({ ...records, candidateSets: [{ ...record!, notes: "" }] })).rejects.toThrow();
+    const renamed = await verifyTimeObservation({ ...record!, alias: "新名称", notes: bound!.header + "可修改的备注" });
+    expect(renamed?.memo).toBe("可修改的备注");
+    expect(renamed?.observation).toEqual(bound?.observation);
     const options = { appVersion: "0.1.0-fixture-birth-time-range" };
     const zip = createFullBackupArchive(await createFullBackup(caseRepository, options));
     const destination = new ResearchDatabase("reported-time-restore-" + crypto.randomUUID(), { targetSchema: 13, releaseWritesLocked: false });
