@@ -15,6 +15,9 @@ import { buildKeyMonthReadingChoices, buildKeyMonthPersonalReading, buildKeyMont
 import { buildStructuredReadingFeedback, buildReadingFeedbackReview, readingFeedbackSource } from "./local-reading-feedback";
 import { buildLocalPersonalReading } from "./local-personal-reading";
 import { buildPlainTenYearReading } from "./plain-ten-year-reading";
+import { attachAnnualRelationshipHeading, readAnnualRelationshipHeading } from "./annual-relationship-display";
+import { createAnnualRelationshipTimingBuilder } from "./annual-relationship-timing";
+import { readAnnualMoneyHeading } from "./annual-money-display";
 import { buildReadingContextRecord, resolveReadingContext } from "./local-reading-context";
 import { buildContextualReadingBundle } from "./local-contextual-reading-record";
 import * as concreteProse from "./concrete-period-prose";
@@ -42,6 +45,53 @@ async function fixture(kind: "B" | "A" | "child" | "A32" | "protect" | "explorat
 let b: Awaited<ReturnType<typeof fixture>>, a: typeof b, child: typeof b,a32:typeof b,protect:typeof b;
 beforeAll(async () => { b = await fixture("B"); a = await fixture("A"); child = await fixture("child");a32=await fixture("A32");protect=await fixture("protect"); }, 120000);
 const read = (input: typeof b) => buildPlainTenYearReading(input);
+
+it("binds a quiet relationship heading to a complete adult year and its actual report date", () => {
+  const year = b.report.plainReading!.outlook.branches[0]!.years.find(item => item.year === 2033)!;
+  const segment = year.segments[0]!;
+  const domain = segment.domains.find(item => item.domain === "relationship")!;
+  const scope = { ...segment, year: year.year };
+  expect(readAnnualRelationshipHeading(domain, scope, "2033-06-01T00:00:00Z")).toBe("今年感情上没什么特别的。");
+  expect(readAnnualRelationshipHeading(domain, scope, "2026-06-01T00:00:00Z")).toBe("2033年感情上没什么特别的。");
+  expect(readAnnualRelationshipHeading(domain, { ...scope, year: 2032 }, "2032-06-01T00:00:00Z")).toBeUndefined();
+  expect(readAnnualRelationshipHeading(structuredClone(domain), scope, "2033-06-01T00:00:00Z")).toBeUndefined();
+
+  const sourceYear = b.annual.years.find(item => item.year === year.year)!;
+  const sourceSegment = sourceYear.judgmentSegments.find(item => item.id === segment.id)!;
+  const timing = createAnnualRelationshipTimingBuilder(b.revision, b.assessment)(sourceYear, sourceSegment);
+  const events = b.report.years.find(item => item.year === year.year)!.branches.find(item => item.id === segment.branchId)!
+    .segments.find(item => item.id === segment.id)!.eventTendencies.map(item => item.original);
+  const rules = segment.domainEvidence.find(item => item.domain === "relationship")!.contentRules!;
+  for (const incomplete of [{ ...timing, coverage: "hour_excluded" as const }, { ...timing, lenses: [] }]) {
+    const copy = structuredClone(domain);
+    attachAnnualRelationshipHeading(copy, sourceYear, incomplete, events, rules);
+    expect(readAnnualRelationshipHeading(copy, scope, "2033-06-01T00:00:00Z")).toBeUndefined();
+  }
+  const split = b.report.plainReading!.outlook.branches[0]!.years.find(item => item.year === 2029)!;
+  for (const part of split.segments) {
+    const heading = readAnnualRelationshipHeading(part.domains.find(item => item.domain === "relationship")!,
+      { ...part, year: split.year }, "2029-06-01T00:00:00Z");
+    expect(heading).toContain("这段时间");
+    expect(heading).not.toContain("今年");
+  }
+});
+
+it("keeps an annual chance to meet someone distinct from a change to an existing couple's plans", () => {
+  const branch = b.report.plainReading!.outlook.branches[0]!;
+  const headingFor = (year: number) => {
+    const part = branch.years.find(item => item.year === year)!.segments[0]!;
+    return readAnnualRelationshipHeading(part.domains.find(item => item.domain === "relationship")!,
+      { ...part, year }, "2026-06-01T00:00:00Z");
+  };
+  // B's 2032 壬 is an annual partner-star entry. In 2035 卯 clashes with the day branch 酉.
+  expect(headingFor(2032)).toContain("如果单身，有机会认识聊得来的人");
+  expect(headingFor(2035)).toContain("如果有伴，两个人原先的安排可能要再商量");
+  expect(headingFor(2035)).not.toMatch(/认识|新人|分手|离婚/u);
+  const minor = child.report.plainReading!.outlook.branches[0]!.years[0]!;
+  const segment = minor.segments[0]!;
+  expect(readAnnualRelationshipHeading(segment.domains.find(item => item.domain === "relationship")!,
+    { ...segment, year: minor.year }, "2026-06-01T00:00:00Z")).toBeUndefined();
+});
 
 it("keeps all ten years and 121 actual month parts while grouping only identical concrete facts inside each annual side", () => {
   const before = JSON.stringify(b), result = read(b);
@@ -144,6 +194,18 @@ it("uses independent domain evidence for the same 2032 year in three actually ca
   expect(rows[1]!.domains.find(domain=>domain.domain === "wealth")!.text).not.toMatch(/新增合作.*收入|新客户|工资.*到账/u);
   expect(rows[2]!.domains.find(domain=>domain.domain === "wealth")!.headline).toContain("必要支持");
   expect(rows[2]!.domains.find(domain=>domain.domain === "wealth")!.text).not.toMatch(/新客户|额外订单|工资.*到账/u);
+  const money = rows.map(segment => {
+    const domain = segment.domains.find(item => item.domain === "wealth")!;
+    const scope = { ...segment, year: 2032 };
+    const heading = readAnnualMoneyHeading(domain, scope);
+    expect(readAnnualMoneyHeading(domain, { ...scope, year: 2033 })).toBeUndefined();
+    expect(readAnnualMoneyHeading(structuredClone(domain), scope)).toBeUndefined();
+    return heading;
+  });
+  expect(money[0]).toContain("之前做的活有机会结账");
+  expect(money[1]).toBeTruthy();
+  expect(money[2]).toMatch(/花|备一笔钱|手头的钱/);
+  for (const heading of money.slice(1)) expect(heading).not.toMatch(/报酬.*到账|多挣一笔|收入压力|赚钱难/);
   for(const row of rows)for(const evidence of row.domainEvidence)expect(evidence.sentences.every(sentence=>sentence.sources.length>0)).toBe(true);
 });
 

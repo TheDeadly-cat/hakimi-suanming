@@ -171,9 +171,13 @@ describe("DashboardPage", () => {
     expect(within(card as HTMLElement).getByLabelText("查看范围")).toHaveProperty("value", "three_years");
     expect(result.domainNotes.length).toBeGreaterThanOrEqual(3);
     if (selectedYear === 2026) {
-      const actualHeadings = input.explanationIndex!.conclusions.filter(item => item.scope.startInstant === result.stages[0]!.startInstant
-        && item.scope.branchId === "locked" && item.origin === "calculated").map(readAnnualLifeHeading).filter(Boolean);
-      expect(actualHeadings.some(heading => result.summary[0]!.includes(heading!))).toBe(true);
+      const first = result.stages[0]!.target;
+      const actualHeadings = input.explanationIndex!.conclusions.filter(item => item.scope.level === "year" && item.scope.year === first.year
+        && item.scope.startInstant === first.startInstant && item.scope.endExclusiveInstant === first.endExclusiveInstant
+        && item.scope.branchId === first.branchId && item.origin === "calculated").map(readAnnualLifeHeading).filter(Boolean);
+      expect(actualHeadings.length).toBeGreaterThan(0);
+      for (const heading of actualHeadings) expect(card.querySelector(".reading-main-route-summary")!.textContent).toContain(heading);
+      expect(result.summary.join(" ")).not.toMatch(/收入(?:阻力|压力)|感情(?:看不清|信息不足)/);
     }
     expect(allMonths.length).toBeGreaterThan(0);
     expect(allMonths.every(all => all.mock.calls.length === 0)).toBe(true);

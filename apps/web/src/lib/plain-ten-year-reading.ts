@@ -15,6 +15,8 @@ import { buildLocalReadingAgeContext, type LocalReadingAgeContext } from "./loca
 import { readingContextDraftSchema, READING_CONTEXT_FORMAT, type ReadingContextWork, type ReadingContextRelationship } from "./local-reading-context";
 import { CONTEXTUAL_READING_VERSION } from "./local-contextual-reading";
 import { createAnnualRelationshipTimingBuilder } from "./annual-relationship-timing";
+import { attachAnnualMoneyHeading } from "./annual-money-display";
+import { attachAnnualRelationshipHeading } from "./annual-relationship-display";
 import { CONDITIONAL_CONTENT_RULES_VERSION, type ConditionalContentAssessment } from "./conditional-content-rules";
 
 export const PLAIN_TEN_YEAR_READING_VERSION = "hakimi.plain-ten-year-reading/0.4.1" as const;
@@ -266,6 +268,12 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
           else {
             const prose = buildConcretePeriodProse({judgment:actual.judgment,domain:domain.domain,age,work,verdict:domain.verdict,task:extras.comprehensive?.patternDiagnosis?.wealthResourceTask,lifeSignals});
             domain.headline=prose.headline;domain.text=prose.text;
+            if (domain.domain === "relationship" && prose.contentRules) {
+              attachAnnualRelationshipHeading(domain, year, lifeSignals.relationshipTiming, lifeSignals.events, prose.contentRules);
+            }
+            if (prose.annualMoneyHeading) {
+              attachAnnualMoneyHeading(domain, { year: year.year, branchId: row.branchId, startInstant: row.startInstant, endExclusiveInstant: row.endExclusiveInstant }, prose.annualMoneyHeading);
+            }
             annualFacts.push(...prose.facts);
             domainEvidence.push({domain:domain.domain,sentences:prose.sentences??[],contentRules:prose.contentRules});
           }

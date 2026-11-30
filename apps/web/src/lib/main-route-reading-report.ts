@@ -36,7 +36,7 @@ const sourceStage = z.object({ id, branchId: branch, branchLabel: text, startYea
 const note = z.object({ conclusionId: id, conclusionIds: texts.min(1), domain: z.enum(["career", "wealth", "relationship"]), domainLabel: text,
   direction: text.nullable(), directionLabel: text, text, target, sourceSubjects: texts, sourceVersions: texts, conditions: texts }).strict();
 // Compatibility pins: readers deliberately do not import moving presentation constants.
-const presentationVersion = z.enum(["hakimi.main-route-reading/0.1.1", "hakimi.main-route-reading/0.2.0"]);
+const presentationVersion = z.enum(["hakimi.main-route-reading/0.1.1", "hakimi.main-route-reading/0.2.0", "hakimi.main-route-reading/0.2.1"]);
 const modelSchema = z.object({ version: presentationVersion, sourceBinding: mainBinding, sourceVersions: texts,
   status: z.literal("ready"), range: z.object({ mode: z.enum(["three_years", "ten_years"]), startYear: year, endYear: year,
     requestedStartYear: year, requestedEndYear: year, label: text, coverageNote: text.nullable() }).strict(),

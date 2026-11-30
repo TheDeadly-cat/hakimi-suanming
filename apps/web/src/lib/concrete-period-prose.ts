@@ -8,6 +8,7 @@ import type { AnnualEventTendency } from "./annual-event-tendencies";
 import type { KeyMonthEventTendency, KeyMonthEventEvidence } from "./key-month-event-tendencies";
 import type { AnnualRelationshipTiming } from "./annual-relationship-timing";
 import type { OutlookRescueTraceBundle } from "./outlook-rescue-trace";
+import { annualMoneyHeading } from "./annual-money-display";
 
 export const CONCRETE_PERIOD_PROSE_VERSION = "hakimi.concrete-period-prose/0.4.2" as const;
 export interface ConcreteLifeSentence {
@@ -30,6 +31,7 @@ export interface ConcretePeriodFact {
 }
 export interface ConcretePeriodProse {
   headline: string; text: string; facts: ConcretePeriodFact[]; signature: string;
+  annualMoneyHeading?: string;
   sentences?:ConcreteLifeSentence[];
   contentRules?:ConditionalContentAssessment;
 }
@@ -263,6 +265,7 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
       .flatMap(item=>actions[item.actionIndex!]?[{index:item.actionIndex!,action:actions[item.actionIndex!]}]:[]);
   };
   let headline="";
+  let moneyHeading: string | undefined;
   if(input.domain === "relationship"){
     const romance=events.find(event=>event.category === "romance"),commitment=events.find(event=>event.category === "commitment"),separation=events.find(event=>event.category === "separation");
     headline=romance?.relationshipState === "separated"?"联系与关系发展有线索"
@@ -291,6 +294,11 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
     const special=axis&&(["resource-wealth","official-resource","killings-resource","food-killings"].includes(axis.pathId)||input.task?.preferredPathId===axis.pathId&&["wealth_first","resource_first","official_joint"].includes(input.task?.task??""));
     const financialActor=actions.find(action=>action.visibility === "visible"&&["正财","偏财"].includes(action.tenGod))??actions.find(action=>["正财","偏财"].includes(action.tenGod));
     const specialProse=special&&financialActor?supportAllocationProse(financialActor,"wealth"):null;
+    const lossActors = loss ? actorRefs(loss) : [];
+    if (signals.horizon === "year") {
+      moneyHeading = annualMoneyHeading({ inflow, incomeActor: leadingInflow?.action, loss,
+        lossActors: lossActors.map(item => item.action), supportOnly: Boolean(special), allocationActor: financialActor });
+    }
     headline=inflow?hiddenOnly?"收入有辅助性线索，先看已有实际安排":direct?"已有报酬与回款的兑现更突出":extra?"新增合作与额外收入机会更突出":"有款项确认或进账线索"
       :specialProse&&(!loss||["obstructs","mixed"].includes(financialActor!.effect))?specialProse.headline:loss?loss.level === "weak"?actorRefs(loss).length?"额外承担有较弱线索，先看实际收支":"旧有开支与负担仍影响结余":"财运更看能留下多少，支出压力较突出":"现有收支安排是重点，增收线索不突出";
     if(inflow){
@@ -301,7 +309,7 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
       add(text+auxiliary+(inflow.level === "weak"&&!hiddenOnly?"目前只是较弱线索。":""),"opportunity",eventSources(inflow),inflow,leadingInflow?.index);
     }
     if(loss){
-      const used=actorRefs(loss),peer=used.filter(item=>["比肩","劫财"].includes(item.action.tenGod)),financial=used.filter(item=>["正财","偏财"].includes(item.action.tenGod)),resource=used.filter(item=>["正印","偏印"].includes(item.action.tenGod)),output=used.filter(item=>["食神","伤官"].includes(item.action.tenGod));
+      const used=lossActors,peer=used.filter(item=>["比肩","劫财"].includes(item.action.tenGod)),financial=used.filter(item=>["正财","偏财"].includes(item.action.tenGod)),resource=used.filter(item=>["正印","偏印"].includes(item.action.tenGod)),output=used.filter(item=>["食神","伤官"].includes(item.action.tenGod));
       const text=peer.length?"同业或合作中的竞争、利益分配更要留意；可能自己承担较多，最终分到的报酬却未同步，重点是收益份额。"
         :financial.length&&!special?"原约定款项的兑现容易拖延，临时周转或合作支出又可能增加；这是回款与现金安排的压力，不直接等于收入来源消失。"
           :resource.length?"付出的时间、支持成本与最终回报不容易接上，可能先承担职业、经营或家庭方面的必要费用，收益却还未落实；重点是结余被消耗。"
@@ -374,7 +382,7 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
     }
   }
   if(!headline)headline="按已有领域条件推进";
-  return {headline,text:sentences.map(sentence=>sentence.text).join(""),facts,sentences,signature:JSON.stringify([input.domain,headline,sentences.map(sentence=>[sentence.text,sentence.sources.map(source=>source.id)])])};
+  return {headline,...(moneyHeading ? {annualMoneyHeading:moneyHeading} : {}),text:sentences.map(sentence=>sentence.text).join(""),facts,sentences,signature:JSON.stringify([input.domain,headline,sentences.map(sentence=>[sentence.text,sentence.sources.map(source=>source.id)])])};
 }
 
 /** Exact task and rescue operations explain why two superficially similar

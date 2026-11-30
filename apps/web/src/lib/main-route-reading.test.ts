@@ -59,7 +59,7 @@ function withStates(states: MainRouteState[], base = annual) {
 function indexFor(source = annual): ReadingExplanationIndex {
   const first = source.years[0]!.judgmentSegments[0]!;
   const conclusion = (domain: "career" | "wealth", direction: string, text: string): ReadingConclusion => ({
-    stableId: `${revision.id}/synthetic:${domain}`, label: `${source.startYear}年 · ${domain}`, domain, text,
+    stableId: `${revision.id}/synthetic:${domain}`, label: `${source.startYear}年 · ${domain === "career" ? "事业" : "财运"}`, domain, text,
     scope: { level: "year", year: source.startYear, branchId: first.branchId, startInstant: first.startInstant, endExclusiveInstant: first.endExclusiveInstant },
     direction, origin: "calculated", sourceSubjects: [`synthetic:${domain}:original`], sourceVersions: [first.judgment.version, first.judgment.policyVersion], personalTextIds: [],
     evidence: { facts: [], ruleApplications: [], support: [], limits: [`${domain}的原条件`], unknowns: [], citations: [] }
@@ -80,7 +80,7 @@ describe("source-bound primary time route", () => {
     // fixture where a methodological note previously hid the actual blocker.
     const original = structuredClone(annual), result = buildMainRouteReading({ revision, annual, selectedYear: 2026 });
     expect(result.keyCondition).toBe("大运辛巳透辛可克年柱透乙；原已保护的偏财支点受到牵连，进入本段持续条件。");
-    expect(result.keyConditionPlain).toBe("原先能帮上忙的条件，这段时间可能用不上。做安排时，要看这些帮助能否继续。");
+    expect(result.keyConditionPlain).toBe("原先能借上的力，现在未必借得上。");
     expect(result.keyCondition).not.toContain("本地联合谓词");
     expect(result.conditions).toContain("结构规则为本地联合谓词，不是古籍规定的数值阈值，也不把根数、透干数相加为分数。");
     expect(result.stages[0]!.evidence).toContain(result.keyCondition);
@@ -257,8 +257,8 @@ describe("source-bound primary time route", () => {
     const source = withStates(["favorable"]), index = indexFor(source), original = structuredClone(index);
     const result = buildMainRouteReading({ revision, annual: source, range: "year", explanationIndex: index });
     expect(result.domainNotes.map(note => note.direction)).toEqual(["favorable", "pressured"]);
-    expect(result.summary[0]).toContain("先看收入");
-    expect(result.summary).toContain("2026年首段，事业支持较多，收入阻力较多。");
+    expect(result.summary.join("")).not.toMatch(/收入阻力|收入压力|多挣点钱/);
+    expect(result.summary[0]).toContain("工作上的事比较好推进");
     expect(result.domainNotes.map(note => note.text)).toEqual(index.conclusions.map(conclusion => conclusion.text));
     expect(result.headline).toBe("整体较易推进。"); expect(index).toEqual(original);
   });
@@ -358,7 +358,7 @@ describe("source-bound primary time route", () => {
       expect(sample.route.summary.length).toBeGreaterThan(0); expect(sample.route.summary.length).toBeLessThanOrEqual(2);
       expect(sample.route.keyCondition).toBeTruthy(); expect(sample.route.headline).not.toMatch(/一定|必然|\d+%/);
     }
-    expect(samples[4]!.route.summary.join(" ")).toContain("事业支持较多，收入阻力较多");
+    expect(samples[4]!.route.summary.join(" ")).toContain("工作上的事比较好推进");
     expect(samples[5]!.route.keyCondition).toContain("出生性别未填写");
     if (process.env.HAKIMI_MAIN_ROUTE_COPY_REVIEW_PATH) {
       const destination = path.resolve(process.env.HAKIMI_MAIN_ROUTE_COPY_REVIEW_PATH);

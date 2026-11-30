@@ -9,6 +9,8 @@ import type { LocalReadingSynthesis } from "./local-reading-synthesis";
 import type { ConcreteLifeSentence, ConcretePeriodFact } from "./concrete-period-prose";
 import { lookupConditionalContentRule, type ConditionalContentAssessment } from "./conditional-content-rules";
 import { attachReadingMonthHeadline, bindReadingMonthHeadline } from "./reading-month-preview";
+import { readAnnualMoneyHeading } from "./annual-money-display";
+import { readAnnualRelationshipHeading } from "./annual-relationship-display";
 
 export const READING_EXPLANATION_INDEX_VERSION = "hakimi.reading-explanation-index/0.1.0" as const;
 export const READING_EXPLANATION_MARKER = "<!-- hakimi-reading-explanation-index-v1 -->";
@@ -221,9 +223,14 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
     const scope: ReadingConclusion["scope"] = { level: "year", year: year.year, branchId: branch.id, startInstant: segment.startInstant, endExclusiveInstant: segment.endExclusiveInstant };
     for (const domain of segment.domains) {
       const key = `year:${branch.id}:${year.year}:${segment.id}:${domain.domain}`;
-      if (domain.origin !== "personal" && report.plainReading!.outlook.version === "hakimi.plain-ten-year-reading/0.4.1"
-        && domain.headline && !/(?:支内|食神|伤官|七杀|官杀|透干|财星|正印|偏印|比肩|劫财|正官|[格命]局|救应|调候|顺逆)/u.test(domain.headline)) {
-        annualHeadings.set(`${revision.id}/${key}`, domain.headline);
+      if (domain.origin !== "personal" && report.plainReading!.outlook.version === "hakimi.plain-ten-year-reading/0.4.1") {
+        const duties = domain.domain === "career" && domain.title === "事业" && domain.verdict.direction === "pressured"
+          && domain.headline === "职责、考核与职业位置更突出";
+        const heading = duties ? "工作上，这段时间要担的责任可能更多，做事也更费劲。"
+          : readAnnualRelationshipHeading(domain, scope, input.generatedAt) ?? readAnnualMoneyHeading(domain, scope) ?? domain.headline;
+        if (heading && !/(?:支内|食神|伤官|七杀|官杀|透干|财星|正印|偏印|比肩|劫财|正官|[格命]局|救应|调候|顺逆)/u.test(heading)) {
+          annualHeadings.set(`${revision.id}/${key}`, heading);
+        }
       }
       const producer = segment.domainEvidence.find(item => item.domain === domain.domain);
       const sentences = producer?.sentences ?? [];

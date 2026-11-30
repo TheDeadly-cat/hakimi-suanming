@@ -99,20 +99,20 @@ export { Evidence as ReadingConclusionEvidence };
 
 function AnnualConclusion({ index, item }: { index: ReadingExplanationIndex; item: ReadingConclusion }) {
   const heading = readAnnualLifeHeading(item);
-  const meaning = heading ?? (item.origin === "personal" ? "这里保存了你对这一年的个人解读。" : readingDirectionLabel(item.direction));
+  const useOriginalText = !heading && (item.domain === "wealth" || item.domain === "relationship") && item.origin !== "personal";
+  const meaning = heading ?? (useOriginalText ? item.text : item.origin === "personal" ? "这里保存了你对这一年的个人解读。" : readingDirectionLabel(item.direction));
   const condition = item.origin === "personal" ? "请结合记录时的情况阅读。"
+    : item.domain === "wealth" || item.domain === "relationship" ? null
     : item.evidence.facts.includes("同时保留较长期的压力背景，不能只读眼前有利作用。") ? "眼前有可用的条件，仍要考虑已有的长期压力。"
-      : item.domain === "relationship" ? "这段解读要结合双方目前有没有接触，以及实际怎样相处来读。"
-        : item.domain === "wealth" ? "要结合这一段实际发生的投入和收支来读。"
-          : "要结合这段时间手头的任务，以及能得到的帮助来读。";
+      : "要结合这段时间手头的任务，以及能得到的帮助来读。";
   return <>
     {item.scope.startInstant && Number.isFinite(Date.parse(item.scope.startInstant)) &&
       <p className="reading-explanation-scope">从 {formatTime(item.scope.startInstant).slice(0, 10)} 起的这段时间</p>}
     <p className="reading-summary-explanation">{meaning}</p>
-    <p className="reading-explanation-limit">{condition}</p>
-    <details><summary>读这段的原文与依据</summary>
+    {condition && <p className="reading-explanation-limit">{condition}</p>}
+    <details><summary>{useOriginalText ? "查看这段的依据" : "读这段的原文与依据"}</summary>
       <p className="reading-explanation-scope">{readingConclusionScopeText(item)}</p>
-      <p className="reading-explanation-original">{item.text}</p>
+      {!useOriginalText && <p className="reading-explanation-original">{item.text}</p>}
       <ReadingGlossaryHelp text={`${item.label} ${item.text}`} />
       <Evidence index={index} conclusion={item} />
     </details>

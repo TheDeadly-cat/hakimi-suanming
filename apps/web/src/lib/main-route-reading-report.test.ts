@@ -56,7 +56,7 @@ describe("frozen multi-year main-route snapshot", () => {
     const reopened = await decodeMainRouteReadingReport(await unpackReadingSnapshot(packed));
     expect(reopened).toEqual(report); expect(reopened!.scope.requestedEndYear).toBe(range === "three_years" ? 2028 : 2035);
     expect(reopened!.model.summary[0]).toContain("先看整体节奏");
-    expect(reopened!.model.keyConditionPlain).toContain("这些帮助能否继续");
+    expect(reopened!.model.keyConditionPlain).toBe("原先能借上的力，现在未必借得上。");
     expect(new Set(reopened!.model.stages.flatMap(item => item.yearLinks.map(link => link.year))).size).toBe(range === "three_years" ? 3 : 10);
     if (range === "ten_years") expect(reopened!.model.stages.length).toBeGreaterThan(3);
     expect(reopened!.evidence.years.flatMap(item => item.judgmentSegments)).toHaveLength(reopened!.model.stages.flatMap(item => item.yearLinks).length);

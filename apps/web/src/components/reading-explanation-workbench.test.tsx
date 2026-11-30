@@ -119,6 +119,8 @@ it("retains 2030 and the chosen branch across income, career, months and overvie
   expect(onSelectionChange.mock.lastCall?.[0].isReady).toBe(false);
   fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "forward" } });
   expect(screen.getByText("2030年收入的独立原文与限制。", { exact: true })).toBeTruthy();
+  expect(screen.getByText("2030年收入的独立原文与限制。").className).toBe("reading-summary-explanation");
+  expect(screen.queryByText("要结合这一段实际发生的投入和收支来读。")).toBeNull();
   for (const label of ["事业发展", "关键月份", "一页摘要", "收入与开支"]) {
     fireEvent.click(screen.getByRole("button", { name: label }));
     expect(screen.getByLabelText("年份", { exact: true })).toHaveProperty("value", "2030");
@@ -432,6 +434,21 @@ it("preserves adopted personal prose literally and does not display automatic ci
   expect(within(node).getByText("个人原文，不作自动规则背书。", { exact: true })).toBeTruthy();
   expect(within(node).queryByRole("link", { name: "事业合成来源" })).toBeNull();
   expect(node.textContent).not.toContain("事业完整第二句必须保留");
+});
+
+it("shows the original annual relationship text once when an older report has no display heading", () => {
+  const index = fixture();
+  const scope = index.conclusions.find(item => item.scope.level === "year" && item.scope.year === 2029)!.scope;
+  const original = "这一年，两个人原先的安排可能要再商量。";
+  index.conclusions.push(conclusion("year:forward:2029:relationship", "relationship", "2029年 · 感情", original, scope, "unknown"));
+  render(<ReadingExplanationWorkbench index={index} revision={revision} records={[]} />);
+  fireEvent.click(screen.getByRole("button", { name: "感情与婚姻" }));
+  fireEvent.change(screen.getByLabelText("年份", { exact: true }), { target: { value: "2029" } });
+  fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "forward" } });
+  const item = article("2029年 · 感情");
+  expect(item.querySelector(".reading-summary-explanation")?.textContent).toBe(original);
+  expect(within(item).getAllByText(original, { exact: true })).toHaveLength(1);
+  expect(item.textContent).not.toContain("尚不能判断");
 });
 
 it("requires an explicit direction for a year and displays only that branch with its original range", () => {
