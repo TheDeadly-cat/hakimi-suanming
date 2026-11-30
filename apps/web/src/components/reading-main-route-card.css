@@ -15,6 +15,9 @@
 .reading-main-route-turn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: .9375rem; }
 .reading-main-route :is(summary, legend) { min-height: 44px; padding-block: 10px; cursor: pointer; }
 .reading-main-route-condition p { margin: 0 0 14px; }
+.reading-main-route-domains { display: flex; flex-wrap: wrap; gap: 8px; }
+.reading-main-route-domains button { flex: 1 1 5rem; min-height: 44px; }
+.reading-main-route-branches fieldset { min-inline-size: 0; border: 0; padding: 0; }
 .reading-explanation-workbench .reading-main-route-primary { width: 100%; min-height: 50px; margin: 12px 0; background: var(--reading-jade); border-color: var(--reading-jade); color: var(--reading-paper); font-weight: 650; }
 .reading-main-route-controls { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 12px; }
 .reading-main-route-controls label { display: grid; flex: 1 1 8rem; gap: 5px; min-width: 0; font-size: .9375rem; }

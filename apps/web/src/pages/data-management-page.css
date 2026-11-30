@@ -1892,3 +1892,7 @@
     box-shadow: none;
   }
 }
+
+.personal-data-heading { margin-bottom: 1rem; }
+.personal-data-heading > a { display: inline-flex; align-items: center; min-height: 48px; color: var(--jade-750); }
+.personal-data-heading h1 { margin: .5rem 0; font-family: var(--font-editorial); }

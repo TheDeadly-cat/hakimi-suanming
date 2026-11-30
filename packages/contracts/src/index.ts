@@ -116,6 +116,15 @@ const storedIanaTimeZoneNameSchema = z.string()
     "不是可声明的 IANA 时区名称"
   );
 
+// Bounds follow the civil periods used by the versioned representative probes.
+const reportedHourBoundary = z.enum(["00:00", "01:00", "03:00", "05:00", "07:00",
+  "09:00", "11:00", "13:00", "15:00", "17:00", "19:00", "21:00", "23:00", "24:00"]);
+const reportedTimeWindowSchema = z.strictObject({
+  startInclusive: reportedHourBoundary,
+  endExclusive: reportedHourBoundary
+}).refine(range => range.startInclusive < range.endExclusive, "请选择同一出生日期内从早到晚的时段");
+export type ReportedTimeWindow = z.infer<typeof reportedTimeWindowSchema>;
+
 export const birthInputSchema = z
   .object({
     schemaVersion: z.literal(SCHEMA_VERSION),
@@ -124,6 +133,7 @@ export const birthInputSchema = z
     time: clockTimeSchema.nullable(),
     timePrecision: z.enum(["exact_second", "exact_minute", "hour_range", "unknown_hour", "date_only"]),
     timeZone: ianaTimeZoneSchema,
+    reportedTimeWindow: reportedTimeWindowSchema.optional(),
     sex: z.enum(["male", "female", "unspecified"]),
     lunarLeapMonth: z.boolean().default(false),
     location: z.object({
@@ -173,6 +183,9 @@ export const birthInputSchema = z
         message: "未知时辰或仅日期输入必须把时间保存为 null，不能携带合成时刻"
       });
     }
+    if (value.reportedTimeWindow && (value.timePrecision !== "hour_range" || value.time !== null)) {
+      context.addIssue({ code: "custom", path: ["reportedTimeWindow"], message: "大概时段只能与未填写具体时刻的范围资料一起保存" });
+    }
     if (value.calendarType === "gregorian" && value.lunarLeapMonth) {
       context.addIssue({
         code: "custom",
@@ -196,26 +209,31 @@ export const storedBirthInputSchema = birthInputSchema.safeExtend({
 
 export type UnknownHourBirthInput = z.infer<typeof birthInputSchema> & {
   time: null;
-  timePrecision: "unknown_hour";
+  timePrecision: "unknown_hour" | "hour_range";
 };
 
+export function isCandidateBirthInput(input: z.infer<typeof birthInputSchema>): input is UnknownHourBirthInput {
+  return input.time === null && (input.timePrecision === "unknown_hour" ||
+    (input.timePrecision === "hour_range" && reportedTimeWindowSchema.safeParse(input.reportedTimeWindow).success));
+}
+
 export const unknownHourBirthInputSchema = birthInputSchema.strict().refine(
-  (value): value is UnknownHourBirthInput => value.timePrecision === "unknown_hour" && value.time === null,
-  { path: ["timePrecision"], message: "未知时辰入口只接受 timePrecision=unknown_hour 且 time=null" }
+  isCandidateBirthInput,
+  { path: ["timePrecision"], message: "候选入口需要 time=null，并填写大概时段或选择未知时辰" }
 );
 
 export function createUnknownHourBirthInputSchemaForTimeZoneName(
   isTimeZoneName: TimeZoneNamePredicate
 ) {
   return createBirthInputSchemaForTimeZoneName(isTimeZoneName).strict().refine(
-    (value): value is UnknownHourBirthInput => value.timePrecision === "unknown_hour" && value.time === null,
-    { path: ["timePrecision"], message: "未知时辰入口只接受 timePrecision=unknown_hour 且 time=null" }
+    isCandidateBirthInput,
+    { path: ["timePrecision"], message: "候选入口需要 time=null，并填写大概时段或选择未知时辰" }
   );
 }
 
 export const storedUnknownHourBirthInputSchema = storedBirthInputSchema.strict().refine(
-  (value): value is UnknownHourBirthInput => value.timePrecision === "unknown_hour" && value.time === null,
-  { path: ["timePrecision"], message: "未知时辰入口只接受 timePrecision=unknown_hour 且 time=null" }
+  isCandidateBirthInput,
+  { path: ["timePrecision"], message: "候选入口需要 time=null，并填写大概时段或选择未知时辰" }
 );
 
 export const ruleProfileSchema = z.object({
@@ -686,6 +704,7 @@ export function buildHashableBirthInput(input: z.infer<typeof birthInputSchema>)
     date: input.date,
     time: input.time,
     timePrecision: input.timePrecision,
+    ...(input.reportedTimeWindow ? { reportedTimeWindow: input.reportedTimeWindow } : {}),
     timeZone: input.timeZone,
     sex: input.sex,
     lunarLeapMonth: input.lunarLeapMonth,
@@ -708,6 +727,7 @@ export function buildBirthFingerprintPayload(input: z.infer<typeof birthInputSch
     date: input.date,
     time: input.time,
     timePrecision: input.timePrecision,
+    ...(input.reportedTimeWindow ? { reportedTimeWindow: input.reportedTimeWindow } : {}),
     timeZone: input.timeZone,
     sex: input.sex,
     lunarLeapMonth: input.lunarLeapMonth,
@@ -1145,8 +1165,9 @@ export const unknownHourCandidateResultSchema = z.strictObject({
       });
     }
 
+    const { reportedTimeWindow: _reportedWindow, ...probeFields } = value.input;
     const expectedProbeInput = {
-      ...value.input,
+      ...probeFields,
       time: candidate.representativeTime,
       timePrecision: "exact_minute" as const
     };

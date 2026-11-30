@@ -232,8 +232,8 @@ it.each([false, true])("explains actual recorded direction conditions and search
     : <ReadingExplanationWorkbench index={index} revision={revision} records={[]}/>);
   fireEvent.click(screen.getByRole("button", { name: "事业发展" }));
   expect(screen.getByText(/这份报告的性别未填写/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "补充资料" }).getAttribute("href")).toBe(`/cases/${revision.caseId}/revisions/${revision.id}/revise`);
-  fireEvent.click(screen.getByText("先分别查看", { exact: true }));
+  expect(screen.getByRole("link", { name: "补充资料" }).getAttribute("href")).toBe(`/cases/${revision.caseId}/revisions/${revision.id}/revise?focus=sex`);
+  fireEvent.click(screen.getByText("专业查看 · 比较两种假设", { exact: true }));
   expect(screen.getByText(/年干为阴且性别为女，对应结果一/)).toBeTruthy();
   expect((screen.getByLabelText("分别查看结果") as HTMLSelectElement).value).toBe("");
   fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "backward" } });
@@ -276,7 +276,7 @@ it("does not invent direction conditions when a saved profile did not record the
   index.sourceSnapshot.ruleProfile = {};
   render(<ReadingSavedExplanation index={index}/>);
   fireEvent.click(screen.getByRole("button", { name: "事业发展" }));
-  fireEvent.click(screen.getByText("先分别查看", { exact: true }));
+  fireEvent.click(screen.getByText("专业查看 · 比较两种假设", { exact: true }));
   expect(screen.getByText(/未记录可说明的顺逆规则/)).toBeTruthy();
   expect(screen.queryByText(/本报告采用的成立条件/)).toBeNull();
 });
@@ -439,8 +439,9 @@ it("requires an explicit direction for a year and displays only that branch with
   render(<ReadingExplanationWorkbench index={index} revision={revision} records={[]} />);
   fireEvent.click(screen.getByRole("button", { name: "事业发展" }));
   fireEvent.change(screen.getByLabelText("年份", { exact: true }), { target: { value: "2028" } });
-  expect(screen.getByText("这份报告有两套结果，请在“先分别查看”中选择一套来阅读这一年；选择仅用于查看，不代表确认哪套正确。", { exact: true })).toBeTruthy();
+  expect(screen.getByText("这份资料有两套可能的年度解读。可以先补充资料，或展开专业查看来比较。", { exact: true })).toBeTruthy();
   expect(screen.queryByText("顺行年段原文，具有自身机会。", { exact: true })).toBeNull();
+  fireEvent.click(screen.getByText("专业查看 · 比较两种假设"));
   fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "backward" } });
   expect(screen.getByText("逆行年段原文，保留自身压力。", { exact: true })).toBeTruthy();
   expect(screen.queryByText("顺行年段原文，具有自身机会。", { exact: true })).toBeNull();

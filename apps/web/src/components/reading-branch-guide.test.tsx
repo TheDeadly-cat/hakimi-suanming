@@ -12,14 +12,14 @@ function index(directionRule = "year_stem_yinyang_and_gender"): ReadingExplanati
 it("两条路径先说明缺失资料，展开仅改变查看路径，保留补资料的原修订链接", () => {
   const source = index(), snapshot = JSON.stringify(source), onChange = vi.fn();
   render(<ReadingBranchGuide index={source} branches={["forward", "backward"]} onChange={onChange} />);
-  expect(screen.getByText(/性别未填写，当前规则不能据此确定大运顺序/)).toBeTruthy();
-  expect(screen.getByText("先分别查看").closest("details")).toHaveProperty("open", false);
+  expect(screen.getByText(/性别未填写。补充出生性别/)).toBeTruthy();
+  expect(screen.getByText("专业查看 · 比较两种假设").closest("details")).toHaveProperty("open", false);
   expect(onChange).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("先分别查看"));
+  fireEvent.click(screen.getByText("专业查看 · 比较两种假设"));
   fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "backward" } });
   expect(onChange).toHaveBeenCalledWith("backward");
   expect(screen.getByText(/查看某一套不代表已确认它正确/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "补充资料" }).getAttribute("href")).toBe("/cases/case-1/revisions/revision-1/revise");
+  expect(screen.getByRole("link", { name: "补充资料" }).getAttribute("href")).toBe("/cases/case-1/revisions/revision-1/revise?focus=sex");
   expect(JSON.stringify(source)).toBe(snapshot);
 });
 

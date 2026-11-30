@@ -80,8 +80,8 @@
       .preboot-frame {
         position: relative;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(230px, 0.38fr);
-        width: min(100%, 980px);
+        grid-template-columns: minmax(0, 1fr);
+        width: min(100%, 680px);
         overflow: hidden;
         border: 1px solid var(--boot-line);
         border-top: 5px solid var(--boot-cinnabar);
@@ -341,7 +341,6 @@
       <main
         class="preboot-shell"
         aria-labelledby="preboot-title"
-        aria-describedby="preboot-boundary"
         aria-busy="true"
       >
         <section class="preboot-frame">
@@ -349,29 +348,15 @@
             <div class="preboot-brand">
               <img src="/brand-mark.svg" alt="" width="48" height="48" />
               <div>
-                <p class="preboot-kicker">Hakimi / Local Research</p>
-                <p class="preboot-brand-name">哈基米八字研究台</p>
+                <p class="preboot-brand-name">哈基米八字</p>
               </div>
             </div>
-            <h1 class="preboot-title" id="preboot-title">让每一次推演，留下可追溯的路径。</h1>
-            <p class="preboot-lead">正在建立本地研究环境。启动预检只读取必要状态，不会绕过迁移纪元，也不会自动改写研究资料。</p>
+            <h1 class="preboot-title" id="preboot-title">正在打开应用</h1>
             <div class="preboot-status" role="status" aria-live="polite">
               <span class="preboot-pulse" aria-hidden="true"></span>
-              <span>正在检查本地工作区与恢复边界</span>
+              <span>正在准备本机资料，请稍候…</span>
             </div>
           </div>
-          <aside class="preboot-aside" aria-label="启动基线">
-            <div>
-              <p class="preboot-aside-label">Boot ledger</p>
-              <dl class="preboot-ledger">
-                <div><dt>Release</dt><dd>legacy-v13</dd></div>
-                <div><dt>Target schema</dt><dd>13</dd></div>
-                <div><dt>Migration</dt><dd>null</dd></div>
-                <div><dt>Mutation</dt><dd>preflight only</dd></div>
-              </dl>
-            </div>
-            <p class="preboot-boundary" id="preboot-boundary">此画面仅表示前端资源已到达并正在预检，不代表数据完整性、术数结论、专家审核或公开发布已获确认。</p>
-          </aside>
         </section>
       </main>
     </div>
@@ -380,8 +365,8 @@
       <main class="noscript-shell">
         <section class="noscript-card" role="alert" aria-labelledby="noscript-title">
           <h1 id="noscript-title">需要启用 JavaScript</h1>
-          <p>本地研究台依赖 JavaScript 完成只读启动预检、数据库版本协调和界面渲染。当前没有打开、迁移或改写本地研究资料。</p>
-          <p>启用 JavaScript 后正常重新载入即可；不要通过清除站点数据来处理此状态。</p>
+          <p>请在浏览器设置中允许此网站使用 JavaScript，然后重新打开页面。</p>
+          <p>请保留这个网站的数据，你的档案保存在这里。</p>
         </section>
       </main>
     </noscript>

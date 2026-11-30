@@ -86,8 +86,8 @@ describe("App research query route", () => {
 
     expect(screen.queryByRole("heading", { name: "专业研究检索路由" })).toBeNull();
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toContain("启动完整性检查未通过");
-    expect(alert.textContent).toContain("普通工作台、排盘、案例、事件、运限、知识导入、规则激活、恢复和删除入口均已停止渲染");
+    expect(alert.textContent).toContain("应用暂时打不开");
+    expect(alert.textContent).toContain("已暂停修改本机资料");
     expect(alert.textContent).toContain("请勿清除浏览器数据");
     expect(screen.getByRole("link", { name: "启动诊断" }).getAttribute("href")).toBe("/settings");
     expect(screen.getByRole("link", { name: "只读安全备份" }).getAttribute("href")).toBe("/settings/data");
@@ -101,7 +101,7 @@ describe("App research query route", () => {
     render(<App routeMountAllowed={false} bootPending />);
 
     expect(screen.queryByRole("heading", { name: "专业研究检索路由" })).toBeNull();
-    expect(screen.getByText(/普通研究路由尚未挂载/)).toBeTruthy();
+    expect(screen.getByText(/正在读取本机资料/)).toBeTruthy();
     expect(document.title).toBe("启动完整性检查 · 哈基米八字研究台");
   });
 
@@ -112,10 +112,10 @@ describe("App research query route", () => {
 
     expect(screen.queryByRole("heading", { name: "专业研究检索路由" })).toBeNull();
     expect(screen.getByRole("heading", { name: "当前页面运行失败" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain("本次启动检查已经完成，当前页面在后续运行时发生错误");
+    expect(screen.getByRole("alert").textContent).toContain("请重新载入当前页面");
     expect(screen.getByRole("alert").textContent).not.toContain("离线版本确认已经完成");
-    expect(screen.getByRole("alert").textContent).toContain("不会被误报为启动失败");
-    expect(screen.queryByText("启动完整性检查未通过")).toBeNull();
+    expect(document.querySelector("[data-runtime-recovery]")?.getAttribute("data-runtime-recovery")).toBe("full-document-reload-only");
+    expect(screen.queryByText("应用暂时打不开")).toBeNull();
     expect(document.title).toBe("页面运行故障 · 哈基米八字研究台");
   });
 });
@@ -151,7 +151,7 @@ describe("App data management route", () => {
     expect(screen.queryByRole("heading", { name: "数据管理路由" })).toBeNull();
     expect(screen.getByRole("heading", { name: "生成当前完整安全备份" })).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "生成只读完整备份 ZIP" }).disabled).toBe(true);
-    expect(screen.getByText(/本次启动不会重新打开数据库/)).toBeTruthy();
+    expect(screen.getByText(/暂时无法读取完整资料/)).toBeTruthy();
     expect(document.title).toBe("只读安全备份 · 哈基米八字研究台");
   });
 });
@@ -162,9 +162,9 @@ describe("App help route", () => {
 
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "帮助与安全边界路由" })).toBeTruthy();
-    expect(document.title).toBe("帮助与安全边界 · 哈基米八字研究台");
-    expect(screen.getByText("已打开：帮助与安全边界")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "使用帮助" })).toBeTruthy();
+    expect(document.title).toBe("使用帮助 · 哈基米八字研究台");
+    expect(screen.getByText("已打开：使用帮助")).toBeTruthy();
   });
 
   it("启动失败时不绕过只读恢复边界挂载普通帮助页", () => {
@@ -172,8 +172,8 @@ describe("App help route", () => {
 
     render(<App bootFailure={bootFailure(true)} />);
 
-    expect(screen.queryByRole("heading", { name: "帮助与安全边界路由" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "启动完整性检查未通过" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "使用帮助" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "应用暂时打不开" })).toBeTruthy();
     expect(document.title).toBe("启动恢复诊断 · 哈基米八字研究台");
   });
 });
@@ -187,7 +187,7 @@ describe("App planned research system routes", () => {
 
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "这条研究路径不存在" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "找不到这个页面" })).toBeTruthy();
     expect(document.title).toBe("页面未找到 · 哈基米八字研究台");
     expect(screen.queryByRole("button", { name: /排盘|保存/ })).toBeNull();
   });

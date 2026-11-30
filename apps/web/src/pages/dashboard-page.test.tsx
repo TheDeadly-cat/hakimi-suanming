@@ -13,7 +13,7 @@ import { caseRepository, researchRepository } from "@hakimi/storage";
 import { DashboardPage } from "./dashboard-page";
 import { READING_NAVIGATION_STORAGE_KEY } from "../lib/reading-navigation-context";
 import { LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-version";
-import { READING_EXPLANATION_INDEX_VERSION } from "../lib/reading-explanation-index";
+import { readAnnualLifeHeading, READING_EXPLANATION_INDEX_VERSION } from "../lib/reading-explanation-index";
 import { MAIN_ROUTE_READING_VERSION } from "../lib/main-route-reading";
 import * as mainRouteModule from "../lib/main-route-reading";
 import * as monthPreparationModule from "../lib/reading-month-preparation";
@@ -138,7 +138,7 @@ describe("DashboardPage", () => {
     expect(within(selected).getByText("这是上次查看的旧资料，不会自动切到新资料。")).toBeTruthy();
   });
 
-  it.each([2030, 2045])("首页恢复 %s 年真实阅读管线，进入年度详情保留主线范围且仅按需准备该年月份", async selectedYear => {
+  it.each([2026, 2030, 2045])("首页恢复 %s 年真实阅读管线，进入年度详情保留主线范围且仅按需准备该年月份", async selectedYear => {
     const original = await caseRepository.createCase({ alias: "首页真实管线合成盘", calculated: await calculateChart(exactInput, WORKING_DEFAULT_RULE_PROFILE) });
     rememberReading(original);
     const saved = JSON.parse(window.sessionStorage.getItem(READING_NAVIGATION_STORAGE_KEY)!);
@@ -170,9 +170,21 @@ describe("DashboardPage", () => {
     expect(result.range.label).toBe(`${selectedYear}—${selectedYear + 2}年`);
     expect(within(card as HTMLElement).getByLabelText("查看范围")).toHaveProperty("value", "three_years");
     expect(result.domainNotes.length).toBeGreaterThanOrEqual(3);
+    if (selectedYear === 2026) {
+      const actualHeadings = input.explanationIndex!.conclusions.filter(item => item.scope.startInstant === result.stages[0]!.startInstant
+        && item.scope.branchId === "locked" && item.origin === "calculated").map(readAnnualLifeHeading).filter(Boolean);
+      expect(actualHeadings.some(heading => result.summary[0]!.includes(heading!))).toBe(true);
+    }
     expect(allMonths.length).toBeGreaterThan(0);
     expect(allMonths.every(all => all.mock.calls.length === 0)).toBe(true);
     expect(new Set(preparedYears)).toEqual(new Set([selectedYear]));
+    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: /^收入$/ }));
+    const domainHandoff = JSON.parse(window.sessionStorage.getItem(READING_NAVIGATION_STORAGE_KEY)!);
+    expect(domainHandoff.identity).toBe(saved.identity);
+    expect(domainHandoff.selection).toMatchObject({ topic: "wealth", branchId: "locked", year: selectedYear });
+    expect(domainHandoff.presentation.fromMain).toEqual({ startYear: selectedYear, domainYear: selectedYear, branchId: "locked", domain: "wealth" });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(`/cases/${original.caseRecord.id}/revisions/${original.caseRecord.latestRevisionId}`);
+    navigate.mockClear();
     fireEvent.click(action);
     const selected = JSON.parse(window.sessionStorage.getItem(READING_NAVIGATION_STORAGE_KEY)!);
     expect(selected.identity).toBe(saved.identity);
@@ -284,11 +296,11 @@ describe("DashboardPage", () => {
   it("案例索引读取失败时首页先显示恢复入口，确认重读为空后才开放首次建档", async () => {
     vi.spyOn(caseRepository, "listResearchSubjectsPage").mockRejectedValueOnce(new Error("synthetic index unavailable"));
     render(<DashboardPage />);
-    const unavailable = await screen.findByRole("region", { name: "没有把读取失败解释成空库" });
+    const unavailable = await screen.findByRole("region", { name: "资料暂时打不开" });
     expect(unavailable.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "建立你的第一张命盘" })).toBeNull();
     expect(screen.queryByRole("link", { name: "建立我的档案" })).toBeNull();
-    const retry = within(unavailable).getByRole<HTMLButtonElement>("button", { name: "重新读取首页索引" });
+    const retry = within(unavailable).getByRole<HTMLButtonElement>("button", { name: "重试" });
     await waitFor(() => expect(retry.disabled).toBe(false));
     fireEvent.click(retry);
     expect(await screen.findByRole("heading", { name: "建立你的第一张命盘" })).toBeTruthy();

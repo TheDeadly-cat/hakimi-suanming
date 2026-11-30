@@ -201,9 +201,22 @@ describe("main-route integration in the reading workbench", () => {
     const props = propsFor(scenario(parallelAnnual, (_year, branch) => branch === "forward" ? "caution" : "favorable"), uncertain);
     render(<ReadingExplanationWorkbench {...props} mainRouteSource={{ ...props.mainRouteSource, canEdit: true }} />);
     expect(document.querySelector(".reading-main-route")?.textContent).toContain("出生性别未填写");
-    expect(main().getByRole("link", { name: "补充实际资料" }).getAttribute("href"))
-      .toBe(`/cases/${uncertain.caseId}/revisions/${uncertain.id}/revise`);
+    expect(main().getByRole("link", { name: "补充资料" }).getAttribute("href"))
+      .toBe(`/cases/${uncertain.caseId}/revisions/${uncertain.id}/revise?focus=sex`);
     expect(screen.queryByRole("button", { name: /看 \d+ 年重点/ })).toBeNull();
+  });
+
+  it("returns from a dashboard annual topic to the validated person's original window and branch", () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const props = propsFor(scenario(parallelAnnual), uncertain);
+    writeReadingNavigation(props.index, uncertain, { topic: "wealth", year: 2031, branchId: "backward" });
+    writeReadingOverviewNavigation(props.index, uncertain, { view: "main", range: "three_years",
+      fromMain: { startYear: 2030, domainYear: 2031, branchId: "backward", domain: "wealth" } });
+    render(<ReadingExplanationWorkbench {...props} />);
+    expect(screen.getByLabelText("年份", { exact: true })).toHaveProperty("value", "2031");
+    fireEvent.click(screen.getByRole("button", {name: "返回刚才的综合走势"}));
+    expect(main().getByText("2030—2032年", {exact: true})).toBeTruthy();
+    expect(main().getByLabelText("查看路径")).toHaveProperty("value", "backward");
   });
 
   it("returns from months to the same main range, branch, detail and reading position", () => {
@@ -326,6 +339,7 @@ describe("main-route integration in the reading workbench", () => {
   it("restores the selected range, year and parallel branch for the same identity after remount", () => {
     const props = propsFor(scenario(parallelAnnual, (_year, branch) => branch === "forward" ? "caution" : "favorable"), uncertain);
     render(<ReadingExplanationWorkbench {...props} />);
+    fireEvent.click(main().getByText("专业查看 · 比较两种假设"));
     const assumptions = main().getByRole("group", { name: "先选一条假设路径来查看" });
     fireEvent.click(within(assumptions).getByRole("button", { name: /逆行/ }));
     fireEvent.change(main().getByLabelText("起始年份"), { target: { value: "2030" } });

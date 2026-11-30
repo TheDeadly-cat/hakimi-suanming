@@ -34,3 +34,8 @@
   .reading-explanation-question input { flex-basis: 100%; }
   .reading-explanation-selectors > label { width: 100%; }
 }
+
+.reading-person-navigation { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; margin-bottom: 12px; }
+.reading-person-navigation :is(a,button) { display: grid; place-items: center; min-height: 44px; padding: 6px 2px; text-align: center; border: 0; border-radius: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-800, #29443c); font: inherit; font-size: .9rem; text-decoration: none; cursor: pointer; }
+.reading-person-navigation [aria-pressed="true"] { font-weight: 700; border-bottom-color: var(--jade-600, #216b61); }
+.reading-person-navigation :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

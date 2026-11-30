@@ -2,6 +2,8 @@ import { ArrowLeft, ArrowRight, Check, Clock3, History, Info, LoaderCircle, MapP
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   birthInputSchema,
+  isCandidateBirthInput,
+  type ReportedTimeWindow,
   caseTagsSchema,
   ruleProfileSchema,
   type BirthInput,
@@ -31,6 +33,8 @@ import {
   type ActiveRulePackContext
 } from "../lib/active-rule-pack";
 import { useLocalAppSettings, type LocalAppSettings } from "../lib/local-app-settings";
+import { BirthCityPicker, regionalTimeZones, findStoredBirthCity } from "../components/birth-city-picker";
+import { candidatesInReportedWindow, formatReportedWindow, timeWindowChoices } from "../lib/reported-time-window";
 import "./new-chart-page.css";
 import "./birth-input-guidance.css";
 
@@ -63,6 +67,10 @@ type FormState = {
   time: string;
   timePrecision: BirthInput["timePrecision"];
   sex: BirthInput["sex"];
+  region?: string;
+  cityId?: string;
+  customTimeZone?: boolean;
+  reportedTimeWindow?: ReportedTimeWindow;
   locationLabel: string;
   latitude: string;
   longitude: string;
@@ -76,7 +84,7 @@ type RevisionSource = {
   revision: RevisionRecord;
 };
 
-type NewChartPageProps = { presentation?: "simple" | "advanced" } & (
+type NewChartPageProps = { presentation?: "simple" | "advanced"; bootPending?: boolean } & (
   | { caseId?: never; revisionId?: never }
   | { caseId: string; revisionId: string });
 
@@ -160,6 +168,7 @@ function formStateFromRevision(source: RevisionSource): FormState {
     time: revision.input.time ?? "",
     timePrecision: revision.input.timePrecision,
     sex: revision.input.sex,
+    ...(findStoredBirthCity(revision.input.location.label, revision.input.timeZone) ?? { region: "" }),
     locationLabel: revision.input.location.label,
     latitude: revision.input.location.latitude === null ? "" : String(revision.input.location.latitude),
     longitude: revision.input.location.longitude === null ? "" : String(revision.input.location.longitude),
@@ -410,6 +419,7 @@ function buildBirthInput(state: FormState): BirthInput {
     date: state.date,
     time: hasExactTime ? state.time || null : null,
     timePrecision: state.timePrecision,
+    ...(state.reportedTimeWindow && state.timePrecision === "hour_range" ? { reportedTimeWindow: state.reportedTimeWindow } : {}),
     timeZone: state.timeZone.trim(),
     sex: state.sex,
     lunarLeapMonth: state.calendarType === "lunar" && state.lunarLeapMonth,
@@ -492,6 +502,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
   const dateInputRef = useRef<HTMLInputElement>(null);
   const timeInputRef = useRef<HTMLInputElement>(null);
   const timeZoneInputRef = useRef<HTMLInputElement>(null);
+  const simpleZoneRef = useRef<HTMLSelectElement>(null);
   const locationLabelInputRef = useRef<HTMLInputElement>(null);
   const latitudeInputRef = useRef<HTMLInputElement>(null);
   const longitudeInputRef = useRef<HTMLInputElement>(null);
@@ -636,7 +647,23 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     : useDemo
       ? "固定演示输入"
       : "新建本地案例";
-  const timeInputLabel = form.timePrecision === "unknown_hour"
+  const candidateTime = form.timePrecision === "hour_range" || form.timePrecision === "unknown_hour";
+  const rangeLabel = form.reportedTimeWindow ? formatReportedWindow(form.reportedTimeWindow) : "";
+  const region = form.region ?? (form.timeZone === "Asia/Shanghai" ? "CN" : "");
+  const timeZones = useMemo(() => {
+    const choices = new Map<string, string>(COMMON_TIME_ZONES);
+    for (const [zone, label] of regionalTimeZones(region)) if (!choices.has(zone)) choices.set(zone, label);
+    if (form.timeZone && !choices.has(form.timeZone)) choices.set(form.timeZone, form.timeZone);
+    return choices;
+  }, [region, form.timeZone]);
+  const sexRef = useRef<HTMLSelectElement>(null);
+  const rangeRef = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (revisionMode && revisionSource && !sourceLoading && new URLSearchParams(location.search).get("focus") === "sex") {
+      sexRef.current?.focus();
+    }
+  }, [revisionMode, revisionSource, sourceLoading, location.search]);
+  const timeInputLabel = form.timePrecision === "hour_range" ? "大概时段 " + rangeLabel : candidateTime
     ? "未知时辰候选"
     : form.timePrecision === "exact_second"
       ? "精确到秒"
@@ -660,7 +687,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     : saving
     ? "正在事务写入本机案例库"
     : calculating
-      ? form.timePrecision === "unknown_hour" ? "正在生成候选探针" : "正在生成工程候选命盘"
+      ? candidateTime ? "正在生成候选探针" : "正在生成工程候选命盘"
       : calculated || candidateResult
         ? "生成完成，等待明确保存"
         : "尚未生成，本机案例库未写入";
@@ -701,7 +728,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
 
   const updateTimePrecision = (timePrecision: FormState["timePrecision"]) => {
     if (operationInFlightRef.current) return;
-    if (revisionMode && timePrecision === "unknown_hour") {
+    if (revisionMode && (timePrecision === "unknown_hour" || timePrecision === "hour_range")) {
       setError("正式案例修订不能切换为未知时辰候选；请从案例库单独新建候选组。");
       return;
     }
@@ -709,7 +736,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     setForm((current) => {
       let time = current.time;
 
-      if (timePrecision === "unknown_hour") {
+      if (timePrecision === "unknown_hour" || timePrecision === "hour_range") {
         time = "";
       } else if (timePrecision === "exact_second" && /^\d{2}:\d{2}$/.test(time)) {
         time = `${time}:00`;
@@ -717,7 +744,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         time = time.endsWith(":00") ? time.slice(0, 5) : "";
       }
 
-      return { ...current, timePrecision, time, dstPolicy: "reject" };
+      return { ...current, timePrecision, time, reportedTimeWindow: undefined, dstPolicy: "reject" };
     });
     setCalculated(null);
     setCandidateResult(null);
@@ -748,7 +775,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       sourceNote: sourceNoteInputRef,
       date: dateInputRef,
       time: timeInputRef,
-      timeZone: timeZoneInputRef,
+      timeZone: simple && !form.customTimeZone ? simpleZoneRef : timeZoneInputRef,
       locationLabel: locationLabelInputRef,
       latitude: latitudeInputRef,
       longitude: longitudeInputRef
@@ -809,6 +836,11 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       }
     }
     if (validationStep === 1) {
+      if (form.timePrecision === "hour_range" && !form.reportedTimeWindow) {
+        setError("请选择记得的出生时段。如果无法确定，可选择不知道出生时辰。");
+        rangeRef.current?.focus();
+        return false;
+      }
       try {
         buildBirthInput(form);
       } catch (reason) {
@@ -938,7 +970,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         ? resolvedRulePackContext.binding
         : revisionRulePackBinding;
       const input = buildBirthInput(calculationForm);
-      if (input.timePrecision === "unknown_hour") {
+      if (isCandidateBirthInput(input)) {
         if (revisionMode) throw new Error("正式案例修订不能生成未知时辰候选组。");
         const nextCandidateResult = await calculateUnknownHourCandidates(input, calculationRule, {
           rulePackBinding
@@ -1140,9 +1172,10 @@ export function NewChartPage(props: NewChartPageProps = {}) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (props.bootPending) return;
     if (operationInFlightRef.current || writeCommittedRef.current || commitReceiptIssue) return;
     if (step < steps.length - 1) nextStep();
-    else if (form.timePrecision === "unknown_hour") {
+    else if (candidateTime) {
       if (candidateResult) void saveCandidateSet();
       else void generate();
     }
@@ -1278,7 +1311,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       </ol>
 
       <form onSubmit={submit} className="wizard-layout" aria-busy={calculating || saving} data-write-state={commitReceiptIssue ? "receipt_issue" : writeCommitted ? "committed" : saving ? "saving" : "editable"} data-commit-certainty={commitReceiptIssue?.certainty ?? "not-applicable"} noValidate>
-        <fieldset className="wizard-stage" aria-labelledby="wizard-stage-title" disabled={calculating || saving || writeCommitted || Boolean(commitReceiptIssue)}>
+        <fieldset className="wizard-stage" aria-labelledby="wizard-stage-title" disabled={props.bootPending || calculating || saving || writeCommitted || Boolean(commitReceiptIssue)}>
           {step === 0 ? (
             <div className="form-section">
               <div className="section-intro"><p className="eyebrow">步骤 1 / 4</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{revisionMode ? "确认案例与修订来源" : "给这张命盘起个名字"}</h2><p>{revisionMode ? "这里保留原来的名称与标签；本次更正出生资料时，会生成新版本。" : "使用姓名、昵称或别名都可以，方便下次找到这张命盘。"}</p></div>
@@ -1306,17 +1339,36 @@ export function NewChartPage(props: NewChartPageProps = {}) {
               <div className="section-intro"><p className="eyebrow">{simple ? "填写资料" : "步骤 2 / 4"}</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{simple ? "先填写你的出生资料" : "录入出生资料"}</h2><p>按出生地当时的钟表时间填写；如果不知道时辰，可以选择未知时辰。</p></div>
               <div className="field-grid">
                 <label className="field"><span>输入历法</span><select value={form.calendarType} onChange={(event) => updateCalendarType(event.target.value as FormState["calendarType"])}><option value="gregorian">公历</option><option value="lunar">农历</option></select><small>切换历法会清空日期，防止同一串数字被静默换一种历法解释。</small></label>
-                <label className="field"><span>时间精度</span><select value={form.timePrecision} onChange={(event) => updateTimePrecision(event.target.value as FormState["timePrecision"])}><option value="exact_minute">知道具体时间 · 精确到分钟</option>{!simple || form.timePrecision === "exact_second" ? <option value="exact_second">精确到秒 · 边界研究</option> : null}<option value="unknown_hour" disabled={revisionMode}>不知道出生时辰 · 查看候选命盘</option></select><small>{revisionMode ? "正式 Revision 只能保留精确时间；未知时辰请单独新建候选组。" : "只知道一个时辰或大概范围？当前尚不支持范围输入，请先保留未知，不要猜一个精确时间。"}</small></label>
+                <label className="field"><span>时间精度</span><select value={form.timePrecision} onChange={(event) => updateTimePrecision(event.target.value as FormState["timePrecision"])}><option value="exact_minute">知道具体时间 · 精确到分钟</option>{!simple || form.timePrecision === "exact_second" ? <option value="exact_second">精确到秒 · 边界研究</option> : null}<option value="hour_range" disabled={revisionMode}>只知道大概时段</option><option value="unknown_hour" disabled={revisionMode}>不知道出生时辰 · 查看候选命盘</option></select><small>{revisionMode ? "正式 Revision 只能保留精确时间；未知时辰请单独新建候选组。" : "只记得早上或某个时辰，可以按时段查看可能的命盘。"}</small></label>
+                {form.timePrecision === "hour_range" ? <label className="field"><span>记得的出生时段</span><select ref={rangeRef} value={rangeLabel} onChange={event => update("reportedTimeWindow", timeWindowChoices.find(choice => formatReportedWindow(choice.window) === event.target.value)?.window)}>
+                  <option value="">请选择时段</option>
+                  {timeWindowChoices.map(choice => <option key={formatReportedWindow(choice.window)} value={formatReportedWindow(choice.window)}>{choice.label} · {formatReportedWindow(choice.window)}</option>)}
+                </select><small>以所填日期的当地钟表时间为准。范围含开始、不含结束，午夜前后分别列出。</small></label> : null}
                 <label className="field"><span>{form.calendarType === "lunar" ? "农历日期" : "出生日期"} <em>必填</em></span>{form.calendarType === "gregorian" ? <input ref={dateInputRef} type="date" min="1900-01-01" max="2100-12-31" value={form.date} onChange={(event) => update("date", event.target.value)} autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} /> : <input ref={dateInputRef} type="text" inputMode="numeric" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} value={form.date} onChange={(event) => update("date", event.target.value)} placeholder="例如 1995-07-23" autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} />}<small id="birth-date-help">{form.calendarType === "lunar" ? "按农历年、月、日填写 YYYY-MM-DD；不是转换后的公历日期。" : "按资料中的公历民用日期填写。"}</small></label>
                 {form.calendarType === "lunar" ? <label className={`lunar-leap-toggle${form.lunarLeapMonth ? " is-selected" : ""}`}><input type="checkbox" checked={form.lunarLeapMonth} onChange={(event) => update("lunarLeapMonth", event.target.checked)} /><span><strong>这是闰月</strong><small>仅当该农历年确有同名闰月时勾选；无效组合会明确拒绝。</small></span></label> : null}
-                <label className="field"><span>{simple ? "出生时间" : "民用时间"} {form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? <em>必填</em> : null}</span><input ref={timeInputRef} type="time" step={form.timePrecision === "exact_second" ? 1 : 60} value={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? form.time : ""} disabled={form.timePrecision !== "exact_minute" && form.timePrecision !== "exact_second"} onChange={(event) => update("time", event.target.value)} required={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second"} aria-invalid={validationField === "time" || undefined} aria-describedby={describedBy("birth-time-help", "time")} /><small id="birth-time-help">{form.timePrecision === "unknown_hour" ? "保持未知；不会写入任何伪造时刻。" : form.timePrecision === "exact_second" ? "秒级输入只用于节气、换日等边界研究，并原样保存。" : "请填写资料中真实记录的民用时间。"}</small></label>
-                {simple ? <label className="field"><span>出生地时区</span><select aria-label="出生地时区" value={COMMON_TIME_ZONES.some(([value]) => value === form.timeZone) ? form.timeZone : "custom"} onChange={(event) => update("timeZone", event.target.value === "custom" ? "" : event.target.value)}>{COMMON_TIME_ZONES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="custom">其他时区</option></select><small>请确认出生地当时使用的时区。城市名称不会自动更改这里的选择；历史夏令时歧义会单独提示。</small></label> : null}
-                {!simple || !COMMON_TIME_ZONES.some(([value]) => value === form.timeZone) ? <label className="field"><span>IANA 时区 <em>必填</em></span><input ref={timeZoneInputRef} list="iana-time-zones" value={form.timeZone} onChange={(event) => update("timeZone", event.target.value)} placeholder="Asia/Shanghai" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={MAX_TIME_ZONE_CHARACTERS} required aria-invalid={validationField === "timeZone" || undefined} aria-describedby={describedBy("birth-time-zone-help", "timeZone")} /><small id="birth-time-zone-help">必须使用可识别的 IANA 名称；不用“北京时间”等简称猜测。</small></label> : null}
-                <label className="field"><span>出生性别</span><select value={form.sex} onChange={(event) => update("sex", event.target.value as FormState["sex"])}><option value="unspecified">未指定</option><option value="male">男</option><option value="female">女</option></select><small>用于计算大运顺逆；未指定时，年度解读分别列出条件分支。</small></label>
-                <label className="field"><span>{simple ? "出生城市（可选）" : "地点标签"}</span><span className="input-with-icon"><MapPin aria-hidden="true" /><input ref={locationLabelInputRef} value={form.locationLabel} onChange={(event) => update("locationLabel", event.target.value)} placeholder="例如：北京；可留空" autoComplete="off" maxLength={MAX_LOCATION_LABEL_CHARACTERS} aria-invalid={validationField === "locationLabel" || undefined} aria-describedby={describedBy("birth-location-help", "locationLabel")} /></span><small id="birth-location-help">城市只作资料记录，尚未自动识别时区或坐标。请单独确认出生地时区；最多 {MAX_LOCATION_LABEL_CHARACTERS} 个字符。</small></label>
+                <label className="field"><span>{simple ? "出生时间" : "民用时间"} {form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? <em>必填</em> : null}</span><input ref={timeInputRef} type="time" step={form.timePrecision === "exact_second" ? 1 : 60} value={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? form.time : ""} disabled={form.timePrecision !== "exact_minute" && form.timePrecision !== "exact_second"} onChange={(event) => update("time", event.target.value)} required={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second"} aria-invalid={validationField === "time" || undefined} aria-describedby={describedBy("birth-time-help", "time")} /><small id="birth-time-help">{candidateTime ? "保持未知；不会写入任何伪造时刻。" : form.timePrecision === "exact_second" ? "秒级输入只用于节气、换日等边界研究，并原样保存。" : "请填写资料中真实记录的民用时间。"}</small></label>
+                {simple ? <BirthCityPicker region={region} cityId={form.cityId ?? ""} onRegionChange={next => {
+                  update("region", next); update("customTimeZone", false); update("cityId", ""); update("locationLabel", ""); update("timeZone", "");
+                  update("latitude", ""); update("longitude", "");
+                }} onSelect={(id, name, zone) => {
+                  update("region", region); update("customTimeZone", false); update("cityId", id); update("locationLabel", name); update("timeZone", zone);
+                  update("latitude", ""); update("longitude", "");
+                }} /> : null}
+                {simple ? <label className="field"><span>出生地时区</span><select ref={simpleZoneRef} aria-label="出生地时区" aria-invalid={validationField === "timeZone" || undefined} value={form.customTimeZone ? "custom" : form.timeZone} onChange={event => {
+                  if (form.cityId) { update("cityId", ""); }
+                  update("customTimeZone", event.target.value === "custom");
+                  update("timeZone", event.target.value === "custom" ? "" : event.target.value);
+                }}>
+                  <option value="">请选择出生地采用的时间</option>
+                  {[...timeZones].map(([zone, label]) => <option key={zone} value={zone}>{label}</option>)}
+                  <option value="custom">其他时区（手动填写）</option>
+                </select><small>{form.cityId ? "已按" + form.locationLabel + "带入时区，请核对。" : "可选择使用相同当地时间的城市。"} 夏令时造成两个可能时刻时，会分别列出。</small></label> : null}
+                {!simple || form.customTimeZone ? <label className="field"><span>IANA 时区 <em>必填</em></span><input ref={timeZoneInputRef} list="iana-time-zones" value={form.timeZone} onChange={(event) => update("timeZone", event.target.value)} placeholder="Asia/Shanghai" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={MAX_TIME_ZONE_CHARACTERS} required aria-invalid={validationField === "timeZone" || undefined} aria-describedby={describedBy("birth-time-zone-help", "timeZone")} /><small id="birth-time-zone-help">请填写可识别的 IANA 名称。</small></label> : null}
+                <label className="field"><span>出生性别</span><select ref={sexRef} value={form.sex} onChange={(event) => update("sex", event.target.value as FormState["sex"])}><option value="unspecified">未指定</option><option value="male">男</option><option value="female">女</option></select><small>帮助确定阶段变化的先后。暂时不填也能建档，之后可再补充。</small></label>
+                <label className="field"><span>{simple ? "出生城市（可选）" : "地点标签"}</span><span className="input-with-icon"><MapPin aria-hidden="true" /><input ref={locationLabelInputRef} value={form.locationLabel} onChange={(event) => { if (form.cityId) update("cityId", ""); update("locationLabel", event.target.value); }} placeholder="例如：北京；可留空" autoComplete="off" maxLength={MAX_LOCATION_LABEL_CHARACTERS} aria-invalid={validationField === "locationLabel" || undefined} aria-describedby={describedBy("birth-location-help", "locationLabel")} /></span><small id="birth-location-help">{form.cityId ? "已选择城市；可保留上方名称。" : "手写的地名会按原样保存，请核对上方时区。"}</small></label>
               </div>
               {simple ? <details className="wizard-technical-details"><summary>秒级时间设置（边界研究）</summary>
-                <label className="field"><span>钟表记录精度</span><select value={form.timePrecision} disabled={form.timePrecision === "unknown_hour"} onChange={(event) => updateTimePrecision(event.target.value as FormState["timePrecision"])}><option value="exact_minute">记录到分钟</option><option value="exact_second">记录到秒</option>{form.timePrecision === "unknown_hour" ? <option value="unknown_hour">出生时间未知</option> : null}</select><small>只在资料真实记录了秒数时使用。从分钟切换会先显示 00 秒，请按原记录核对；没有秒数记录请保留分钟精度。</small></label>
+                <label className="field"><span>钟表记录精度</span><select value={form.timePrecision} disabled={candidateTime} onChange={(event) => updateTimePrecision(event.target.value as FormState["timePrecision"])}><option value="exact_minute">记录到分钟</option><option value="exact_second">记录到秒</option>{candidateTime ? <option value={form.timePrecision}>未填写具体时刻</option> : null}</select><small>只在资料真实记录了秒数时使用。从分钟切换会先显示 00 秒，请按原记录核对；没有秒数记录请保留分钟精度。</small></label>
               </details> : null}
               {simple ? <details className="wizard-technical-details"><summary>命盘名称与备注（可选）</summary>
               <label className="field">
@@ -1364,26 +1416,26 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                     <strong>{calendarPreview ? "已解析" : form.date ? "需核对" : "未填写"}</strong>
                   </article>
 
-                  <article data-state={form.timePrecision === "unknown_hour" ? "guarded" : timePreview?.normalizationStatus === "instant_resolved" ? "ready" : form.time ? "review" : "missing"}>
+                  <article data-state={candidateTime ? "guarded" : timePreview?.normalizationStatus === "instant_resolved" ? "ready" : form.time ? "review" : "missing"}>
                     <span className="birth-input-ledger__index">02</span>
                     <div>
                       <small>Civil time</small>
-                      <h4>{form.timePrecision === "unknown_hour" ? "未知时辰保持未知" : form.time || "尚未填写民用时间"}</h4>
-                      <p>{form.timePrecision === "unknown_hour"
+                      <h4>{candidateTime ? "未知时辰保持未知" : form.time || "尚未填写民用时间"}</h4>
+                      <p>{candidateTime
                         ? "保存时顶层仍为 time=null，只生成并列代表性探针，不选主盘。"
                         : form.timePrecision === "exact_second"
                           ? "秒级原值会用于边界研究并原样保存，不会截断为分钟。"
                           : "分钟级民用原值与后续 UTC 归一化结果分开保留。"}</p>
                     </div>
-                    <strong>{form.timePrecision === "unknown_hour" ? "不猜测" : timePreview?.normalizationStatus === "instant_resolved" ? "已归一化" : form.time ? "待解析" : "未填写"}</strong>
+                    <strong>{candidateTime ? "不猜测" : timePreview?.normalizationStatus === "instant_resolved" ? "已归一化" : form.time ? "待解析" : "未填写"}</strong>
                   </article>
 
-                  <article data-state={form.timePrecision === "unknown_hour" ? "guarded" : timePreview?.timeZoneResolution.kind === "unique" ? "ready" : timePreview ? "review" : form.timeZone.trim() ? "review" : "missing"}>
+                  <article data-state={candidateTime ? "guarded" : timePreview?.timeZoneResolution.kind === "unique" ? "ready" : timePreview ? "review" : form.timeZone.trim() ? "review" : "missing"}>
                     <span className="birth-input-ledger__index">03</span>
                     <div>
                       <small>Time-zone instant</small>
                       <h4>{safeVisibleText(form.timeZone, "未填写 IANA 时区", 120)}</h4>
-                      <p>{form.timePrecision === "unknown_hour"
+                      <p>{candidateTime
                         ? "13 个候选探针会分别解析时区；DST 空档或重叠继续标记为需确认。"
                         : timePreview?.timeZoneResolution.kind === "unique"
                           ? `已得到唯一 UTC 瞬时点 ${timePreview.utcInstant ?? ""}。`
@@ -1391,7 +1443,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                             ? `当前存在 ${timePreview.timeZoneResolution.candidates.length} 个候选偏移，必须在下一步显式处理。`
                             : "需要有效日期、民用时间和 IANA 时区后才能建立瞬时点。"}</p>
                     </div>
-                    <strong>{form.timePrecision === "unknown_hour" ? "候选内解析" : timePreview?.timeZoneResolution.kind === "unique" ? "唯一" : timePreview ? "需确认" : "待解析"}</strong>
+                    <strong>{candidateTime ? "候选内解析" : timePreview?.timeZoneResolution.kind === "unique" ? "唯一" : timePreview ? "需确认" : "待解析"}</strong>
                   </article>
 
                   <article data-state={solarCoordinates.status === "ready" ? "ready" : solarCoordinates.status === "empty" ? "optional" : "review"}>
@@ -1420,8 +1472,8 @@ export function NewChartPage(props: NewChartPageProps = {}) {
 
           {step === 2 || (simple && step === 1) ? (
             <details className="form-section calibration-section wizard-technical-details" open={!simple || Boolean(timePreview && timePreview.timeZoneResolution.kind !== "unique")}><summary>时间校准与换日规则（通常无需更改）</summary>
-              {!simple ? <div className="section-intro"><p className="eyebrow">步骤 3 / 4</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>确认时间基准与换日规则</h2><p>{form.timePrecision === "unknown_hour" ? "我们会并列展示不同时辰的候选命盘，保留时辰未知的状态。" : "通常可保留默认换日方式。若出生时间遇到夏令时重叠或空档，请在下方选择对应情况。"}</p></div> : null}
-              {form.timePrecision === "unknown_hour" ? (
+              {!simple ? <div className="section-intro"><p className="eyebrow">步骤 3 / 4</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>确认时间基准与换日规则</h2><p>{candidateTime ? "我们会并列展示不同时辰的候选命盘，保留时辰未知的状态。" : "通常可保留默认换日方式。若出生时间遇到夏令时重叠或空档，请在下方选择对应情况。"}</p></div> : null}
+              {candidateTime ? (
                 <div className="unknown-hour-callout"><Clock3 aria-hidden="true" /><div><strong>未知时辰候选入口</strong><p>00:30 子段、01:30 丑时至 21:30 亥时，再加 23:30 子初，共 13 个代表点。DST 空档/重叠探针会保留为“需确认”，不会静默选偏移。</p></div></div>
               ) : (
                 <details className="wizard-technical-details"><summary>查看时间换算与太阳时对照</summary>
@@ -1459,15 +1511,15 @@ export function NewChartPage(props: NewChartPageProps = {}) {
 
           {step === 3 ? (
             <div className="form-section review-section">
-              <div className="section-intro"><p className="eyebrow">{simple ? "核对命盘" : "步骤 4 / 4"}</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{simple ? form.timePrecision === "unknown_hour" ? "确认候选命盘" : "确认出生资料与命盘" : form.timePrecision === "unknown_hour" ? "检查并生成候选探针" : "检查、生成并保存"}</h2><p>{form.timePrecision === "unknown_hour" ? "候选组保留“未知时辰”事实，不会选出或猜出一张主盘。" : "核对出生资料与四柱，点击保存后即可阅读命局和运势。"}</p></div>
+              <div className="section-intro"><p className="eyebrow">{simple ? "核对命盘" : "步骤 4 / 4"}</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{simple ? candidateTime ? "确认候选命盘" : "确认出生资料与命盘" : candidateTime ? "检查并生成候选探针" : "检查、生成并保存"}</h2><p>{candidateTime ? (rangeLabel ? "按记得的时段分别查看可能的命盘。具体出生时刻仍待确认。" : "候选组保留“未知时辰”事实，不会选出或猜出一张主盘。") : "核对出生资料与四柱，点击保存后即可阅读命局和运势。"}</p></div>
               {simple ? <dl className="review-list">
                 <div><dt>命盘名称</dt><dd>{safeVisibleText(form.alias || `我的命盘 · ${form.date}`, "我的命盘", 120)}</dd></div>
                 <div><dt>出生日期</dt><dd>{form.calendarType === "lunar" ? "农历" : "公历"} {form.date}{form.lunarLeapMonth ? "（闰月）" : ""}</dd></div>
-                <div><dt>出生时间</dt><dd>{form.timePrecision === "unknown_hour" ? "不知道时辰 · 将分别展示候选" : form.time}</dd></div>
+                <div><dt>出生时间</dt><dd>{candidateTime ? (rangeLabel ? rangeLabel + " · 按时段查看候选" : "不知道时辰 · 将分别展示候选") : form.time}</dd></div>
                 <div><dt>出生地时区</dt><dd>{COMMON_TIME_ZONES.find(([value]) => value === form.timeZone)?.[1] ?? form.timeZone}</dd></div>
-                <div><dt>出生城市</dt><dd>{safeVisibleText(form.locationLabel, "未填写", MAX_LOCATION_LABEL_CHARACTERS)} · 只作记录，未自动识别时区</dd></div>
-                <div><dt>实际采用的时间</dt><dd>{form.timePrecision === "unknown_hour" ? "尚无唯一时间；各候选分别计算" : timePreview?.timeZoneResolution.selectedCandidate ? `${timePreview.timeZoneResolution.selectedCandidate.resolvedWallTime.replace("T", " ")}（公历，${timePreview.utcOffset}）` : "尚未确认唯一时间"}</dd></div>
-                {form.timePrecision !== "unknown_hour" && timePreview?.timeZoneResolution.selectedCandidate?.matchesInputWallTime === false ? <div><dt>本次时间调整</dt><dd>原钟表时间处于夏令时空档；按你选定的方案调整为上面的时间，原始填写仍保留。</dd></div> : null}
+                <div><dt>出生城市</dt><dd>{safeVisibleText(form.locationLabel, "未填写", MAX_LOCATION_LABEL_CHARACTERS)} · {form.cityId ? "已按该城市匹配时区" : "采用已选时区"}</dd></div>
+                <div><dt>实际采用的时间</dt><dd>{candidateTime ? "尚无唯一时间；各候选分别计算" : timePreview?.timeZoneResolution.selectedCandidate ? `${timePreview.timeZoneResolution.selectedCandidate.resolvedWallTime.replace("T", " ")}（公历，${timePreview.utcOffset}）` : "尚未确认唯一时间"}</dd></div>
+                {!candidateTime && timePreview?.timeZoneResolution.selectedCandidate?.matchesInputWallTime === false ? <div><dt>本次时间调整</dt><dd>原钟表时间处于夏令时空档；按你选定的方案调整为上面的时间，原始填写仍保留。</dd></div> : null}
                 <div><dt>采用的换日方式</dt><dd>{dayBoundaryLabel(form.dayBoundary)} · 太阳时未用于本次排盘</dd></div>
                 <div><dt>大运顺逆依据</dt><dd>{form.sex === "male" ? "男" : form.sex === "female" ? "女" : "未指定 · 分别展示顺逆分支"}</dd></div>
               </dl> : null}
@@ -1476,11 +1528,11 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 <div><dt>案例</dt><dd>{safeVisibleText(form.alias || `我的命盘 · ${form.date}`, "未命名命盘", 120)}</dd></div>
                 <div><dt>标签</dt><dd>{parsedTags.length ? safeVisibleText(parsedTags.join("、"), "标签不可显示", 320) : "未设置标签"}</dd></div>
                 <div><dt>来源说明</dt><dd>{form.sourceNote.trim() ? safeVisibleText(form.sourceNote, "来源说明不可显示", MAX_SOURCE_NOTE_CHARACTERS) : "未填写来源说明"}</dd></div>
-                <div><dt>出生输入</dt><dd>{form.date} {form.lunarLeapMonth ? "闰月 · " : ""}{form.timePrecision === "unknown_hour" ? "时辰未知" : form.time} · {form.calendarType === "lunar" ? "农历" : "公历"} · {safeVisibleText(form.timeZone, "时区不可显示", 120)}</dd></div>
+                <div><dt>出生输入</dt><dd>{form.date} {form.lunarLeapMonth ? "闰月 · " : ""}{candidateTime ? "时辰未知" : form.time} · {form.calendarType === "lunar" ? "农历" : "公历"} · {safeVisibleText(form.timeZone, "时区不可显示", 120)}</dd></div>
                 <div><dt>地点证据</dt><dd>{form.locationLabel.trim() ? safeVisibleText(form.locationLabel, "地点不可显示", MAX_LOCATION_LABEL_CHARACTERS) : "未提供地点标签"} · {form.latitude.trim() && form.longitude.trim() ? safeVisibleText(`${form.latitude}, ${form.longitude}`, "坐标不可显示", 120) : "未提供成对坐标"}</dd></div>
                 <div><dt>历法解析</dt><dd>{calendarPreview ? `${calendarPreview.inputCalendarType === "lunar" ? "转换至" : "保持"}公历 ${calendarPreview.resolvedGregorianDate} · 往返校验通过` : "日期尚未通过校验"}</dd></div>
-                <div><dt>时间归一化</dt><dd>{form.timePrecision === "unknown_hour" ? "13 个代表性探针各自解析；歧义保留待确认" : `${timePreview?.utcInstant ?? "尚未选择唯一瞬时点"} · ${timePreview?.utcOffset ?? "无偏移"}`}</dd></div>
-                <div><dt>太阳时</dt><dd>{form.timePrecision === "unknown_hour" ? "探针内可对照，仍不采用" : timePreview?.solarTimePreview ? `${timePreview.solarTimePreview} · 仅对照` : solarPreviewUnavailableMessage}</dd></div>
+                <div><dt>时间归一化</dt><dd>{candidateTime ? "13 个代表性探针各自解析；歧义保留待确认" : `${timePreview?.utcInstant ?? "尚未选择唯一瞬时点"} · ${timePreview?.utcOffset ?? "无偏移"}`}</dd></div>
+                <div><dt>太阳时</dt><dd>{candidateTime ? "探针内可对照，仍不采用" : timePreview?.solarTimePreview ? `${timePreview.solarTimePreview} · 仅对照` : solarPreviewUnavailableMessage}</dd></div>
                 <div><dt>规则</dt><dd>{safeVisibleText(activeRule.label, "未命名规则", 160)} {safeVisibleText(activeRule.profileVersion, "版本不可显示", 80)} · {dayBoundaryLabel(form.dayBoundary)}{rulePackContext?.source === "installed" ? ` · 包 ${shortHash(rulePackContext.packDigest)}` : ""}</dd></div>
               </dl>
               </details>
@@ -1489,12 +1541,12 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 <div data-contract-state={candidateResult || calculated ? "ready" : "pending"}>
                   <small>01 · 生成阶段</small>
                   <strong>{candidateResult || calculated ? "只读结果已生成" : "尚未生成结果"}</strong>
-                  <span>{form.timePrecision === "unknown_hour" ? "生成 13 个探针，不选主盘" : "先计算候选四柱，不写仓储"}</span>
+                  <span>{candidateTime ? "生成 13 个探针，不选主盘" : "先计算候选四柱，不写仓储"}</span>
                 </div>
-                <div data-contract-state={form.timePrecision === "unknown_hour" ? "guarded" : timePreview?.utcInstant ? "ready" : "pending"}>
+                <div data-contract-state={candidateTime ? "guarded" : timePreview?.utcInstant ? "ready" : "pending"}>
                   <small>02 · 时间语义</small>
-                  <strong>{form.timePrecision === "unknown_hour" ? "unknown_hour 保持未知" : timePreview?.utcInstant ?? "唯一瞬时点未锁定"}</strong>
-                  <span>{form.timePrecision === "unknown_hour" ? "DST 歧义留在各探针" : `${safeVisibleText(form.timeZone, "时区不可显示", 120)} · ${form.timePrecision}`}</span>
+                  <strong>{candidateTime ? rangeLabel || "unknown_hour 保持未知" : timePreview?.utcInstant ?? "唯一瞬时点未锁定"}</strong>
+                  <span>{candidateTime ? "DST 歧义留在各探针" : `${safeVisibleText(form.timeZone, "时区不可显示", 120)} · ${form.timePrecision}`}</span>
                 </div>
                 <div data-contract-state={!revisionMode && rulePackLoading ? "pending" : "ready"}>
                   <small>03 · 规则身份</small>
@@ -1503,7 +1555,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 </div>
                 <div data-contract-state={commitReceiptIssue || writeCommitted ? "locked" : saving ? "busy" : "ready"}>
                   <small>04 · 写入对象</small>
-                  <strong>{revisionMode ? "追加新 Revision" : form.timePrecision === "unknown_hour" ? "新 CandidateSetRecord" : "新 Case + 初始 Revision"}</strong>
+                  <strong>{revisionMode ? "追加新 Revision" : candidateTime ? "新 CandidateSetRecord" : "新 Case + 初始 Revision"}</strong>
                   <span>{commitReceiptIssue ? "提交待核对 · 本页锁定" : writeCommitted ? "写入已返回 · 本页锁定" : saving ? "仓储调用执行中" : "仅在下一次显式点击时写入"}</span>
                 </div>
                 <p>生成阶段始终零写入；保存调用一旦结果不确定，本页不会把异常解释为“未写入”，也不会开放重复提交。</p>
@@ -1513,13 +1565,13 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 <div className="candidate-preview" aria-live="polite">
                   <section className="birth-uncertainty-guide" aria-label="未知时辰的资料与下一步">
                     <h3>出生时间还未确定</h3>
-                    <dl><div><dt>已经知道</dt><dd>{form.calendarType === "lunar" ? "农历" : "公历"} {form.date}，出生时间未知。</dd></div><div><dt>尚未确定</dt><dd>不能确定唯一的时柱及依赖它的解释；候选间的相似文字也不代表已经核实共同结论。</dd></div><div><dt>现在可以做</dt><dd>保存这份资料，之后从档案重新打开；或返回上一步补充实际时间。</dd></div></dl>
+                    <dl><div><dt>已经知道</dt><dd>{form.calendarType === "lunar" ? "农历" : "公历"} {form.date}，{rangeLabel ? "记得的出生时段为 " + rangeLabel : "出生时间未知"}。</dd></div><div><dt>尚未确定</dt><dd>不能确定唯一的时柱及依赖它的解释；候选间的相似文字也不代表已经核实共同结论。</dd></div><div><dt>现在可以做</dt><dd>保存这份资料，之后从档案重新打开；或返回上一步补充实际时间。</dd></div></dl>
                     <p>下面的代表时刻只用于分别计算，不是真实出生时间，也不会自动挑选一张主盘。</p>
                   </section>
-                  <details className="wizard-technical-details" open={simple ? undefined : true}><summary>查看 13 个候选及计算详情</summary>
-                  <div className="preview-heading"><div><p className="eyebrow">Unknown hour probes</p><h3>13 个代表性候选</h3></div><StatusPill tone="warning">{simple ? "时辰待确认" : "experimental_probe"}</StatusPill></div>
+                  <details className="wizard-technical-details" open={simple ? undefined : true}><summary>{rangeLabel ? "查看所填时段内的候选" : "查看 13 个候选及计算详情"}</summary>
+                  <div className="preview-heading"><div><p className="eyebrow">Unknown hour probes</p><h3>{candidatesInReportedWindow(candidateResult).length} 个代表性候选</h3></div><StatusPill tone="warning">{simple ? "时辰待确认" : "experimental_probe"}</StatusPill></div>
                   <div className="candidate-grid">
-                    {candidateResult.candidates.map((candidate) => (
+                    {candidatesInReportedWindow(candidateResult).map((candidate) => (
                       <article key={candidate.candidateId} className={candidate.variants.length ? (candidate.status === "calculated" ? "" : "has-variants") : "is-unresolved"}>
                         <div><strong>{safeVisibleText(candidate.branch, "未知", 20)}时</strong><small>{safeVisibleText(candidate.civilTimeRange.start, "起点不可用", 40)}—{safeVisibleText(candidate.civilTimeRange.end, "终点不可用", 40)} · 代表 {safeVisibleText(candidate.representativeTime, "不可用", 40)}</small></div>
                         {candidate.chart ? <p>{Object.values(candidate.chart.facts.pillars).map((pillar) => pillar.ganZhi).join(" ")}</p> : candidate.variants.length ? <div className="candidate-variants">{candidate.variants.map((variant) => <p key={variant.variantId}><b>{safeVisibleText(variant.choice, "未识别", 40)}</b> · {safeVisibleText(variant.utcOffset, "偏移不可用", 40)} · {Object.values(variant.chart.facts.pillars).map((pillar) => pillar.ganZhi).join(" ")}</p>)}</div> : <p>{safeVisibleText(candidate.unresolvedReason?.message, "候选探针未提供可显示的未解析原因。")}</p>}
@@ -1530,10 +1582,10 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                   <dl className="hash-preview"><div><dt>候选组哈希</dt><dd title={candidateResult.resultHash}>{shortHash(candidateResult.resultHash)}</dd></div><div><dt>规则哈希</dt><dd title={candidateResult.ruleProfileDigest}>{shortHash(candidateResult.ruleProfileDigest)}</dd></div></dl>
                   <ul className="warning-list">{candidateResult.warnings.map((warning, index) => <li key={`${index}-${warning}`}>{safeVisibleText(warning, "候选组返回了不可显示的警告。")}</li>)}</ul>
                   </details>
-                  <div className="info-panel"><Info aria-hidden="true" /><p>{simple ? "保存后可查看各时辰的候选命盘。出生时间仍保持未知，之后可以补充资料再判断。" : "候选会保存为独立 CandidateSetRecord，顶层继续保留 unknown_hour 与 time=null；任何代表探针或 DST 变体都不会写成真实出生时刻或主盘。"}</p></div>
+                  <div className="info-panel"><Info aria-hidden="true" /><p>{simple ? "保存后可查看各时辰的候选命盘。出生时间仍保持未知，之后可以补充资料再判断。" : "候选组会保存原填的时间范围或未知时间，time=null；代表时刻不会写成真实出生时刻。"}</p></div>
                 </div>
               ) : !calculated ? (
-                <div className="generate-callout" hidden={simple && calculating}><span className="spine-dot" /><div><h3>{form.timePrecision === "unknown_hour" ? "尚未生成候选组" : "尚未生成命盘"}</h3><p>{form.timePrecision === "unknown_hour" ? "点击“生成 13 个候选”，歧义时刻会保留为未解析，不影响其他探针。" : "点击“生成命盘”后，页面会调用当前本地历法适配层，并显示所有工程预览警告；生成本身不会写入案例库。"}</p></div></div>
+                <div className="generate-callout" hidden={simple && calculating}><span className="spine-dot" /><div><h3>{candidateTime ? "尚未生成候选组" : "尚未生成命盘"}</h3><p>{candidateTime ? "点击“生成 13 个候选”，歧义时刻会保留为未解析，不影响其他探针。" : "点击“生成命盘”后，页面会调用当前本地历法适配层，并显示所有工程预览警告；生成本身不会写入案例库。"}</p></div></div>
               ) : (
                 <div className="calculation-preview" aria-live="polite">
                   <div className="preview-heading"><div><p className="eyebrow">计算完成</p><h3>四柱候选结果</h3></div><StatusPill tone="info">保存后查看解读</StatusPill></div>
@@ -1583,7 +1635,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
           <div className="wizard-actions">
             <button type="button" className="secondary-action" onClick={previousStep} disabled={step === initialStep || calculating || saving || writeCommitted || Boolean(commitReceiptIssue)}><ArrowLeft aria-hidden="true" />上一步</button>
             <button type="submit" className="primary-action" disabled={calculating || saving || writeCommitted || Boolean(commitReceiptIssue)} aria-busy={calculating || saving}>
-              {step < 3 ? <>{simple ? "生成我的命盘" : "下一步"} <ArrowRight aria-hidden="true" /></> : form.timePrecision === "unknown_hour" ? candidateResult ? <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {saving ? "正在保存候选组" : "保存并打开候选组"}</> : <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在生成候选" : "生成 13 个候选"}</> : !calculated ? <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在计算" : "生成命盘"}</> : <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {revisionMode ? saving ? "正在保存新修订" : "保存为新修订并打开" : saving ? "正在保存" : simple ? "保存到本机并查看解读" : "保存并打开"}</>}
+              {step < 3 ? <>{simple ? "生成我的命盘" : "下一步"} <ArrowRight aria-hidden="true" /></> : candidateTime ? candidateResult ? <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {saving ? "正在保存候选组" : "保存并打开候选组"}</> : <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在生成候选" : "生成 13 个候选"}</> : !calculated ? <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在计算" : "生成命盘"}</> : <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {revisionMode ? saving ? "正在保存新修订" : "保存为新修订并打开" : saving ? "正在保存" : simple ? "保存到本机并查看解读" : "保存并打开"}</>}
             </button>
           </div>
         </fieldset>

@@ -19,6 +19,12 @@ const pageNames: Readonly<Record<string, string>> = {
   "/settings/data": "我的 / 本机数据",
   "/settings/calendar-divergence-audit": "我的 / 连续历法差异审计",
   "/settings/transit-review-inbox": "我的 / 审核收件箱",
+  "/settings/about": "我的 / 关于",
+  "/settings/profile": "我的 / 我的资料",
+  "/settings/display": "我的 / 显示设置",
+  "/settings/backup": "我的 / 备份与恢复",
+  "/settings/diagnostics": "我的 / 开发诊断",
+  "/help/reference": "我的 / 专业说明",
   "/help": "我的 / 帮助"
 };
 

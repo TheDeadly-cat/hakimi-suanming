@@ -4,9 +4,9 @@ import { LOCAL_ANNUAL_OUTLOOK_VERSION, type LocalAnnualOutlook } from "./local-a
 import { LOCAL_OUTLOOK_JUDGMENT_VERSION, LOCAL_OUTLOOK_POLICY_VERSION, type LocalOutlookJudgment } from "./local-outlook-judgment";
 import { buildReadingTimeline, type LocalReadingTimeline, type ReadingTimelineBranchId, type ReadingTimelineGap, type ReadingTimelineTurningPoint } from "./local-reading-timeline";
 import { plainYearPeriods, plainYearTopic } from "./plain-year-overview";
-import { readingDirectionLabel, validateReadingExplanationIndex, type ReadingExplanationIndex } from "./reading-explanation-index";
+import { readingDirectionLabel, readAnnualLifeHeading, validateReadingExplanationIndex, type ReadingExplanationIndex } from "./reading-explanation-index";
 
-export const MAIN_ROUTE_READING_VERSION = "hakimi.main-route-reading/0.1.1" as const;
+export const MAIN_ROUTE_READING_VERSION = "hakimi.main-route-reading/0.2.0" as const;
 export type MainRouteRange = "year" | "three_years" | "ten_years";
 export type MainRouteState = "favorable" | "opportunity" | "caution" | "mixed" | "theme" | "unclear";
 export interface MainRouteTarget { year: number; branchId: ReadingTimelineBranchId; startInstant: string; endExclusiveInstant: string }
@@ -89,16 +89,27 @@ function unresolvedDirectionReason(revision: RevisionRecord): string {
     : "现有资料和规则不足以确认哪套路径适用。";
 }
 
-/** Versioned by MAIN_ROUTE_READING_VERSION. Only the exact background-control
- * blocker template emitted by the supported judgment producer is translated.
- * No substring replacement, generic sentiment matching, or reality claim is
- * allowed; a negation, extra qualifier, or unfamiliar template stays original. */
+/** Known conditions have exact readings. For an unfamiliar sentence, describe
+ * the producer's structured uncertainty without guessing what the text means. */
 function plainKeyCondition(judgment: LocalOutlookJudgment | undefined, condition: string | null): string | null {
   if (!judgment || !condition || judgment.version !== LOCAL_OUTLOOK_JUDGMENT_VERSION || judgment.policyVersion !== LOCAL_OUTLOOK_POLICY_VERSION) return null;
   const primary = judgment.axes.find(axis => axis.axis === judgment.primaryAxis);
-  if (!primary?.blockers.includes(condition)) return null;
+  if (!primary) return null;
+  if (primary.unresolvedConditions.includes(condition)) {
+    if (condition === "财食/承接的0.8、1.0、1.2替代分界不一致；主句沿1.0本地模型，轻重分歧保留为条件。")
+      return "换一种衡量方式，事情要花多少力气就会有不同判断。先看看新增的任务和手头的帮助是否相称。";
+    if (condition === "救应已识别具体对象与根气，但强度、先后及是否完全奏效未由出现次数证明。")
+      return "有可能缓和困难的办法，还要看这种帮助何时到位、能帮到哪一步。";
+    return {
+      balance: "新增的事情要花多少力气，自己能得到多少帮助，这两面还需要核对。",
+      pattern: "眼前的要求和能用上的帮助怎样配合，还需要核对，暂时不能把结果说定。",
+      seasonal: "这一段还需要核对，原先缺少的条件是否已经补齐，以及它现在能起多大作用。"
+    }[primary.axis];
+  }
+  if (!primary.blockers.includes(condition)) return null;
   const backgroundControl = /^(?:大运|流年|节令月)([甲乙丙丁戊己庚辛壬癸])[子丑寅卯辰巳午未申酉戌亥]透\1可克(?:年|月|时)柱透[甲乙丙丁戊己庚辛壬癸]；原已保护的(?:正印|偏印|食神|伤官|正财|偏财|正官|七杀|比肩|劫财)支点受到牵连，进入本段持续条件。$/u;
-  return backgroundControl.test(condition) ? "当前规则提示，原本支持推进的条件可能受牵制，仍需留意这部分阻力。" : null;
+  return backgroundControl.test(condition) ? "原先能帮上忙的条件，这段时间可能用不上。做安排时，要看这些帮助能否继续。"
+    : "这段解读单独讨论了进度会不会受影响。具体适用的情况，还需要核对。";
 }
 
 function stateFor(judgment: LocalOutlookJudgment, periodGroup: ReturnType<typeof plainYearPeriods>[number]["group"]): MainRouteState {
@@ -182,10 +193,31 @@ function domainNotes(index: ReadingExplanationIndex | null | undefined, input: M
 function domainDifference(notes: MainRouteDomainNote[], first: MainRouteStage | undefined): string | null {
   if (!first) return null;
   const scoped = notes.filter(note => same(note.target, first.target));
-  const career = scoped.find(note => note.domain === "career"), wealth = scoped.find(note => note.domain === "wealth");
-  const pair = career && wealth ? [career, wealth] : scoped.slice(0, 2);
-  if (pair.length < 2 || pair[0]!.direction === pair[1]!.direction || !pair[0]!.direction || !pair[1]!.direction) return null;
-  return `${first.target.year}年首段，${pair.map(note => `${note.domainLabel}${note.directionLabel}`).join("，")}。`;
+  const fields = (["career", "wealth", "relationship"] as const)
+    .flatMap(domain => scoped.filter(note => note.domain === domain && note.direction));
+  if (new Set(fields.map(note => note.direction)).size < 2) return null;
+  return `${first.target.year}年首段，${fields.map(note => `${note.domainLabel}${note.directionLabel}`).join("，")}。`;
+}
+
+// Use the first covered interval as a reading entry point. A domain's
+// direction comes exclusively from its own conclusion in that interval.
+function lifeFocus(notes: MainRouteDomainNote[], first: MainRouteStage, index: ReadingExplanationIndex | null | undefined): string {
+  const scoped = notes.filter(note => same(note.target, first.target));
+  const focus = ["pressured", "mixed", "favorable"].map(direction =>
+    scoped.find(note => note.direction === direction)).find(Boolean);
+  if (!focus) return `${first.target.year}年首段，先看整体节奏。这段的依据还不能指出哪一个生活领域更值得关注。`;
+  const question = {
+    career: "手头的任务需要谁配合，完成后由谁确认？",
+    wealth: "需要花的钱和已经能用的钱，分别有多少？",
+    relationship: "对方的回应，和自己原先的期待合得上吗？"
+  }[focus.domain];
+  const tendency = focus.direction === "pressured" ? "在这方面，事情做起来可能更费力"
+    : focus.direction === "mixed" ? "在这方面，有能往前走的机会，也有需要协调的地方"
+      : "在这方面，更容易找到有助于推进的条件";
+  const original = index?.conclusions.find(item => item.stableId === focus.conclusionId);
+  const lifeHeading = original && readAnnualLifeHeading(original);
+  const explanation = lifeHeading ? `${lifeHeading.replace(/[。！？]$/u, "")}。` : `${tendency}。`;
+  return `${first.target.year}年首段，先看${focus.domainLabel}。${explanation}可以先想一想，${question}`;
 }
 
 export function buildMainRouteReading(input: MainRouteReadingInput): MainRouteReading {
@@ -285,15 +317,18 @@ export function buildMainRouteReading(input: MainRouteReadingInput): MainRouteRe
     }
     headline = differenceYear === null ? "资料方向尚未确定，请先选择要查看的假设。" : `从${differenceYear}年起，不同资料假设的主判断出现分歧。`;
   }
-  const summary = unique([domainDifference(notes, first) ?? "",
-    chosen === null ? `${unresolvedDirectionReason(revision)}顺行和逆行是两种平行假设，不能拼成先后走势。`
-      : gaps.some(gap => gap.kind !== "missing_background") ? "缺失的年份或时段已留空，不用前后结论补齐。"
-        : nextTurningPoint ? `下一处变化在${nextTurningPoint.year}年；${nextTurningPoint.kind === "handover" ? "换运不等于自动转好，请按转折前后原判断阅读。" : "可进入对应年份查看变化前后的依据。"}`
-          : first ? "所示阶段只整理已计算的原判断；当前范围没有另外确认的转折。" : "先查看报告实际覆盖的年份，或补齐所选年份的计算结果。"]);
+  const summary = unique([first ? lifeFocus(notes, first, input.explanationIndex) : "", domainDifference(notes, first) ?? "",
+    chosen === null ? unresolvedDirectionReason(revision) : !first ? "请选择已有年度结果的年份。" : ""]);
+  const conditionPlain = plainKeyCondition(firstSource, keyCondition) ?? (keyCondition && first
+    ? firstSource?.conflicts.includes(keyCondition) ? "几种判断给出的方向有出入。这段时间会怎样发展，还要看哪一项条件能落实。"
+      : firstSource?.coverageGaps.includes(keyCondition) ? "这段判断缺少部分资料。资料补齐后，结论还可能改变。"
+        : keyCondition.startsWith("这段原判断未单列") ? "这段解读还没有指出，哪些具体条件会改变它。"
+          : "这段判断还有一个条件需要核对。点开下方的依据，可以读到它的完整说明。"
+    : null);
   return { version: MAIN_ROUTE_READING_VERSION, sourceBinding: { caseId: revision.caseId, ...timeline.sourceBinding, ruleProfileDigest: revision.manifest.ruleProfileDigest },
     sourceVersions: unique([MAIN_ROUTE_READING_VERSION, timeline.version, ...timeline.sourceVersions, ...(input.explanationIndex?.sourceSnapshot.sourceVersions ?? [])]),
     status: chosen === null ? "choose_branch" : first ? "ready" : "unavailable", range, headline, summary: summary.slice(0, 2), keyCondition,
-    keyConditionPlain: plainKeyCondition(firstSource, keyCondition), conditions,
+    keyConditionPlain: conditionPlain, conditions,
     branches, selectedBranchId: chosen, assumption: chosen && chosen !== "locked" ? `按${chosen === "forward" ? "顺行" : "逆行"}假设` : null,
     stages, gaps, turningPoints, nextTurningPoint, primaryYear: first?.target.year ?? null, domainNotes: notes,
     limitations: unique([...timeline.limitations, ...annual.limitations, "本次主判断是当前规则支持的定性路线，不是现实事件概率。", "主走势快照保存所选时间范围的主判断与年度依据；月份详情须另按明确范围保存。"])

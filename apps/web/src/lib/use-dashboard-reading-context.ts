@@ -2,10 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CaseRecord, RevisionRecord } from "@hakimi/contracts";
 import { caseRepository } from "@hakimi/storage";
 import { readLearningReportLocator } from "./reading-learning";
-import { READING_NAVIGATION_STORAGE_KEY } from "./reading-navigation-context";
+import { compatibleReadingPresentation, READING_NAVIGATION_STORAGE_KEY } from "./reading-navigation-context";
 import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 import { READING_EXPLANATION_INDEX_VERSION } from "./reading-explanation-index";
-import { MAIN_ROUTE_READING_VERSION } from "./main-route-reading";
 
 export type DashboardReadingContext =
   | { status: "checking" | "none" | "unavailable" }
@@ -21,7 +20,7 @@ async function resolveDashboardReadingContext(): Promise<DashboardReadingContext
   const saved = JSON.parse(raw);
   const identity = JSON.parse(saved.identity);
   if (identity[4] !== LOCAL_READING_EDITION_VERSION || identity[5] !== READING_EXPLANATION_INDEX_VERSION
-    || saved.presentation?.mainRouteVersion !== MAIN_ROUTE_READING_VERSION) return { status: "unavailable" };
+    || !compatibleReadingPresentation(saved.presentation?.mainRouteVersion)) return { status: "unavailable" };
   const bundle = await caseRepository.getCase(locator.caseId);
   const revision = bundle?.revisions.find(item => item.id === locator.revisionId && item.caseId === locator.caseId);
   if (!bundle || bundle.caseRecord.id !== locator.caseId || bundle.caseRecord.deletedAt !== null || !revision

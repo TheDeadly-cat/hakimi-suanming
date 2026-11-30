@@ -487,7 +487,7 @@ export function CalendarDivergenceAuditPage() {
           eyebrow="P0-03 · Calendar boundary audit"
           title="连续历法差异审计"
           description={`先验证 ${payload.declaredCounts.cases} 日冻结窗口的规范摘要，再显示逐日证据与审核入口。`}
-          actions={<AppLink href="/settings" className="secondary-action">返回设置与诊断</AppLink>}
+          actions={<AppLink href="/settings/diagnostics" className="secondary-action">返回设置与诊断</AppLink>}
         />
         <section
           className="calendar-audit-integrity-gate"
@@ -551,7 +551,7 @@ export function CalendarDivergenceAuditPage() {
             <button type="button" className="secondary-action" disabled={reviewBusy} onClick={() => void printCurrentView()}>
               <Printer aria-hidden="true" />打印当前工程视图
             </button>
-            <AppLink href="/settings" className="secondary-action">返回设置与诊断</AppLink>
+            <AppLink href="/settings/diagnostics" className="secondary-action">返回设置与诊断</AppLink>
           </>
         )}
       />

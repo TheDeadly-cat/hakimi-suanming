@@ -863,7 +863,7 @@ export function TransitReviewInboxPage() {
           <>
             <AppLink
               className="secondary-action"
-              href="/settings"
+              href="/settings/diagnostics"
               aria-disabled={mutationLocked}
               tabIndex={mutationLocked ? -1 : undefined}
               title={mutationLocked ? "当前操作或未知提交对账完成后才能离开此页" : "返回设置"}

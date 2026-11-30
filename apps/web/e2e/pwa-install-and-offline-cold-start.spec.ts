@@ -381,8 +381,8 @@ test("生产 PWA 通过可安装性检查，区分安装请求与完成，并可
         `/help 离线 ${phase} 响应必须来自 Service Worker`
       ).toBe(true);
       await expect(offlineHelpPage).toHaveURL(`${baseURL}/help`);
-      await expect(offlineHelpPage).toHaveTitle("帮助与安全边界 · 哈基米八字研究台");
-      await expect(offlineHelpPage.getByRole("heading", { name: "帮助与安全边界", level: 1 })).toBeVisible();
+      await expect(offlineHelpPage).toHaveTitle("使用帮助 · 哈基米八字研究台");
+      await expect(offlineHelpPage.getByRole("heading", { name: "使用帮助", level: 1 })).toBeVisible();
       await waitForAppReady(offlineHelpPage);
       await waitForServiceWorker(offlineHelpPage);
       expectLockedServiceWorkerIdentity(
@@ -392,14 +392,14 @@ test("生产 PWA 通过可安装性检查，区分安装请求与完成，并可
       );
       await expectMobileNoOverflow(offlineHelpPage);
 
-      const backupCta = offlineHelpPage.getByRole("link", { name: "检查完整备份", exact: true });
-      const demoCta = offlineHelpPage.getByRole("link", { name: "打开演示排盘", exact: true });
+      const backupCta = offlineHelpPage.getByRole("link", { name: "备份与恢复", exact: true });
+      const demoCta = offlineHelpPage.getByRole("link", { name: "填写出生资料", exact: true });
       const mobileHelpEntry = offlineHelpPage.locator(".mobile-topbar")
-        .getByRole("link", { name: "帮助与安全边界", exact: true });
+        .getByRole("link", { name: "使用帮助", exact: true });
       await expect(backupCta).toBeVisible();
-      await expect(backupCta).toHaveAttribute("href", "/settings/data");
+      await expect(backupCta).toHaveAttribute("href", "/settings/backup");
       await expect(demoCta).toBeVisible();
-      await expect(demoCta).toHaveAttribute("href", "/new?demo=1");
+      await expect(demoCta).toHaveAttribute("href", "/new");
       await expect(mobileHelpEntry).toBeVisible();
       await expect(mobileHelpEntry).toHaveAttribute("aria-current", "page");
 

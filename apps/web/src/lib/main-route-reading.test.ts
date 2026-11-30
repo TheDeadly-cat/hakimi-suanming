@@ -80,7 +80,7 @@ describe("source-bound primary time route", () => {
     // fixture where a methodological note previously hid the actual blocker.
     const original = structuredClone(annual), result = buildMainRouteReading({ revision, annual, selectedYear: 2026 });
     expect(result.keyCondition).toBe("大运辛巳透辛可克年柱透乙；原已保护的偏财支点受到牵连，进入本段持续条件。");
-    expect(result.keyConditionPlain).toBe("当前规则提示，原本支持推进的条件可能受牵制，仍需留意这部分阻力。");
+    expect(result.keyConditionPlain).toBe("原先能帮上忙的条件，这段时间可能用不上。做安排时，要看这些帮助能否继续。");
     expect(result.keyCondition).not.toContain("本地联合谓词");
     expect(result.conditions).toContain("结构规则为本地联合谓词，不是古籍规定的数值阈值，也不把根数、透干数相加为分数。");
     expect(result.stages[0]!.evidence).toContain(result.keyCondition);
@@ -97,7 +97,7 @@ describe("source-bound primary time route", () => {
     const source = structuredClone(annual), selected = source.years[0]!.judgmentSegments[0]!.judgment;
     selected.axes.find(axis => axis.axis === selected.primaryAxis)!.blockers = [condition];
     const result = buildMainRouteReading({ revision, annual: source, range: "year" });
-    expect(result.keyCondition).toBe(condition); expect(result.keyConditionPlain).toBeNull();
+    expect(result.keyCondition).toBe(condition); expect(result.keyConditionPlain).toContain("需要核对");
   });
 
   it("requires the exact template to come from the selected producer blocker", () => {
@@ -106,7 +106,7 @@ describe("source-bound primary time route", () => {
     selected.axes.find(axis => axis.axis === selected.primaryAxis)!.blockers = [];
     selected.conditions = [original]; selected.conflicts = [];
     const result = buildMainRouteReading({ revision, annual: source, range: "year" });
-    expect(result.keyCondition).toBe(original); expect(result.keyConditionPlain).toBeNull();
+    expect(result.keyCondition).toBe(original); expect(result.keyConditionPlain).toContain("需要核对");
   });
   it.each<[MainRouteState, string]>([
     ["favorable", "整体较易推进"], ["opportunity", "能否落实仍取决于条件"], ["caution", "整体推进较费力"],
@@ -159,7 +159,7 @@ describe("source-bound primary time route", () => {
     const result = buildMainRouteReading({ revision, annual: source, selectedYear: 2028 });
     expect(result.turningPoints[0]!.year).toBe(2028); expect(result.turningPoints[0]!.kind).toBe("handover");
     expect(result.nextTurningPoint!.year).toBe(2029);
-    expect(result.summary.join(" ")).toContain("下一处变化在2029年");
+    expect(result.nextTurningPoint!.atInstant).toBe(result.nextTurningPoint!.after.startInstant);
   });
 
   it("shows the complete primary condition instead of repeating the selected branch assumption", () => {
@@ -190,6 +190,7 @@ describe("source-bound primary time route", () => {
     selected.axes.find(axis => axis.axis === selected.primaryAxis)!.unresolvedConditions = [condition];
     const result = buildMainRouteReading({ revision, annual: source, range: "year" });
     expect(result.keyCondition).toBe(condition);
+    expect(result.keyConditionPlain).toContain("新增的任务和手头的帮助是否相称");
   });
 
   it("shows a missing middle year and never joins the surviving years", () => {
@@ -256,6 +257,7 @@ describe("source-bound primary time route", () => {
     const source = withStates(["favorable"]), index = indexFor(source), original = structuredClone(index);
     const result = buildMainRouteReading({ revision, annual: source, range: "year", explanationIndex: index });
     expect(result.domainNotes.map(note => note.direction)).toEqual(["favorable", "pressured"]);
+    expect(result.summary[0]).toContain("先看收入");
     expect(result.summary).toContain("2026年首段，事业支持较多，收入阻力较多。");
     expect(result.domainNotes.map(note => note.text)).toEqual(index.conclusions.map(conclusion => conclusion.text));
     expect(result.headline).toBe("整体较易推进。"); expect(index).toEqual(original);

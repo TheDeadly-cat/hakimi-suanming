@@ -28,7 +28,7 @@ test("启动预检期间地址发生变化时拒绝用旧路由替新路由确�
   });
 
   await page.goto("/cases/research", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText(/普通研究路由尚未挂载/)).toBeVisible();
+  await expect(page.getByText(/正在读取本机资料/)).toBeVisible();
   await page.evaluate(() => {
     window.history.pushState({}, "", "/settings");
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -38,7 +38,7 @@ test("启动预检期间地址发生变化时拒绝用旧路由替新路由确�
   const alert = recoveryAlert(page);
   await expect(alert).toBeVisible({ timeout: 20_000 });
   await expect(alert).toContainText("故障阶段：route");
-  await expect(page.getByRole("heading", { name: "设置与诊断" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "我的" })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.appBootReady)).toBe("false");
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.swBootSignalSent ?? "unset")).not.toBe("true");
 });

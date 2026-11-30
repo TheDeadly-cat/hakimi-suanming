@@ -146,6 +146,27 @@ describe("NewChartPage 时间校准", () => {
     expect(screen.getByLabelText(/IANA 时区/)).toHaveProperty("value", "Asia/Shanghai");
   });
 
+  it("启动确认前原生控件禁用，确认后先填的日期不被延迟偏好覆盖", async () => {
+    let finishSettings!: (value: LocalAppSettingsRecord) => void;
+    const delayed = new Promise<LocalAppSettingsRecord>(resolve => { finishSettings = resolve; });
+    const loadSettings = () => delayed;
+    const form = (bootPending: boolean) => <LocalAppSettingsProvider loadSettings={loadSettings}>
+      <NewChartPage presentation="simple" bootPending={bootPending} />
+    </LocalAppSettingsProvider>;
+    const view = render(form(true));
+    const birthDate = screen.getByLabelText(/出生日期/) as HTMLInputElement;
+    expect(birthDate.matches(":disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "生成我的命盘" }).matches(":disabled")).toBe(true);
+    view.rerender(form(false));
+    expect(birthDate.matches(":disabled")).toBe(false);
+    fireEvent.change(birthDate, { target: { value: "1995-08-18" } });
+    fireEvent.change(screen.getByLabelText(/选择出生城市/), { target: { value: "1796236" } });
+    await act(async () => finishSettings(compactLunarSettings));
+    expect(screen.getByLabelText(/输入历法/)).toHaveProperty("value", "gregorian");
+    expect(birthDate.value).toBe("1995-08-18");
+    expect(screen.getByRole("combobox", { name: "出生地时区" })).toHaveProperty("value", "Asia/Shanghai");
+  });
+
   it("保存的默认值不会覆盖固定 demo 输入", async () => {
     render(
       <LocalAppSettingsProvider loadSettings={async () => compactLunarSettings}>

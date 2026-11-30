@@ -1,13 +1,23 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as bazi from "@hakimi/bazi-core";
-import { caseRepository } from "@hakimi/storage";
+import { caseRepository, CaseRepository, ResearchDatabase } from "@hakimi/storage";
+import { applyPreparedFullBackup, createFullBackup, createFullBackupArchive, prepareFullBackupFileImport } from "@hakimi/backup";
+import { prepareCandidateMainRoutes } from "../lib/candidate-main-route";
+import * as rulePacks from "../lib/active-rule-pack";
 import { NewChartPage } from "./new-chart-page";
 
 async function openSimple() {
-  const view = render(<NewChartPage presentation="simple" />);
-  await waitFor(() => expect(screen.queryByText("正在核对活动规则包")).toBeNull());
-  return view;
+  const loading = vi.spyOn(rulePacks, "loadActiveRulePackContext");
+  try {
+    const view = render(<NewChartPage presentation="simple" />);
+    expect(loading).toHaveBeenCalledTimes(1);
+    await act(async () => { await loading.mock.results[0]!.value; });
+    expect(screen.queryByText("正在核对活动规则包")).toBeNull();
+    return view;
+  } finally {
+    loading.mockRestore();
+  }
 }
 
 function enterBirth(date = "1995-08-18", time = "08:26") {
@@ -182,7 +192,50 @@ describe("新建命盘的简化主流程", () => {
     expect(window.location.pathname).toBe("/new");
   });
 
-  it("填写城市不更改时区，确认原始城市和真正采用的公历时间，秒级设置按需展开", async () => {
+  it("温哥华与大概时段一起保存，只展示该范围内的候选，重叠时刻均保留", async () => {
+    await openSimple();
+    fireEvent.change(screen.getByLabelText("出生国家或地区"), { target: { value: "CA" } });
+    fireEvent.change(screen.getByLabelText(/选择出生城市/), { target: { value: "6173331" } });
+    expect(screen.getByRole("combobox", { name: "出生地时区" })).toHaveProperty("value", "America/Vancouver");
+    fireEvent.change(screen.getByLabelText(/出生日期/), { target: { value: "2024-11-03" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /时间精度/ }), { target: { value: "hour_range" } });
+    fireEvent.click(screen.getByRole("button", { name: "生成我的命盘" }));
+    expect(screen.getByRole("alert").textContent).toContain("请选择记得的出生时段");
+    fireEvent.change(screen.getByLabelText(/记得的出生时段/), { target: { value: "01:00—03:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "生成我的命盘" }));
+    const preview = await screen.findByText("查看所填时段内的候选");
+    expect(preview.parentElement?.querySelectorAll("article")).toHaveLength(1);
+    expect(preview.parentElement?.textContent).toContain("2 个 DST 变体");
+    fireEvent.click(screen.getByRole("button", { name: "保存并打开候选组" }));
+    await waitFor(() => expect(window.location.pathname).toMatch(/^\/candidate-sets\//));
+    const record = await caseRepository.getCandidateSet(window.location.pathname.split("/").pop()!);
+    expect(record!.candidateSet.input).toMatchObject({
+      time: null, timePrecision: "hour_range", reportedTimeWindow: { startInclusive: "01:00", endExclusive: "03:00" },
+      timeZone: "America/Vancouver", location: { label: "温哥华" }
+    });
+    const options = { appVersion: "0.1.0-fixture-birth-time-range" };
+    const zip = createFullBackupArchive(await createFullBackup(caseRepository, options));
+    const destination = new ResearchDatabase("reported-time-restore-" + crypto.randomUUID(), { targetSchema: 13, releaseWritesLocked: false });
+    try {
+      const cases = new CaseRepository(destination);
+      await applyPreparedFullBackup(cases, await prepareFullBackupFileImport(cases, zip, options));
+      destination.close();
+      await destination.open();
+      const restored = await cases.getCandidateSet(record!.id);
+      expect(restored).toEqual(record);
+      const routes = await prepareCandidateMainRoutes(restored!, { startYear: 2026, endYear: 2026 });
+      expect(routes.source.inputTimePrecision).toBe("hour_range");
+      expect(routes.expectedProbeCount).toBe(1);
+      expect(routes.checkedVariantCount).toBe(2);
+      expect(routes.checkedRouteCount).toBe(4);
+      expect([...new Set(routes.outcomes.map(item => item.source.candidateId))]).toEqual(["chou-01"]);
+    } finally {
+      await destination.delete();
+    }
+    expect(await caseRepository.listCases()).toEqual([]);
+  }, 30_000);
+
+  it("手写地名保留明确选择的时区，确认原始城市与实际采用的时间", async () => {
     await openSimple();
     const precision = screen.getByRole("combobox", { name: /时间精度/ });
     expect(within(precision).queryByRole("option", { name: /精确到秒/ })).toBeNull();
@@ -190,7 +243,7 @@ describe("新建命盘的简化主流程", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "出生地时区" }), { target: { value: "America/New_York" } });
     fireEvent.change(screen.getByLabelText(/出生城市（可选）/), { target: { value: "北京（合成标签）" } });
     expect(screen.getByRole("combobox", { name: "出生地时区" })).toHaveProperty("value", "America/New_York");
-    expect(screen.getByText(/城市只作资料记录，尚未自动识别时区或坐标/)).toBeTruthy();
+    expect(screen.getByText(/手写的地名会按原样保存/)).toBeTruthy();
     enterBirth();
     await generateExact();
     expect(screen.getByText("出生城市").parentElement!.textContent).toContain("北京（合成标签）");

@@ -35,6 +35,7 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
     const savedOverview = readReadingOverviewNavigation(index, source.revision);
     if (savedQuery.topic !== next.topic || savedQuery.year !== next.year || savedQuery.branchId !== next.branchId
       || savedOverview.view !== presentation.view || savedOverview.range !== presentation.range
+      || JSON.stringify(savedOverview.fromMain) !== JSON.stringify(presentation.fromMain)
       || JSON.stringify(savedOverview.detail) !== JSON.stringify(presentation.detail)) {
       setHandoffError("浏览器没有保留这次阅读位置。请使用下方“继续阅读这份解读”，进入后重新选择年份与路径。");
       return;
@@ -49,6 +50,12 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
       onRangeChange={range => select({ ...query, topic: "summary" }, { view: "main", range })}
       onYearChange={year => { select({ topic: "summary", year, branchId: model.selectedBranchId ?? query.branchId }, { view: "main", range: overview.range }); source.onRequestYear(year); }}
       onBranchChange={branchId => select({ ...query, topic: "summary", branchId }, { ...overview, view: "main" })}
+      onOpenDomain={(domain, year) => {
+        if (!model.selectedBranchId || model.range.requestedStartYear === null) return;
+        open({ topic: domain, year, branchId: model.selectedBranchId },
+          { view: "main", range: overview.range, fromMain: { startYear: model.range.requestedStartYear,
+            domainYear: year, branchId: model.selectedBranchId, domain } });
+      }}
       onOpenYear={year => open({ topic: "summary", year: model.range.requestedStartYear ?? query.year ?? year, branchId: model.selectedBranchId ?? query.branchId },
         { view: "main", range: overview.range, detail: { kind: "year", year } })}
       onOpenPeriods={(label, periods) => {

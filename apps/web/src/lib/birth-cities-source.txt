@@ -1,0 +1,6 @@
+Birth city selection data
+
+birth-cities.json is a local selection and transformation of GeoNames cities15000.
+Source: https://download.geonames.org/export/dump/cities15000.zip (retrieved 2026-11-30)
+Attribution: GeoNames (https://www.geonames.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Each row preserves the GeoNames place ID, a Chinese display name when available, the source place name and IANA time zone. Includes country capitals and populous cities in each country or region, with additional cities in China, Taiwan, Canada and the United States. Labels are shortened or localized for display. Source city-centre coordinates are not assigned to births. Historical clock offsets are resolved by the application's bundled IANA data.

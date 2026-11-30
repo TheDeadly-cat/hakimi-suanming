@@ -95,7 +95,7 @@ it.each(["three_years", "ten_years"] as const)("freezes the complete %s shown by
 
 it("requires an explicit parallel branch and invalidates a prepared range confirmation", async () => {
   render(<LocalReadingContainer {...propsFor(revisionParallel)} />);
-  await waitFor(() => expect(screen.getByRole("button", { name: "若按逆行" })).toBeTruthy(), { timeout: 30_000 });
+  fireEvent.click(await screen.findByText("专业查看 · 比较两种假设", {}, { timeout: 30_000 }));
   expect(button().disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "若按逆行" })); await prepare();
   fireEvent.change(main().getByLabelText("查看范围"), { target: { value: "ten_years" } });
@@ -108,7 +108,7 @@ it.each(["range", "year", "branch", "topic", "person", "cancel"] as const)("does
   const entered = deferred(), gate = deferred(), encode = reportModule.encodeMainRouteReadingReport;
   vi.spyOn(reportModule, "encodeMainRouteReadingReport").mockImplementation(async (...args) => { entered.resolve(); await gate.promise; return encode(...args); });
   const view = render(<LocalReadingContainer {...propsFor(revisionParallel)} />);
-  await screen.findByRole("button", { name: "若按逆行" }, { timeout: 30_000 });
+  fireEvent.click(await screen.findByText("专业查看 · 比较两种假设", {}, { timeout: 30_000 }));
   fireEvent.click(screen.getByRole("button", { name: "若按逆行" })); await prepare(); confirm();
   try {
     await act(async () => { await entered.promise; });

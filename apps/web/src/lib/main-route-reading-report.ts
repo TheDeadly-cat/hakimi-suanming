@@ -36,7 +36,8 @@ const sourceStage = z.object({ id, branchId: branch, branchLabel: text, startYea
 const note = z.object({ conclusionId: id, conclusionIds: texts.min(1), domain: z.enum(["career", "wealth", "relationship"]), domainLabel: text,
   direction: text.nullable(), directionLabel: text, text, target, sourceSubjects: texts, sourceVersions: texts, conditions: texts }).strict();
 // Compatibility pins: readers deliberately do not import moving presentation constants.
-const modelSchema = z.object({ version: z.literal("hakimi.main-route-reading/0.1.1"), sourceBinding: mainBinding, sourceVersions: texts,
+const presentationVersion = z.enum(["hakimi.main-route-reading/0.1.1", "hakimi.main-route-reading/0.2.0"]);
+const modelSchema = z.object({ version: presentationVersion, sourceBinding: mainBinding, sourceVersions: texts,
   status: z.literal("ready"), range: z.object({ mode: z.enum(["three_years", "ten_years"]), startYear: year, endYear: year,
     requestedStartYear: year, requestedEndYear: year, label: text, coverageNote: text.nullable() }).strict(),
   headline: text, summary: texts, keyCondition: text.nullable(), keyConditionPlain: text.nullable(), conditions: texts,
@@ -63,7 +64,7 @@ const evidenceSchema = z.object({ annualVersion: z.literal("hakimi.local-annual-
     source: sourceText.extend({ provenance: z.record(z.string(), z.unknown()).optional() }).strict() }).strict()).max(100) }).strict();
 const scopeSchema = z.object({ title: text, mode: z.enum(["three_years", "ten_years"]), requestedStartYear: year, requestedEndYear: year,
   startYear: year, endYear: year, branchId: branch, branchLabel: text }).strict();
-const sourceSchema = mainBinding.extend({ includeHour: z.literal(true), presentationVersion: z.literal("hakimi.main-route-reading/0.1.1"),
+const sourceSchema = mainBinding.extend({ includeHour: z.literal(true), presentationVersion,
   reportVersion: id, explanationIndexVersion: z.literal("hakimi.reading-explanation-index/0.1.0"), sourceSnapshotSha256: sha,
   evidenceSha256: sha, modelSha256: sha, personalContextSha256: sha }).strict();
 const metadata = { format: z.literal(MAIN_ROUTE_READING_REPORT_VERSION), kind: z.literal("main_route_reading"), reportId: z.string().uuid(),
@@ -122,7 +123,7 @@ function frozenHeadline(model: MainRouteReadingReport["model"]): string {
   return sentence + "。";
 }
 
-export function describeMainRouteReadingScope(model: MainRouteReading): MainRouteReadingScope {
+export function describeMainRouteReadingScope(model: Pick<MainRouteReading, "status" | "sourceBinding" | "selectedBranchId" | "range" | "stages" | "branches">): MainRouteReadingScope {
   if (model.status !== "ready" || !model.sourceBinding.includeHour || !model.selectedBranchId || model.selectedBranchId === "unresolved"
     || model.range.mode === "year" || !model.stages.length) fail("请先明确选择已有的三年或十年主走势及顺逆路径；资料不足时不能保存为唯一主线。");
   const branchLabel = model.branches.find(item => item.id === model.selectedBranchId)?.label;

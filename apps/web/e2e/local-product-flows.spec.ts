@@ -277,7 +277,7 @@ test("an empty v13 space exposes ordinary page entry points without generating u
     { path: "/compare", title: "正式命盘对照台", heading: "先保存一张正式命盘", link: "新建正式案例", href: "/new" },
     { path: "/compare/pair", title: "双案例结构研究", heading: "先保存两个不同正式案例", link: "新建正式案例", href: "/new" },
     { path: "/knowledge", title: "个人典籍与引用", heading: "选择一份资料开始阅读", text: "还没有资料，可先导入 Markdown 或 TXT。" },
-    { path: "/settings", title: "设置与诊断", heading: "设置与诊断" },
+    { path: "/settings", title: "我的", heading: "我的" },
     { path: "/settings/data", title: "数据管理与完整备份", heading: "数据管理与完整备份" },
     { path: "/new", title: "新建排盘", heading: "新建排盘" }
   ];

@@ -103,6 +103,17 @@ export async function buildReadingTimeUncertainty(revision: RevisionRecord): Pro
 function sourceNotes(sentences: readonly ConcreteLifeSentence[]): string[] {
   return unique(sentences.flatMap(sentence => sentence.sources.map(source => source.detail || `${source.kind}：${source.id}`)));
 }
+
+// The concise heading is a separate field of the annual prose producer. Keep
+// it attached to this exact conclusion instead of cutting its first sentence
+// (which could drop a qualification). Historical indexes keep their own text.
+const liveAnnualHeadings = new WeakMap<ReadingConclusion, { heading: string; binding: string }>();
+const annualHeadingBinding = (item: ReadingConclusion) => canonicalStringify([item.stableId, item.domain, item.scope,
+  item.origin, item.direction, item.text, item.sourceSubjects, item.sourceVersions]);
+export function readAnnualLifeHeading(conclusion: ReadingConclusion): string | undefined {
+  const entry = liveAnnualHeadings.get(conclusion);
+  return entry && entry.binding === annualHeadingBinding(conclusion) ? entry.heading : undefined;
+}
 function periodFacts(facts: readonly ConcretePeriodFact[]): string[] {
   return unique(facts.map(fact => `${fact.actor || "未单列角色"} · ${fact.visibility || "未单列透藏"} · ${fact.mechanism}（作用轴 ${fact.axisId}）`));
 }
@@ -204,13 +215,19 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
         ...(domain.origin === "personal" ? { support: [], unknowns: ["这是明确采用的个人原文，不作为自动计算或古籍已证明的结论。"] } : {}) }
     }, domain.origin === "personal" ? [] : appliedSources, finalDomain?.sourceIds !== undefined ? `plainReading.domains.${domain.id}.sourceIds` : `synthesis.sections.${domain.id}.sourceIds`, domain.personalTextIds);
   }
+  const annualHeadings = new Map<string, string>();
   const monthHeadlines = new Map<string, ReadingRuleApplication>();
   for (const branch of report.plainReading?.outlook.branches ?? []) for (const year of branch.years) for (const segment of year.segments) {
     const scope: ReadingConclusion["scope"] = { level: "year", year: year.year, branchId: branch.id, startInstant: segment.startInstant, endExclusiveInstant: segment.endExclusiveInstant };
     for (const domain of segment.domains) {
+      const key = `year:${branch.id}:${year.year}:${segment.id}:${domain.domain}`;
+      if (domain.origin !== "personal" && report.plainReading!.outlook.version === "hakimi.plain-ten-year-reading/0.4.1"
+        && domain.headline && !/(?:支内|食神|伤官|七杀|官杀|透干|财星|正印|偏印|比肩|劫财|正官|[格命]局|救应|调候|顺逆)/u.test(domain.headline)) {
+        annualHeadings.set(`${revision.id}/${key}`, domain.headline);
+      }
       const producer = segment.domainEvidence.find(item => item.domain === domain.domain);
       const sentences = producer?.sentences ?? [];
-      add(`year:${branch.id}:${year.year}:${segment.id}:${domain.domain}`, { label: `${year.year}年 · ${domain.title}`, text: domain.text,
+      add(key, { label: `${year.year}年 · ${domain.title}`, text: domain.text,
         domain: domain.domain, scope, direction: domain.verdict.direction, origin: domain.origin, sourceSubjects: domain.sourceSubjects,
         evidence: baseEvidence(sourceNotes(sentences), [segment.monthCoverageText, report.plainReading!.outlook.scopeText],
           [`该领域作用：${domain.verdict.label}；取用依据：${domain.verdict.basis === "relationship_signals" ? "独立关系线索" : "本段结构作用"}。`,
@@ -243,6 +260,8 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
   }
   const validated = validateReadingExplanationIndex(index);
   for (const conclusion of validated.conclusions) {
+    const annualHeading = annualHeadings.get(conclusion.stableId);
+    if (annualHeading) liveAnnualHeadings.set(conclusion, { heading: annualHeading, binding: annualHeadingBinding(conclusion) });
     const headline = monthHeadlines.get(conclusion.stableId);
     if (headline) attachReadingMonthHeadline(conclusion, headline);
   }
@@ -456,7 +475,7 @@ export function queryReadingExplanation(index: ReadingExplanationIndex, query: R
   }
   if (topic === "month") {
     if (!query.monthId && !year) return answer("needs_selection", "请选择年份和关键月份，再看该月对应领域的原判断与依据。", []);
-    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份报告有两套结果，请在“先分别查看”中选择一套来阅读月份；选择仅用于查看，不代表确认哪套正确。", []);
+    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份资料有两套可能的月份解读。可以先补充资料，或展开专业查看来比较。", []);
     const selected = index.conclusions.filter(item => item.scope.level === "month" && inBranch(item)
       && (!year || item.scope.year === year) && (!query.monthId || item.stableId === query.monthId || item.stableId.includes(`:${query.monthId}:`)));
     const monthHint = query.question && /(?:^|[^0-9])(?:1[0-2]|[1-9])月/u.test(query.question) && !query.monthId
@@ -466,7 +485,7 @@ export function queryReadingExplanation(index: ReadingExplanationIndex, query: R
   if (topic === "year_comparison") {
     const previousYear = query.comparisonYear ?? detectedYears[1] ?? (!query.topic && year ? year - 1 : undefined);
     if (!year || !previousYear || year === previousYear) return answer("needs_selection", "请选择两个不同年份作对照。", []);
-    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "请在“先分别查看”中选择一套结果，再比较这套结果中的两个年份。", []);
+    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "请先补充资料以确定阶段顺序。也可以展开专业查看，在同一假设下比较两个年份。", []);
     const left = index.conclusions.filter(item => item.scope.level === "year" && item.scope.year === previousYear && inBranch(item));
     const right = index.conclusions.filter(item => item.scope.level === "year" && item.scope.year === year && inBranch(item));
     if (!left.length || !right.length) return answer("unavailable", "至少一个年份不在已计算范围内，不能用邻年代替。", []);
@@ -475,7 +494,7 @@ export function queryReadingExplanation(index: ReadingExplanationIndex, query: R
   }
   if (topic === "summary") return answer("answered", "先看格局、喜用和三个生活领域的重点，完整原文与限制可逐项展开。",
     index.conclusions.filter(item => item.scope.level === "natal"), contextualNote);
-  if (year && branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份报告有两套结果，请在“先分别查看”中选择一套来阅读这一年；选择仅用于查看，不代表确认哪套正确。", []);
+  if (year && branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份资料有两套可能的年度解读。可以先补充资料，或展开专业查看来比较。", []);
   const selected = index.conclusions.filter(item => item.domain === topic && (year ? item.scope.level === "year" && item.scope.year === year && inBranch(item) : item.scope.level === "natal"));
   return answer(selected.length ? "answered" : "unavailable", selected.length ? "以下来自这份报告的同一领域，不借其他领域的有利作用作结论。" : "当前范围没有这一领域的已计算结论。", selected, contextualNote);
 }

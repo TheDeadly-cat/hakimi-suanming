@@ -37,7 +37,7 @@ describe("AppShell candidate-set navigation", () => {
         <h1>设置与诊断</h1>
       </AppShell>
     );
-    const settingsLinks = screen.getAllByRole("link", { name: "设置与诊断" });
+    const settingsLinks = screen.getAllByRole("link", { name: "我的" });
     expect(settingsLinks).toHaveLength(2);
     expect(settingsLinks.every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
 
@@ -56,10 +56,10 @@ describe("AppShell candidate-set navigation", () => {
       </AppShell>
     );
 
-    const helpLinks = screen.getAllByRole("link", { name: "帮助与安全边界" });
-    expect(helpLinks).toHaveLength(2);
+    const helpLinks = screen.getAllByRole("link", { name: "使用帮助" });
+    expect(helpLinks).toHaveLength(1);
     expect(helpLinks.every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
-    expect(screen.getAllByRole("link", { name: "设置与诊断" }).every((link) => !link.hasAttribute("aria-current"))).toBe(true);
+    expect(screen.getAllByRole("link", { name: "个人设置" }).every((link) => !link.hasAttribute("aria-current"))).toBe(true);
 
     const mobileNavigation = screen.getByRole("navigation", { name: "手机主导航" });
     expect(within(mobileNavigation).getAllByRole("link")).toHaveLength(4);

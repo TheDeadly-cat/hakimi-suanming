@@ -84,6 +84,8 @@ describe("ReadingMainRouteCard", () => {
     const model = buildMainRouteReading({ revision, annual: source, selectedYear: 2028, range: "year" });
     expect(model.nextTurningPoint?.atInstant).toBe("2028-12-20T20:58:00.000Z");
     const { onOpenPeriods, onOpenYear } = mount(model);
+    expect(screen.getByText("下一阶段约从 2028 年 12 月开始").closest("details")).toBeNull();
+    expect(screen.getByText(/排盘规则在 2028-12-21 04:58/).closest("details")).toHaveProperty("open", false);
     fireEvent.click(screen.getByRole("button", { name: "查看转折前后" }));
 
     expect(onOpenPeriods).toHaveBeenCalledTimes(1);
@@ -102,7 +104,9 @@ describe("ReadingMainRouteCard", () => {
     expect(model.keyCondition).toBe(keyCondition);
     mount(model);
     const condition = screen.getByText("关键条件：").parentElement!;
-    expect(condition.textContent).toContain(keyCondition);
+    expect(condition.textContent).toBe(`关键条件：${model.keyConditionPlain}`);
+    expect(condition.textContent).not.toContain(keyCondition);
+    expect(screen.getByText(keyCondition, {selector:"p"}).closest("details")).toBeTruthy();
     expect(condition.closest("details")).toBeNull();
     expect(condition.closest("[hidden]")).toBeNull();
     expect(screen.getByText("为什么这样判断 · 条件与依据").closest("details")!.open).toBe(false);
@@ -129,6 +133,7 @@ describe("ReadingMainRouteCard", () => {
     const { onBranchChange, onOpenYear, onOpenPeriods } = mount(model);
     expect(screen.queryByRole("button", { name: /看 \d+ 年重点/ })).toBeNull();
     expect(onBranchChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("专业查看 · 比较两种假设"));
     fireEvent.click(screen.getByRole("button", { name: "若按逆行" }));
     expect(onBranchChange).toHaveBeenCalledExactlyOnceWith("backward");
     expect(onOpenYear).not.toHaveBeenCalled();

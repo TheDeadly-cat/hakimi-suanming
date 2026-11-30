@@ -1071,7 +1071,7 @@ function LocalReadingContent(props: Props) {
     {keyMonthLoading ? <p className="reading-readonly" role="status">正在整理 {queryYear} 年的关键月份，本命与年度结论可先阅读。</p> : null}
     {completePreparing ? <p className="reading-readonly" role="status">正在补齐完整报告所需的 {plannedKeyYears.length} 年月份，完成核对后才会保存或导出。</p> : null}
     {keyMonthError ? <p className="reading-readonly" role="alert">{keyMonthError}</p> : null}
-    <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />
+    {!displayedExplanation && <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />}
     <ChartReadingWorkbench revision={revision} caseName={props.caseName} assessment={assessment}
       comprehensive={comprehensive} synthesis={synthesis} briefReport={briefResult.value} priorities={priorities} annualEvents={annualEvents}
       explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision}
@@ -1144,6 +1144,9 @@ function LocalReadingContent(props: Props) {
       <ReadingCaseReviewPanel caseId={revision.caseId} records={caseRecords} readOnly={props.readOnly || recordsLoading || !!recordsError} onReload={() => refreshRecords()} />
     </details>
     <section className="reading-saved-records" id="reading-records" tabIndex={-1} aria-labelledby="reading-saved-title">
+      {displayedExplanation && <details className="reading-fold"><summary>更多解读章节与反馈</summary>
+        <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />
+      </details>}
       <div><h2 id="reading-saved-title">这张命盘的已存报告</h2>
         <div><AppLink className="text-link" href={`/reports?case=${encodeURIComponent(revision.caseId)}`}>前往我的报告</AppLink><button className="text-button" onClick={() => void refreshRecords()}>重新读取记录</button></div></div>
       {recordsLoading ? <p role="status">正在读取记录…</p> : null}

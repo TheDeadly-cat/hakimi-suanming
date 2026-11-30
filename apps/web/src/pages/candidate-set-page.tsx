@@ -1,7 +1,9 @@
+import { candidatesInReportedWindow, formatReportedWindow } from "../lib/reported-time-window";
 import { ArrowLeft, ArrowRight, CheckCircle2, Download, Info, Microscope, RefreshCw, TriangleAlert } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   isCandidateSetRecord,
+  isCandidateBirthInput,
   type CandidateSetRecord,
   type CandidateSetTzdbProbeDiffChangedField,
   type TzdbMigrationReceipt
@@ -285,7 +287,7 @@ function candidateSetPayloadIntegrityIssue(
   if (candidateSet.warnings.length > MAX_CANDIDATE_SET_WARNINGS) {
     return `候选组生成警告超过 ${MAX_CANDIDATE_SET_WARNINGS} 条，已拒绝在单页展示。`;
   }
-  if (candidateSet.input.time !== null || candidateSet.input.timePrecision !== "unknown_hour") {
+  if (!isCandidateBirthInput(candidateSet.input)) {
     return "候选组原始输入不再保持 time=null 与 unknown_hour，已拒绝展示为未知时辰记录。";
   }
   if (candidateSet.probeCount !== 13 || candidates.length !== 13) {
@@ -889,6 +891,8 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
 
   const { record } = state;
   const { candidateSet } = record;
+  const range = candidateSet.input.reportedTimeWindow;
+  const applicableCandidates = candidatesInReportedWindow(candidateSet);
   const isTrashed = record.deletedAt !== null;
   const receiptIndexMatchesRecord = receiptIndex.requestId === record.id;
   const receiptsLoading = !receiptIndexMatchesRecord || receiptIndex.status === "loading";
@@ -1077,7 +1081,7 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
       <PageHeading
         eyebrow="Unknown hour candidate set"
         title={safeVisibleText(record.alias, "未命名候选组", 160)}
-        description="按同一出生日期的 13 个代表性时刻计算候选结果。它们彼此并列，不表示已经确定你的出生时间。"
+        description={range ? "记得的出生时段为 " + formatReportedWindow(range) + "。该范围内的候选可分别查看。" : "按同一出生日期的 13 个代表性时刻计算候选结果。它们彼此并列，不表示已经确定你的出生时间。"}
         actions={(
           <>
             <AppLink href="/cases" className="secondary-action"><ArrowLeft aria-hidden="true" />返回案例库</AppLink>
@@ -1090,13 +1094,19 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
 
       {!isTrashed ? <aside className="candidate-set-export-boundary" aria-label="未知时辰资料已保存">
         <Info aria-hidden="true" />
-        <div><strong>这份未知时辰资料已保存在本机</strong>
+        <div><strong>{range ? "这份出生时段资料已保存在本机" : "这份未知时辰资料已保存在本机"}</strong>
           <p>尚未确定唯一命盘，暂未生成唯一的完整解读。下次从“档案”按名称重新打开这份资料。</p>
           <dl className="birth-uncertainty-guide">
-            <div><dt>已经知道</dt><dd>{candidateSet.input.calendarType === "lunar" ? "农历" : "公历"} {safeVisibleText(candidateSet.input.date, "未识别日期", 40)}，出生时间保持未知。</dd></div>
+            <div><dt>已经知道</dt><dd>{candidateSet.input.calendarType === "lunar" ? "农历" : "公历"} {safeVisibleText(candidateSet.input.date, "未识别日期", 40)}，{range ? "记得的时段为 " + formatReportedWindow(range) : "出生时间保持未知"}。</dd></div>
             <div><dt>尚未确定</dt><dd>唯一的时柱及依赖它的解释。13 个代表时刻是计算用的例子，不是真实出生时间。</dd></div>
             <div><dt>下一步</dt><dd>可以先保留资料，之后补充时间；也可以展开候选了解不同时间下的结果，不需要挑选更好的一份。</dd></div>
           </dl>
+          {range ? <details><summary>查看这个时段的 {applicableCandidates.length} 个候选</summary><ul>
+            {applicableCandidates.map(probe => <li key={probe.candidateId}>{probe.civilTimeRange.startInclusive}—{probe.civilTimeRange.endExclusive} · {probe.branch}时
+              <p>{probe.variants.length ? probe.variants.map(variant => (variant.choice === "earlier" ? "较早时刻 " : variant.choice === "later" ? "较晚时刻 " : "") +
+                Object.values(variant.chart.facts.pillars).map(pillar => pillar.ganZhi).join(" ")).join(" ／ ") : "此时段的代表时刻无法确定，仍需核实。"}</p>
+            </li>)}
+          </ul></details> : null}
           <AppLink href="/cases" className="secondary-action">回到我的命盘</AppLink>{" "}
           <a href="#candidate-set-probes" className="secondary-action" onClick={() => { if (candidateDetailsRef.current) candidateDetailsRef.current.open = true; }}>先分别查看候选结果</a>
         </div>
@@ -1222,7 +1232,7 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
             <StatusPill tone="warning">experimental_probe</StatusPill>
           </div>
           <p>
-            原始输入严格保留为 <code>time = null</code> 与 <code>timePrecision = unknown_hour</code>。
+            原始输入严格保留为 <code>time = null</code> 与 <code>timePrecision = {candidateSet.input.timePrecision}</code>。
             下面的代表时刻只是合成探针，不是真实出生时间；本页不选择、不推荐，也不允许设置任何主盘。
           </p>
         </div>

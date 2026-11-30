@@ -1,3 +1,4 @@
+import { candidatesInReportedWindow, formatReportedWindow } from "../lib/reported-time-window";
 import { useEffect, useRef, useState } from "react";
 import type { CandidateSetRecord } from "@hakimi/contracts";
 import { candidateRouteKey, prepareCandidateMainRoutes, type CandidateMainRoute, type CandidateMainRouteProgress } from "../lib/candidate-main-route";
@@ -40,11 +41,12 @@ function CandidateMainRouteContent({ record }: { record: CandidateSetRecord }) {
     } finally { if (current()) inFlight.current = false; }
   };
   const picked = result?.outcomes.find(outcome => candidateRouteKey(outcome.source) === selectedRoute && outcome.status === "ready");
+  const window = record.candidateSet.input.reportedTimeWindow;
   const intervals = result ? showAll ? result.intervals : result.intervals.slice(0, 3) : [];
   return <section className="candidate-main-route" aria-label="未知时刻的候选共同走势" data-candidate-record={record.id}>
     <p className="candidate-main-route-kicker">{record.alias} · 出生时刻仍未确定</p>
     <h2>{result?.headline ?? "先逐一核对，再看候选的共同判断"}</h2>
-    {!result ? <p>尚未逐候选核对，不能先给共同主线。会检查全部13个代表性探针、每个时间变体和所有顺逆分支，不选一份代替其余结果。</p> : <>
+    {!result ? <p>尚未逐候选核对，不能先给共同主线。会检查{window ? formatReportedWindow(window) + " 时段内的 " + candidatesInReportedWindow(record.candidateSet).length + " 个代表性探针" : "全部13个代表性探针"}、每个时间变体和所有顺逆分支，不选一份代替其余结果。</p> : <>
       <p>{result.range.startYear}—{result.range.endYear}年 · 已核对 {result.checkedProbeCount}/{result.expectedProbeCount} 个探针、
         {result.checkedVariantCount}/{result.expectedVariantCount} 个时间变体、{result.checkedRouteCount}/{result.expectedRouteCount} 条路线</p>
       <p>{result.summary}</p>

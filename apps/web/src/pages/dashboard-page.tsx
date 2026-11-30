@@ -474,13 +474,13 @@ export function DashboardPage() {
         <section className="dashboard-library-unavailable" aria-labelledby="dashboard-library-unavailable-title">
           <div className="empty-mark" aria-hidden="true"><Database /></div>
           <div>
-            <p className="eyebrow">Case library unavailable</p>
-            <h1 id="dashboard-library-unavailable-title">没有把读取失败解释成空库</h1>
-            <p>首页未取得可靠的案例数量，因此不会建议新建记录或显示“暂无资料”。现有浏览器数据没有被清空、迁移或近似恢复。</p>
-            <div className="dashboard-library-error-detail" role="alert">
-              <strong>案例索引诊断</strong>
+            <h1 id="dashboard-library-unavailable-title">资料暂时打不开</h1>
+            <p role="alert">请先重试。如果仍然打不开，可以检查备份或查看诊断信息。</p>
+            <details className="dashboard-library-error-detail">
+              <summary>查看诊断信息</summary>
               <p>{visibleSubjectError}</p>
-            </div>
+              <AppLink href="/settings/diagnostics">打开诊断页面</AppLink>
+            </details>
             <div className="button-row">
               <button
                 type="button"
@@ -490,7 +490,7 @@ export function DashboardPage() {
                 aria-busy={loading || savedViewsLoading}
                 onClick={refreshDashboardIndexes}
               >
-                <RefreshCw aria-hidden="true" />{loading || savedViewsLoading ? "正在读取首页索引" : "重新读取首页索引"}
+                <RefreshCw aria-hidden="true" />{loading || savedViewsLoading ? "正在读取资料" : "重试"}
               </button>
               <AppLink href="/settings/data" className="secondary-action">检查数据与备份</AppLink>
               <AppLink href="/help" className="text-link">查看本地数据说明</AppLink>

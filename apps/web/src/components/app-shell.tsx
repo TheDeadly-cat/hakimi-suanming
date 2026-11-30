@@ -1,3 +1,4 @@
+import { personalPageTitles } from "../lib/personal-page-titles";
 import {
   BookOpenText,
   CircleHelp,
@@ -135,7 +136,7 @@ const mobileNavItems: NavItem[] = [
     label: "我的",
     shortLabel: "我的",
     icon: Settings,
-    match: (pathname) => isSettingsPath(pathname) || pathname === "/help"
+    match: (pathname) => isSettingsPath(pathname) || pathname === "/help" || pathname === "/help/reference"
   }
 ];
 
@@ -146,8 +147,8 @@ type RouteContext = {
 
 function routeContextForLocation(pathname: string, search: string): RouteContext {
   const view = new URLSearchParams(search).get("view");
-  if (pathname === "/") return { group: "研究工作流", label: "工作台" };
-  if (pathname === "/new") return { group: "排盘工作流", label: "新建排盘" };
+  if (pathname === "/") return { group: "首页", label: "我的命盘" };
+  if (pathname === "/new") return { group: "首页", label: "填写出生资料" };
   if (pathname === "/cases/research") return { group: "案例工作流", label: "专业研究检索" };
   if (pathname === "/cases") return { group: "案例工作流", label: "案例库" };
   if (CASE_PROFILE_ROUTE.test(pathname)) return { group: "个人档案", label: "资料与保存报告" };
@@ -169,11 +170,12 @@ function routeContextForLocation(pathname: string, search: string): RouteContext
     if (view === "coverage") return { group: "知识工作流", label: "依据覆盖审计" };
     return { group: "知识工作流", label: "个人典籍与引用" };
   }
-  if (pathname === "/help") return { group: "支持", label: "帮助与安全边界" };
+  if (personalPageTitles[pathname]) return { group: "个人", label: personalPageTitles[pathname]! };
+  if (pathname === "/help/reference") return { group: "支持", label: "帮助与安全边界" };
   if (pathname === "/settings/data") return { group: "支持", label: "数据管理与完整备份" };
   if (pathname === "/settings/calendar-divergence-audit") return { group: "支持", label: "连续历法差异审计" };
   if (pathname === "/settings/transit-review-inbox") return { group: "支持", label: "未核验审核收件箱" };
-  if (pathname === "/settings") return { group: "支持", label: "设置与诊断" };
+  if (pathname === "/settings/diagnostics") return { group: "支持", label: "设置与诊断" };
   return { group: "路径恢复", label: "页面未找到" };
 }
 
@@ -196,20 +198,22 @@ function ReadingSidebar({ pathname }: { pathname: string }) {
       <img src="/brand-mark.svg" alt="" width="44" height="44" /><span><strong>哈基米</strong><small>八字</small></span>
     </AppLink>
     <nav aria-label="主导航">
+      <AppLink href="/" aria-current={pathname === "/" ? "page" : undefined}><LayoutDashboard aria-hidden="true" />首页</AppLink>
+      <AppLink href="/knowledge" aria-current={pathname === "/knowledge" ? "page" : undefined}><BookOpenText aria-hidden="true" />学习</AppLink>
       <AppLink href="/new" className={pathname === "/new" ? "is-active" : undefined} aria-current={pathname === "/new" ? "page" : undefined}><Plus aria-hidden="true" />新建排盘</AppLink>
       <AppLink href="/cases" className={chartPath || pathname === "/cases" ? "is-active" : undefined} aria-current={pathname === "/cases" ? "page" : undefined}><Database aria-hidden="true" />我的命盘</AppLink>
       <AppLink href="/reports" className={pathname === "/reports" ? "is-active" : undefined} aria-current={pathname === "/reports" ? "page" : undefined}><FileText aria-hidden="true" />我的报告</AppLink>
     </nav>
     <div className="reading-sidebar-bottom"><img src={readingMountainsUrl} alt="" aria-hidden="true" />
       <p>知命而行<br />自在生活</p>
-      <AppLink href="/settings"><Settings aria-hidden="true" />设置</AppLink>
+      <AppLink href="/settings" aria-current={pathname === "/settings" ? "page" : undefined}><Settings aria-hidden="true" />我的</AppLink>
     </div>
   </aside>;
 }
 
 function DesktopSidebar({ pathname, context }: { pathname: string; context: RouteContext }) {
   const settingsActive = isSettingsPath(pathname);
-  const helpActive = pathname === "/help";
+  const helpActive = pathname === "/help/reference";
   return (
     <aside className="desktop-sidebar" aria-label="研究台侧栏">
       <Brand />
@@ -255,7 +259,7 @@ function DesktopSidebar({ pathname, context }: { pathname: string; context: Rout
           <strong>未自动云同步</strong>
         </div>
         <AppLink
-          href="/help"
+          href="/help/reference"
           className={`nav-item ${helpActive ? "is-active" : ""}`}
           aria-label="帮助与安全边界"
           aria-current={helpActive ? "page" : undefined}
@@ -265,7 +269,7 @@ function DesktopSidebar({ pathname, context }: { pathname: string; context: Rout
           <span>帮助与安全边界</span>
         </AppLink>
         <AppLink
-          href="/settings"
+          href="/settings/diagnostics"
           className={`nav-item ${settingsActive ? "is-active" : ""}`}
           aria-label="设置与诊断"
           aria-current={settingsActive ? "page" : undefined}
@@ -281,7 +285,7 @@ function DesktopSidebar({ pathname, context }: { pathname: string; context: Rout
 
 function MobileTopBar({ pathname, context, readingMode = false }: { pathname: string; context: RouteContext; readingMode?: boolean }) {
   const settingsActive = isSettingsPath(pathname);
-  const helpActive = pathname === "/help";
+  const helpActive = pathname === (readingMode ? "/help" : "/help/reference");
   return (
     <header className="mobile-topbar">
       <Brand reading={readingMode} />
@@ -291,17 +295,17 @@ function MobileTopBar({ pathname, context, readingMode = false }: { pathname: st
       </div>
       <div className="mobile-topbar-actions">
         <AppLink
-          href="/help"
+          href={readingMode ? "/help" : "/help/reference"}
           className={`icon-button ${helpActive ? "is-active" : ""}`}
-          aria-label="帮助与安全边界"
+          aria-label={readingMode ? "使用帮助" : "帮助与安全边界"}
           aria-current={helpActive ? "page" : undefined}
         >
           <CircleHelp aria-hidden="true" />
         </AppLink>
         <AppLink
-          href="/settings"
+          href={readingMode ? "/settings" : "/settings/diagnostics"}
           className={`icon-button ${settingsActive ? "is-active" : ""}`}
-          aria-label="设置与诊断"
+          aria-label={readingMode ? "个人设置" : "设置与诊断"}
           aria-current={settingsActive ? "page" : undefined}
         >
           <Settings aria-hidden="true" />
@@ -388,7 +392,7 @@ function ResearchPreviewBoundary() {
         本地研究预览
       </span>
       <p>这里仅展示登记的工程身份与证据标识；本页不校验当前源码或构建是否仍与证据包一致，也不代表专家真值或公开发布授权。</p>
-      <AppLink href="/help" className="preview-banner__link">了解边界</AppLink>
+      <AppLink href="/help/reference" className="preview-banner__link">了解边界</AppLink>
       <details className="preview-banner__details">
         <summary>
           <span>登记工程身份</span>
@@ -433,7 +437,7 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
   const online = useOnlineStatus();
   const { settings } = useLocalAppSettings();
   const routeContext = useMemo(() => routeContextForLocation(pathname, search), [pathname, search]);
-  const readingMode = pathname === "/" || pathname === "/new" || pathname === "/cases" || pathname === "/reports"
+  const readingMode = routeContext.group === "路径恢复" || Boolean(personalPageTitles[pathname]) || pathname === "/" || pathname === "/new" || pathname === "/cases" || pathname === "/reports"
     || CASE_PROFILE_ROUTE.test(pathname)
     || (pathname === "/knowledge" && (!search || search === "?"))
     || CASE_REVISE_ROUTE.test(pathname)

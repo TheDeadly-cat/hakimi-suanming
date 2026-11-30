@@ -9,6 +9,7 @@ import {
   calculatedChartSchema,
   chartFactsSchema,
   createBirthInputSchemaForTimeZoneName,
+  isCandidateBirthInput,
   createCalculatedChartSchemaForTimeZoneName,
   createUnknownHourBirthInputSchemaForTimeZoneName,
   createUnknownHourCandidateResultSchemaForTimeZoneName,
@@ -293,8 +294,8 @@ function assertS0Support(input: BirthInput, ruleProfile: RuleProfile): void {
 
 function assertUnknownHourSupport(input: BirthInput, ruleProfile: RuleProfile): void {
   assertCalendarAndRuleSupport(input, ruleProfile);
-  if (input.timePrecision !== "unknown_hour" || input.time !== null) {
-    throw new UnsupportedCalculationError("未知时辰候选入口只接受 timePrecision=unknown_hour 且 time=null 的输入。");
+  if (!isCandidateBirthInput(input)) {
+    throw new UnsupportedCalculationError("候选入口只接受 time=null 的未知时辰或明确时段。");
   }
 }
 
@@ -959,8 +960,9 @@ async function calculateUnknownHourCandidatesWithBundledContext(
   const input = resolverUnknownHourInputSchema.parse(parsedInput);
   const rangeProbe = UNKNOWN_HOUR_PROBE_DEFINITIONS[0];
   if (!rangeProbe) throw new UnsupportedCalculationError("未知时辰探针定义为空，无法执行支持范围检查。");
+  const { reportedTimeWindow: _reportedWindow, ...probeFields } = input;
   const rangeProbeInput = resolverBirthInputSchema.parse({
-    ...input,
+    ...probeFields,
     time: rangeProbe.representativeTime,
     timePrecision: "exact_minute"
   });
@@ -983,7 +985,7 @@ async function calculateUnknownHourCandidatesWithBundledContext(
 
   const candidates = await Promise.all(UNKNOWN_HOUR_PROBE_DEFINITIONS.map(async (definition, probeIndex): Promise<UnknownHourProbeCandidate> => {
     const probeInput = resolverBirthInputSchema.parse({
-      ...input,
+      ...probeFields,
       time: definition.representativeTime,
       timePrecision: "exact_minute"
     });

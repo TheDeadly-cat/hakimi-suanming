@@ -37,7 +37,7 @@ describe("HelpPage", () => {
     expect(within(checklist as HTMLElement).getAllByRole("listitem")).toHaveLength(4);
     expect(screen.getByRole("link", { name: /打开演示排盘/ }).getAttribute("href")).toBe("/new?demo=1");
     expect(screen.getAllByRole("link", { name: /前往数据管理|检查完整备份|导出或预检完整备份|先做完整备份/ }).length).toBeGreaterThanOrEqual(4);
-    expect(screen.getByRole("link", { name: /查看版本与诊断/ }).getAttribute("href")).toBe("/settings");
+    expect(screen.getByRole("link", { name: /查看版本与诊断/ }).getAttribute("href")).toBe("/settings/diagnostics");
   });
 
   it("明确覆盖本地、明文备份、离线、规则与 AI 边界", () => {

@@ -7,6 +7,8 @@ import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 // One small same-tab record, containing selection identifiers only. Report text,
 // birth input, search questions and selected old reports never enter this store.
 export const READING_NAVIGATION_STORAGE_KEY = "hakimi:reading-navigation:v1";
+// The copy changed in 0.2.0; both editions use the same validated route coordinates.
+export const compatibleReadingPresentation = (value: unknown) => value === MAIN_ROUTE_READING_VERSION || value === "hakimi.main-route-reading/0.1.1";
 export interface ReadingOverviewDetail {
   kind: "year" | "stage" | "turn";
   year: number;
@@ -16,6 +18,8 @@ export interface ReadingOverviewNavigation {
   view: "main" | "natal";
   range: "year" | "three_years" | "ten_years";
   detail?: ReadingOverviewDetail;
+  /** A domain opened directly from the dashboard's overview. */
+  fromMain?: { startYear: number; domainYear: number; branchId: string; domain: "career" | "wealth" | "relationship" };
 }
 const maxContextLength = 4096;
 const topics: ReadingExplanationTopic[] = ["summary", "career", "wealth", "relationship", "year_comparison", "month", "uncertainty", "report_comparison"];
@@ -30,8 +34,11 @@ export function readReadingNavigationYearSeed(revision: RevisionRecord): number 
     const expected = JSON.stringify([revision.caseId, revision.id, revision.manifest.resultHash, revision.manifest.ruleProfileDigest,
       LOCAL_READING_EDITION_VERSION, READING_EXPLANATION_INDEX_VERSION,
       revision.input.timePrecision !== "unknown_hour" && revision.input.timePrecision !== "date_only"]);
-    if (record?.version !== 1 || record.identity !== expected || record.presentation?.mainRouteVersion !== MAIN_ROUTE_READING_VERSION) return undefined;
-    const year = record.selection?.year;
+    if (record?.version !== 1 || record.identity !== expected || !compatibleReadingPresentation(record.presentation?.mainRouteVersion)) return undefined;
+    const origin = record.presentation.fromMain;
+    const year = origin?.domain === record.selection?.topic && origin?.domainYear === record.selection?.year
+      && origin?.branchId === record.selection?.branchId && Number.isSafeInteger(origin?.startYear)
+      && origin.startYear <= origin.domainYear && origin.domainYear - origin.startYear < 10 ? origin.startYear : record.selection?.year;
     return Number.isSafeInteger(year) && year >= 1900 && year <= 2100 ? year : undefined;
   } catch { return undefined; }
 }
@@ -88,6 +95,15 @@ function validOverview(index: ReadingExplanationIndex, value: unknown, selection
   const candidate = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const overview: ReadingOverviewNavigation = { view: candidate.view === "natal" ? "natal" : "main",
     range: ["year", "three_years", "ten_years"].includes(candidate.range as string) ? candidate.range as ReadingOverviewNavigation["range"] : "three_years" };
+  const from = candidate.fromMain as Partial<NonNullable<ReadingOverviewNavigation["fromMain"]>> | null;
+  if (overview.view === "main" && from && (from.domain === "career" || from.domain === "wealth" || from.domain === "relationship")
+    && from.domain === selection.topic && typeof from.startYear === "number" && Number.isSafeInteger(from.startYear)
+    && from.startYear >= 1900 && from.startYear <= 2100 && typeof from.domainYear === "number" && from.domainYear === selection.year
+    && from.startYear <= from.domainYear && from.domainYear - from.startYear < ({ year: 1, three_years: 3, ten_years: 10 }[overview.range])
+    && typeof from.branchId === "string" && from.branchId === selection.branchId && index.conclusions.some(item => item.origin === "calculated"
+      && item.domain === from.domain && item.scope.level === "year" && item.scope.branchId === from.branchId && item.scope.year === from.domainYear)) {
+    overview.fromMain = { startYear: from.startYear, domainYear: from.domainYear, branchId: from.branchId, domain: from.domain };
+  }
   const detail = candidate.detail;
   if (overview.view !== "main" || selection.topic !== "summary" || selection.year === undefined
     || !detail || typeof detail !== "object" || Array.isArray(detail)) return overview;
@@ -136,7 +152,7 @@ export function readReadingOverviewNavigation(index: ReadingExplanationIndex, re
     const saved = JSON.parse(raw);
     if (saved?.version !== 1 || saved.identity !== identity) return fallback;
     const presentation = saved.presentation;
-    if (presentation?.mainRouteVersion !== MAIN_ROUTE_READING_VERSION) return fallback;
+    if (!compatibleReadingPresentation(presentation?.mainRouteVersion)) return fallback;
     return validOverview(index, presentation, validSelection(index, saved.selection));
   } catch { return fallback; }
 }
