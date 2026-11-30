@@ -1050,7 +1050,7 @@ function LocalReadingContent(props: Props) {
   if (!assessment) return <section className="reading-unavailable" role="alert"><h1>命局解读暂不可用</h1>
     <p>{assessmentResult.error}</p>{!props.example && <button className="secondary-action" onClick={props.onOpenDetails}>查看原始命盘</button>}</section>;
   const chartTopics = <ReadingChartTopics key={revision.id} revision={revision} guidance={comprehensive?.usefulGuidance}
-    sample={props.example ? (props.dayStarsExample ? "day-stars" : "intro") : undefined} />;
+    canSave={!props.readOnly} sample={props.example ? (props.dayStarsExample ? "day-stars" : "intro") : undefined} />;
   if (props.example) {
     const error = comprehensiveResult.error ?? annualError ?? lifeError ?? monthlyError ?? personalError ?? contextError
       ?? contextualResult.error ?? storyError ?? timelineResult.error ?? briefResult.error ?? explanationResult.error ?? keyMonthError;

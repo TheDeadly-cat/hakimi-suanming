@@ -350,7 +350,7 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
         {onEditBirthData ? <button className="reading-edit-data" type="button" onClick={onEditBirthData}><PencilLine size={16} aria-hidden="true" />编辑资料</button> : null}
       </div>
       <div className="reading-header-actions">
-        {onSaveReading ? <button className="reading-button reading-button--primary" type="button" aria-describedby={`${sectionId}-save-scope`} disabled={saveDisabled || saving || unconfirmed || reportLoading} onClick={() => { void saveReading(); }}>
+        {onSaveReading ? <button id="reading-complete-save" className="reading-button reading-button--primary" type="button" aria-describedby={`${sectionId}-save-scope`} disabled={saveDisabled || saving || unconfirmed || reportLoading} onClick={() => { void saveReading(); }}>
           {saving ? <LoaderCircle size={18} className="reading-spinner" aria-hidden="true" /> : saved ? <Check size={18} aria-hidden="true" /> : <Save size={18} aria-hidden="true" />}
           {saving ? "正在保存完整报告" : unconfirmed ? "完整保存结果待核对" : saved ? "已保存完整报告" : "保存完整报告"}
         </button> : null}

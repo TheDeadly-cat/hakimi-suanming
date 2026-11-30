@@ -87,7 +87,11 @@ test("保存自己的完整报告，重新打开后从目录找到当时的桃�
   await createPerson(page, "小满", "1995-08-25", true);
   await page.getByRole("button", { name: "桃花与红艳煞", exact: true }).click();
   const original = await page.getByRole("region", { name: "出生盘里的桃花", exact: true }).getByRole("listitem").innerText();
-  await page.getByRole("button", { name: "保存完整报告", exact: true }).click();
+  await page.getByRole("link", { name: "去保存完整报告", exact: true }).click();
+  const save = page.getByRole("button", { name: "保存完整报告", exact: true });
+  await expect(save).toBeInViewport();
+  await expect(save).toBeFocused();
+  await page.keyboard.press("Enter");
   const receipt = page.getByRole("link", { name: "打开已保存报告", exact: true });
   await expect(receipt).toBeVisible({ timeout: 75_000 });
   const url = await receipt.getAttribute("href");

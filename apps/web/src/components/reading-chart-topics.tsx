@@ -10,8 +10,8 @@ const TenGods = lazy(() => import("./ten-god-chart-reading").then(module => ({ d
 const topics = [{ id: "stars", label: "桃花与红艳煞" }, { id: "gods", label: "本盘的十神" }] as const;
 type Topic = typeof topics[number]["id"];
 
-export function ReadingChartTopics({ revision, guidance, sample }: {
-  revision: RevisionRecord; guidance?: NatalUsefulGuidance; sample?: "intro" | "day-stars";
+export function ReadingChartTopics({ revision, guidance, sample, canSave }: {
+  revision: RevisionRecord; guidance?: NatalUsefulGuidance; sample?: "intro" | "day-stars"; canSave?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState<Topic | null>(sample === "day-stars" ? "stars" : null);
@@ -21,7 +21,9 @@ export function ReadingChartTopics({ revision, guidance, sample }: {
       <button key={topic.id} type="button" id={`${id}-${topic.id}-button`} aria-expanded={open === topic.id}
         aria-controls={`${id}-${topic.id}`} onClick={() => setOpen(active => active === topic.id ? null : topic.id)}>
         {topic.label}<span aria-hidden="true">{open === topic.id ? "−" : "+"}</span>
-      </button>)}</div>
+      </button>)}
+      {open && canSave && <a className="reading-chart-example-link" href="#reading-complete-save">去保存完整报告</a>}
+    </div>
     {topics.map(topic => <div key={topic.id} id={`${id}-${topic.id}`} hidden={open !== topic.id}
       role="region" aria-labelledby={`${id}-${topic.id}-button`}>
       {open === topic.id && <Suspense fallback={<p role="status">正在打开解读…</p>}>
