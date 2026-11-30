@@ -61,6 +61,55 @@ async function verifyMobileHelpChrome(page: Page) {
   await expect(mobileHelp).toBeFocused();
 }
 
+// The form enables its primary action after reading local defaults. Sample that
+// exact style transition by time, even on machines that paint only its last frame.
+async function expectGenerateButtonContrastDuringEnable(page: Page) {
+  const action = page.getByRole("button", { name: "生成我的命盘", exact: true });
+  await expect(action).toBeEnabled();
+  const minimum = await action.evaluate(element => {
+    const button = element as HTMLButtonElement;
+    const luminance = (rgb: string) => {
+      const channels = rgb.match(/[\d.]+/gu)?.slice(0, 3).map(Number);
+      if (channels?.length !== 3) throw new Error(`Unexpected button color: ${rgb}`);
+      const [r, g, b] = channels.map(value => {
+        const c = value / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const finishTransitions = () => {
+      for (const motion of button.getAnimations()) {
+        if (motion instanceof CSSTransition) motion.finish();
+      }
+    };
+    try {
+      button.disabled = true;
+      getComputedStyle(button).color;
+      finishTransitions();
+      getComputedStyle(button).color;
+      button.disabled = false;
+      getComputedStyle(button).color;
+      const transitions = button.getAnimations().filter(motion => motion instanceof CSSTransition);
+      for (const transition of transitions) transition.pause();
+      let minimum = Infinity;
+      for (let step = 0; step <= 20; step++) {
+        for (const transition of transitions) {
+          transition.currentTime = Number(transition.effect!.getComputedTiming().duration) * step / 20;
+        }
+        const style = getComputedStyle(button);
+        const text = luminance(style.color);
+        const surface = luminance(style.backgroundColor);
+        minimum = Math.min(minimum, (Math.max(text, surface) + 0.05) / (Math.min(text, surface) + 0.05));
+      }
+      return minimum;
+    } finally {
+      button.disabled = false;
+      finishTransitions();
+    }
+  });
+  expect(minimum, "可用主按钮在启用过程中每一帧的对比度").toBeGreaterThanOrEqual(4.5);
+}
+
 async function createDemoCase(page: Page): Promise<string> {
   await openPage(page, "/new?demo=1", "新建排盘");
   await page.getByRole("button", { name: "生成我的命盘", exact: true }).click();
@@ -168,6 +217,7 @@ test("桌面与安卓宽度的核心研究闭环满足 WCAG A/AA 自动门并保
   await openPage(page, "/", "演示案例 · 辰时研究");
   await auditCurrentPage(page, "安卓宽度工作台");
   await openPage(page, "/new?demo=1", "新建排盘");
+  await expectGenerateButtonContrastDuringEnable(page);
   await auditCurrentPage(page, "安卓宽度新建排盘");
   await openPage(page, "/settings/data", "数据管理与完整备份");
   await auditCurrentPage(page, "安卓宽度数据管理页");

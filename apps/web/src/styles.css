@@ -147,7 +147,8 @@ p { text-wrap: pretty; }
   transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
 }
 
-.primary-action { background: var(--jade-700); color: #fffdf8; border: 1px solid var(--jade-700); }
+/* Enabled and disabled invert text and surface. Switch them together so every frame stays legible. */
+.primary-action { background: var(--jade-700); color: #fffdf8; border: 1px solid var(--jade-700); transition-property: border-color; }
 .primary-action:hover { background: var(--jade-hover); border-color: var(--jade-hover); }
 .primary-action:active { background: var(--jade-pressed); }
 .primary-action:disabled,
