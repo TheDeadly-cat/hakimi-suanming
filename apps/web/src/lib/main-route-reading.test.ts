@@ -127,6 +127,7 @@ describe("source-bound primary time route", () => {
     setJudgment(year.judgmentSegments[0]!.judgment, "caution"); setJudgment(year.judgmentSegments[1]!.judgment, "opportunity");
     const result = buildMainRouteReading({ revision, annual: source, selectedYear: 2028, range: "year" });
     expect(result.headline).toBe("先费力，随后出现改善窗口。"); expect(result.stages).toHaveLength(2);
+    expect(result.summary[0]).toMatch(/^2028年2月\d+日到12月21日这段时间，/u);
     expect(result.stages[0]!.endExclusiveInstant).toBe(year.judgmentSegments[1]!.startInstant);
     expect(result.nextTurningPoint?.atInstant).toBe("2028-12-20T20:58:00.000Z");
     expect(result.stages.map(stage => stage.target)).toEqual(year.judgmentSegments.map(segment => ({ year: 2028, branchId: segment.branchId,

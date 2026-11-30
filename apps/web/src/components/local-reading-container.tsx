@@ -88,16 +88,18 @@ export interface MainRoutePreviewInput {
   onRequestYear: (year: number) => void;
 }
 
-interface Props {
+type Props = {
   revision: RevisionRecord;
   caseName: string;
+} & ({ example: true; readOnly: true } | {
+  example?: false;
   readOnly: boolean;
   onEditBirthData: () => void;
   onOpenDetails: () => void;
   onOpenTransit: () => void;
   onOpenRecords: () => void;
   renderMainRoutePreview?: (input: MainRoutePreviewInput) => ReactNode;
-}
+});
 
 interface CompleteSaveAttempt {
   kind: "complete" | "scoped" | "main_route";
@@ -199,7 +201,7 @@ function LocalReadingContent(props: Props) {
   const [records, setRecords] = useState<ResearchNoteRecord[]>([]);
   const [caseRecords, setCaseRecords] = useState<ResearchNoteRecord[]>([]);
   const [recordsError, setRecordsError] = useState<string | null>(null);
-  const [recordsLoading, setRecordsLoading] = useState(true);
+  const [recordsLoading, setRecordsLoading] = useState(!props.example);
   const comprehensiveResult = useMemo(() => {
     if (!assessment) return { value: null, error: null };
     try { return { value: buildBaziComprehensiveReading(revision, assessment), error: null }; }
@@ -208,7 +210,7 @@ function LocalReadingContent(props: Props) {
   const comprehensive = comprehensiveResult.value;
   const [referenceInstant] = useState(() => new Date().toISOString());
   const currentYear = new Date(referenceInstant).getFullYear();
-  const [initialReadingYear] = useState(() => readReadingNavigationYearSeed(revision) ?? currentYear);
+  const [initialReadingYear] = useState(() => props.example ? currentYear : readReadingNavigationYearSeed(revision) ?? currentYear);
   const [queryYear, setQueryYear] = useState(initialReadingYear);
   const [selectedDecadeId, setSelectedDecadeId] = useState("");
   const [annualWindow, setAnnualWindow] = useState<
@@ -587,7 +589,7 @@ function LocalReadingContent(props: Props) {
     // This retry only reads records and rebuilds the page, never creates a note.
     void refreshRecords();
   };
-  useEffect(() => { void refreshRecords(); }, [refreshRecords]);
+  useEffect(() => { if (!props.example) void refreshRecords(); }, [props.example, refreshRecords]);
   useEffect(() => {
     let current = true;
     if (!assessment) { setAnnualLoading(false); setResolvedAnnualKey(annualRequestKey); return; }
@@ -1036,7 +1038,17 @@ function LocalReadingContent(props: Props) {
   };
 
   if (!assessment) return <section className="reading-unavailable" role="alert"><h1>命局解读暂不可用</h1>
-    <p>{assessmentResult.error}</p><button className="secondary-action" onClick={props.onOpenDetails}>查看原始命盘</button></section>;
+    <p>{assessmentResult.error}</p>{!props.example && <button className="secondary-action" onClick={props.onOpenDetails}>查看原始命盘</button>}</section>;
+  if (props.example) {
+    const error = comprehensiveResult.error ?? annualError ?? lifeError ?? monthlyError ?? personalError ?? contextError
+      ?? contextualResult.error ?? storyError ?? timelineResult.error ?? briefResult.error ?? explanationResult.error ?? keyMonthError;
+    if (error) return <p role="alert">{error}</p>;
+    if (!displayedExplanation) return <p role="status">正在打开示例解读…</p>;
+    return <div className="chart-reading-workbench"><ReadingExplanationWorkbench example index={displayedExplanation} revision={revision}
+      mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour }}
+      records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear}
+      monthsLoading={keyMonthLoading} loading={!explanationResult.value || reportLoading} /></div>;
+  }
   if (props.renderMainRoutePreview) return props.renderMainRoutePreview({
     revision, index: explanationResult.value, annual, timeline, includeHour: assessment.sourceBinding.includeHour,
     loading: reportLoading || keyMonthLoading || !explanationResult.value,

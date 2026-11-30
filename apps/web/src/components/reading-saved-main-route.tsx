@@ -54,13 +54,14 @@ function SavedConclusion({ conclusion, index }: { conclusion: ReadingConclusion;
 /** This view has no live revision or model-builder dependency. */
 export function ReadingSavedMainRoute({ report }: { report: MainRouteReadingReport }) {
   const model = report.model;
+  const plainFirst = (model.version === "hakimi.main-route-reading/0.2.2" || model.version === "hakimi.main-route-reading/0.2.1") && model.summary.length > 0;
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [rawOpen, setRawOpen] = useState(false);
   return <section className="reading-saved-main-route" aria-label="保存时的主走势快照" data-main-route-version={model.version}>
     <p className="reading-saved-main-route-identity"><strong>{report.caseName}</strong><span>{model.range.label}</span><span>{report.scope.branchLabel}</span></p>
-    <p>{formatDateTime(report.createdAt)} 保存。以下主句、阶段、转折、条件、缺口和依据均为保存时内容；不会按当前规则重算。</p>
-    <h3>{model.headline}</h3>
-    {model.summary.map((line, index) => <p key={index}>{line}</p>)}
+    <h3>{plainFirst ? model.summary[0] : model.headline}</h3>
+    {(plainFirst ? model.summary.slice(1) : model.summary).map((line, index) => <p key={index}>{line}</p>)}
+    <p>{formatDateTime(report.createdAt)} 保存。以下是当时的解读，不会按当前规则重算。</p>
     {model.assumption ? <p>{model.assumption}</p> : null}
     {model.range.coverageNote ? <p>{model.range.coverageNote}</p> : null}
     {model.keyCondition ? <div className="reading-saved-main-route-condition"><p><strong>保存时的关键条件：</strong>{model.keyConditionPlain ?? model.keyCondition}</p>
@@ -68,6 +69,7 @@ export function ReadingSavedMainRoute({ report }: { report: MainRouteReadingRepo
         ? <details><summary>查看保存时的关键条件原句</summary><p>{model.keyCondition}</p></details> : null}
     </div> : null}
 
+    {plainFirst ? <details><summary>{model.range.label}的综合判断</summary><p>{model.headline}</p></details> : null}
     <h4>保存时的全部阶段</h4>
     <ol className="reading-saved-main-route-stages" aria-label="保存时的全部阶段">
       {model.stages.map(stage => <li key={stage.id} data-state={stage.state}><details>

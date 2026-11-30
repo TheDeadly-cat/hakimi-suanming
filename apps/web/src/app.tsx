@@ -12,6 +12,7 @@ import { BootFailureRecoveryPage, type BootFailureRecoveryView } from "./pages/b
 
 const loadDashboardPage = () => import("./pages/dashboard-page");
 const loadNewChartPage = () => import("./pages/new-chart-page");
+const loadExampleReadingPage = () => import("./pages/example-reading-page");
 const loadCaseLibraryPage = () => import("./pages/case-library-page");
 const loadPersonProfilePage = () => import("./pages/person-profile-page");
 const loadReadingReportsPage = () => import("./pages/reading-reports-page");
@@ -31,6 +32,7 @@ const loadNotFoundPage = () => import("./pages/not-found-page");
 
 const DashboardPage = lazy(() => loadDashboardPage().then((module) => ({ default: module.DashboardPage })));
 const NewChartPage = lazy(() => loadNewChartPage().then((module) => ({ default: module.NewChartPage })));
+const ExampleReadingPage = lazy(loadExampleReadingPage);
 const CaseLibraryPage = lazy(() => loadCaseLibraryPage().then((module) => ({ default: module.CaseLibraryPage })));
 const PersonProfilePage = lazy(() => loadPersonProfilePage().then((module) => ({ default: module.PersonProfilePage })));
 const ReadingReportsPage = lazy(() => loadReadingReportsPage().then((module) => ({ default: module.ReadingReportsPage })));
@@ -65,6 +67,7 @@ const RELEASE_GOVERNANCE_ATTRIBUTES = {
 function loaderForPath(pathname: string): () => Promise<unknown> {
   if (pathname === "/") return loadDashboardPage;
   if (pathname === "/new") return loadNewChartPage;
+  if (pathname === "/example") return loadExampleReadingPage;
   if (pathname === "/cases/research") return loadResearchQueryPage;
   if (pathname === "/cases") return loadCaseLibraryPage;
   if (pathname === "/reports") return loadReadingReportsPage;
@@ -92,6 +95,7 @@ export async function preloadAppRoute(pathname: string): Promise<void> {
 function resolvePage(pathname: string, bootPending: boolean) {
   if (pathname === "/") return <DashboardPage />;
   if (pathname === "/new") return <NewChartPage bootPending={bootPending} presentation="simple" />;
+  if (pathname === "/example") return <ExampleReadingPage />;
   if (pathname === "/cases/research") return <ResearchQueryPage />;
   if (pathname === "/cases") return <CaseLibraryPage />;
   if (pathname === "/reports") return <ReadingReportsPage />;
@@ -126,6 +130,7 @@ function resolvePage(pathname: string, bootPending: boolean) {
 function resolvePageTitle(pathname: string, search: string): string {
   if (pathname === "/") return "工作台";
   if (pathname === "/new") return "新建排盘";
+  if (pathname === "/example") return "示例解读";
   if (pathname === "/cases/research") return "专业研究检索";
   if (pathname === "/cases") return "案例库";
   if (pathname === "/reports") return "我的报告";

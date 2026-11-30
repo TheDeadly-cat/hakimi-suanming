@@ -19,6 +19,7 @@ import {
 } from "@hakimi/bazi-core";
 import { withDayBoundaryFromProfile, withTimeRules } from "@hakimi/rule-profiles";
 import { caseRepository } from "@hakimi/storage";
+import { exampleBirthInput } from "../lib/example-birth-input";
 import { normalizeBirthTime, resolveBirthCalendarInput } from "@hakimi/time-core";
 import { PageHeading } from "../components/page-heading";
 import { StatusPill } from "../components/status-pill";
@@ -121,17 +122,17 @@ const blankState: FormState = {
 const demoState: FormState = {
   alias: "演示案例 · 辰时研究",
   tags: "演示, P0",
-  sourceNote: "用于验证本地工程计算、显式保存与精确重开闭环的固定演示值，不代表真实人物或专家结论。",
-  calendarType: "gregorian",
-  lunarLeapMonth: false,
-  date: "1995-08-18",
-  time: "08:26",
-  timePrecision: "exact_minute",
-  sex: "male",
-  locationLabel: "北京（演示值）",
-  latitude: "39.9042",
-  longitude: "116.4074",
-  timeZone: "Asia/Shanghai",
+  sourceNote: exampleBirthInput.sourceNote,
+  calendarType: exampleBirthInput.calendarType,
+  lunarLeapMonth: exampleBirthInput.lunarLeapMonth,
+  date: exampleBirthInput.date,
+  time: exampleBirthInput.time,
+  timePrecision: exampleBirthInput.timePrecision,
+  sex: exampleBirthInput.sex,
+  locationLabel: exampleBirthInput.location.label,
+  latitude: String(exampleBirthInput.location.latitude),
+  longitude: String(exampleBirthInput.location.longitude),
+  timeZone: exampleBirthInput.timeZone,
   dstPolicy: "reject",
   dayBoundary: "zi_start_23"
 };

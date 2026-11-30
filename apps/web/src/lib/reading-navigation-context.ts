@@ -8,7 +8,7 @@ import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 // birth input, search questions and selected old reports never enter this store.
 export const READING_NAVIGATION_STORAGE_KEY = "hakimi:reading-navigation:v1";
 // The copy changed in 0.2.0; both editions use the same validated route coordinates.
-export const compatibleReadingPresentation = (value: unknown) => value === MAIN_ROUTE_READING_VERSION || value === "hakimi.main-route-reading/0.2.0" || value === "hakimi.main-route-reading/0.1.1";
+export const compatibleReadingPresentation = (value: unknown) => value === MAIN_ROUTE_READING_VERSION || value === "hakimi.main-route-reading/0.2.1" || value === "hakimi.main-route-reading/0.2.0" || value === "hakimi.main-route-reading/0.1.1";
 export interface ReadingOverviewDetail {
   kind: "year" | "stage" | "turn";
   year: number;

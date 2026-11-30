@@ -431,10 +431,10 @@ export function DashboardPage() {
                 tone: "quiet"
               }
           : {
-              href: "/new?demo=1",
+              href: "/example",
               code: "START",
               title: "先看一份示例解读",
-              detail: "用合成资料体验命局、大运流年和反馈记录。",
+              detail: "看看一份解读怎么讲工作、收入和感情。",
               icon: FilePlus2,
               tone: "quiet"
             };
@@ -443,6 +443,7 @@ export function DashboardPage() {
   const currentReadingPanel = <section className="dashboard-reading-context" aria-labelledby="dashboard-reading-person-title" data-reading-context-state={readingContext.status}>
         {readingContext.status === "ready" ? <>
           <h1 className="sr-only" id="dashboard-reading-person-title">{dashboardRecordAlias(readingContext.caseRecord.alias)}</h1>
+          <AppLink href="/example" className="text-link">先看一个例子</AppLink>
           {readingContext.revision.id !== readingContext.caseRecord.latestRevisionId
             ? <p className="dashboard-reading-history-note">这是上次查看的旧资料，不会自动切到新资料。</p> : null}
           <DashboardMainRoute caseRecord={readingContext.caseRecord} revision={readingContext.revision} href={readingContext.href} />
@@ -460,6 +461,7 @@ export function DashboardPage() {
           </div>
           {readingContext.status !== "checking" ? <div className="dashboard-reading-context__actions">
             <AppLink href="/reports" className="primary-action">选择要查看的人 <ArrowRight aria-hidden="true" /></AppLink>
+            <AppLink href="/example" className="text-link">先看一个例子</AppLink>
           </div> : null}
         </>}
       </section>;
@@ -493,6 +495,7 @@ export function DashboardPage() {
                 <RefreshCw aria-hidden="true" />{loading || savedViewsLoading ? "正在读取资料" : "重试"}
               </button>
               <AppLink href="/settings/data" className="secondary-action">检查数据与备份</AppLink>
+              <AppLink href="/example" className="text-link">先看一个例子</AppLink>
               <AppLink href="/help" className="text-link">查看本地数据说明</AppLink>
             </div>
           </div>
@@ -502,11 +505,11 @@ export function DashboardPage() {
           <div className="empty-mark" aria-hidden="true"><Layers3 /></div>
           <div>
             <p className="eyebrow">欢迎使用免费初解试用版</p>
-            <h1 id="empty-title">建立你的第一张命盘</h1>
-            <p>填写出生日期和时间，就能查看命局特点与年度变化。也可以先载入合成示例，熟悉如何读解读、查看依据和留下反馈。</p>
+            <h1 id="empty-title">八字能看些什么？</h1>
+            <p>可以先看看一份解读怎么讲工作、收入和感情，也可以填自己的出生资料。</p>
             <div className="button-row">
-              <AppLink href="/new" className="primary-action">建立我的档案</AppLink>
-              <AppLink href="/new?demo=1" className="secondary-action">载入演示值</AppLink>
+              <AppLink href="/example" className="primary-action">先看一个例子</AppLink>
+              <AppLink href="/new" className="secondary-action">用我的出生资料</AppLink>
             </div>
           </div>
         </section>

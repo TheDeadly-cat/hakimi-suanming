@@ -441,7 +441,7 @@ it("shows the original annual relationship text once when an older report has no
   const scope = index.conclusions.find(item => item.scope.level === "year" && item.scope.year === 2029)!.scope;
   const original = "这一年，两个人原先的安排可能要再商量。";
   index.conclusions.push(conclusion("year:forward:2029:relationship", "relationship", "2029年 · 感情", original, scope, "unknown"));
-  render(<ReadingExplanationWorkbench index={index} revision={revision} records={[]} />);
+  render(<ReadingExplanationWorkbench index={index} revision={revision} records={[]} saveScopeAction={<button>保存这段解读</button>} />);
   fireEvent.click(screen.getByRole("button", { name: "感情与婚姻" }));
   fireEvent.change(screen.getByLabelText("年份", { exact: true }), { target: { value: "2029" } });
   fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "forward" } });
@@ -449,6 +449,10 @@ it("shows the original annual relationship text once when an older report has no
   expect(item.querySelector(".reading-summary-explanation")?.textContent).toBe(original);
   expect(within(item).getAllByText(original, { exact: true })).toHaveLength(1);
   expect(item.textContent).not.toContain("尚不能判断");
+  for (const name of ["保存这段解读", "查找报告"]) {
+    const tool = screen.getByRole("button", { name });
+    expect(item.compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
 });
 
 it("requires an explicit direction for a year and displays only that branch with its original range", () => {

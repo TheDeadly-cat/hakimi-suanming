@@ -121,7 +121,7 @@ const mobileNavItems: NavItem[] = [
     ...navItems[0]!,
     label: "首页",
     shortLabel: "首页",
-    match: (pathname) => pathname === "/" || pathname === "/new"
+    match: (pathname) => pathname === "/" || pathname === "/new" || pathname === "/example"
   },
   {
     ...navItems[1]!,
@@ -149,6 +149,7 @@ function routeContextForLocation(pathname: string, search: string): RouteContext
   const view = new URLSearchParams(search).get("view");
   if (pathname === "/") return { group: "首页", label: "我的命盘" };
   if (pathname === "/new") return { group: "首页", label: "填写出生资料" };
+  if (pathname === "/example") return { group: "首页", label: "示例解读" };
   if (pathname === "/cases/research") return { group: "案例工作流", label: "专业研究检索" };
   if (pathname === "/cases") return { group: "案例工作流", label: "案例库" };
   if (CASE_PROFILE_ROUTE.test(pathname)) return { group: "个人档案", label: "资料与保存报告" };
@@ -437,7 +438,7 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
   const online = useOnlineStatus();
   const { settings } = useLocalAppSettings();
   const routeContext = useMemo(() => routeContextForLocation(pathname, search), [pathname, search]);
-  const readingMode = routeContext.group === "路径恢复" || Boolean(personalPageTitles[pathname]) || pathname === "/" || pathname === "/new" || pathname === "/cases" || pathname === "/reports"
+  const readingMode = routeContext.group === "路径恢复" || Boolean(personalPageTitles[pathname]) || pathname === "/" || pathname === "/new" || pathname === "/example" || pathname === "/cases" || pathname === "/reports"
     || CASE_PROFILE_ROUTE.test(pathname)
     || (pathname === "/knowledge" && (!search || search === "?"))
     || CASE_REVISE_ROUTE.test(pathname)

@@ -36,7 +36,7 @@ const sourceStage = z.object({ id, branchId: branch, branchLabel: text, startYea
 const note = z.object({ conclusionId: id, conclusionIds: texts.min(1), domain: z.enum(["career", "wealth", "relationship"]), domainLabel: text,
   direction: text.nullable(), directionLabel: text, text, target, sourceSubjects: texts, sourceVersions: texts, conditions: texts }).strict();
 // Compatibility pins: readers deliberately do not import moving presentation constants.
-const presentationVersion = z.enum(["hakimi.main-route-reading/0.1.1", "hakimi.main-route-reading/0.2.0", "hakimi.main-route-reading/0.2.1"]);
+const presentationVersion = z.enum(["hakimi.main-route-reading/0.1.1", "hakimi.main-route-reading/0.2.0", "hakimi.main-route-reading/0.2.1", "hakimi.main-route-reading/0.2.2"]);
 const modelSchema = z.object({ version: presentationVersion, sourceBinding: mainBinding, sourceVersions: texts,
   status: z.literal("ready"), range: z.object({ mode: z.enum(["three_years", "ten_years"]), startYear: year, endYear: year,
     requestedStartYear: year, requestedEndYear: year, label: text, coverageNote: text.nullable() }).strict(),
@@ -138,7 +138,8 @@ export function describeMainRouteReadingReport(report: Pick<MainRouteReadingRepo
   const { model } = report;
   const lines = ["# 已保存的多年主走势", "", `人物：${report.caseName}`, `范围：${report.scope.title}`, `保存时间：${report.createdAt}`,
     `资料修订：${report.source.revisionId}`, `展示版本：${model.version}`, `请求年份：${report.scope.requestedStartYear}—${report.scope.requestedEndYear}`,
-    `实际覆盖：${report.scope.startYear}—${report.scope.endYear}`, "", "## 保存时的主判断", model.headline, ...model.summary,
+    `实际覆盖：${report.scope.startYear}—${report.scope.endYear}`, "", "## 保存时的主判断",
+    ...(model.version === "hakimi.main-route-reading/0.2.2" ? [...model.summary, "", "整个时段的综合判断", model.headline] : [model.headline, ...model.summary]),
     ...(model.assumption ? [model.assumption] : []), ...(model.range.coverageNote ? [model.range.coverageNote] : []),
     ...(model.keyCondition ? [`关键条件原文：${model.keyCondition}`] : []), ...(model.keyConditionPlain ? [`关键条件白话：${model.keyConditionPlain}`] : []),
     "", "## 完整阶段"];

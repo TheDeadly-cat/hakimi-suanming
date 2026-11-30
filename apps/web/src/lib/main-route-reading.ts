@@ -6,7 +6,7 @@ import { buildReadingTimeline, type LocalReadingTimeline, type ReadingTimelineBr
 import { plainYearPeriods, plainYearTopic } from "./plain-year-overview";
 import { readingDirectionLabel, readAnnualLifeHeading, validateReadingExplanationIndex, type ReadingExplanationIndex } from "./reading-explanation-index";
 
-export const MAIN_ROUTE_READING_VERSION = "hakimi.main-route-reading/0.2.1" as const;
+export const MAIN_ROUTE_READING_VERSION = "hakimi.main-route-reading/0.2.2" as const;
 export type MainRouteRange = "year" | "three_years" | "ten_years";
 export type MainRouteState = "favorable" | "opportunity" | "caution" | "mixed" | "theme" | "unclear";
 export interface MainRouteTarget { year: number; branchId: ReadingTimelineBranchId; startInstant: string; endExclusiveInstant: string }
@@ -191,7 +191,8 @@ function domainNotes(index: ReadingExplanationIndex | null | undefined, input: M
     || a.domain.localeCompare(b.domain));
 }
 
-function firstPeriodSummary(notes: MainRouteDomainNote[], first: MainRouteStage, index?: ReadingExplanationIndex | null): string[] {
+function firstPeriodSummary(notes: MainRouteDomainNote[], first: MainRouteStage,
+  year: LocalAnnualOutlook["years"][number], index?: ReadingExplanationIndex | null): string[] {
   const scoped = notes.filter(note => same(note.target, first.target));
   const lines: string[] = [];
   for (const domain of ["career", "wealth", "relationship"] as const) {
@@ -211,10 +212,25 @@ function firstPeriodSummary(notes: MainRouteDomainNote[], first: MainRouteStage,
     // Likewise, an unknown relationship direction doesn't establish a quiet year.
     if (line) lines.push(/[。！？]$/u.test(line) ? line : line + "。");
   }
-  if (!lines.length) return ["这段先看整体节奏。"];
+  if (!lines.length) {
+    const general: Record<MainRouteState, string> = {
+      favorable: "这段时间办事可能比较顺手。", caution: "这段时间办事可能比平时费劲。",
+      opportunity: "有些事有机会往前走，还得看手上的条件。", mixed: "有些事能往前走，有些地方还会卡住。",
+      theme: "这段时间做事顺不顺，现在还说不准。", unclear: "这段时间会怎么样，现在还说不准。"
+    };
+    lines.push(general[first.state]);
+  }
   const start = new Date(Date.parse(first.target.startInstant) + 8 * 3_600_000);
-  const month = start.getUTCMonth() + 1;
-  lines[0] = `${start.getUTCFullYear()}年${month}月起，${lines[0]}`;
+  const startMonth = `${start.getUTCFullYear()}年${start.getUTCMonth() + 1}月`;
+  let period = `${startMonth}起`;
+  if (year.startInstant !== first.target.startInstant || year.endExclusiveInstant !== first.target.endExclusiveInstant) {
+    const end = new Date(Date.parse(first.target.endExclusiveInstant) + 8 * 3_600_000);
+    const endYear = end.getUTCFullYear() === start.getUTCFullYear() ? "" : `${end.getUTCFullYear()}年`;
+    period = `${startMonth}${start.getUTCDate()}日到${endYear}${end.getUTCMonth() + 1}月${end.getUTCDate()}日这段时间`;
+  }
+  // The date already supplies “这段时间” in the opening sentence.
+  const opening = lines[0]!.replace(/^工作上，这段时间/u, "工作上").replace(/^这段时间/u, "");
+  lines[0] = `${period}，${opening}`;
   return lines;
 }
 
@@ -292,7 +308,8 @@ export function buildMainRouteReading(input: MainRouteReadingInput): MainRouteRe
     return !same(judgmentSignature(sourceFor(point.before)), judgmentSignature(sourceFor(point.after)));
   }) ?? null;
   const notes = domainNotes(input.explanationIndex, input, stages, chosen), first = stages[0];
-  const firstSource = first && annual.years.find(year => year.year === first.target.year)!.judgmentSegments.find(segment => segment.branchId === chosen && segment.startInstant === first.startInstant)!.judgment;
+  const firstYear = first && annual.years.find(year => year.year === first.target.year)!;
+  const firstSource = first && firstYear!.judgmentSegments.find(segment => segment.branchId === chosen && segment.startInstant === first.startInstant)!.judgment;
   const primary = firstSource?.axes.find(axis => axis.axis === firstSource.primaryAxis);
   const substantive = primary?.unresolvedConditions.filter(substantiveCondition) ?? [];
   const conditions = unique([...(chosen && chosen !== "locked" ? [`当前按${chosen === "forward" ? "顺行" : "逆行"}假设阅读，另一分支仍然保留，未认定本分支更可能。`] : []),
@@ -315,7 +332,7 @@ export function buildMainRouteReading(input: MainRouteReadingInput): MainRouteRe
     }
     headline = differenceYear === null ? "资料方向尚未确定，请先选择要查看的假设。" : `从${differenceYear}年起，不同资料假设的主判断出现分歧。`;
   }
-  const summary = first ? firstPeriodSummary(notes, first, input.explanationIndex)
+  const summary = first ? firstPeriodSummary(notes, first, firstYear!, input.explanationIndex)
     : [chosen === null ? unresolvedDirectionReason(revision) : "请选择已有年度结果的年份。"];
   const conditionPlain = plainKeyCondition(firstSource, keyCondition) ?? (keyCondition && first
     ? firstSource?.conflicts.includes(keyCondition) ? "几种判断给出的方向有出入。这段时间会怎样发展，还要看哪一项条件能落实。"

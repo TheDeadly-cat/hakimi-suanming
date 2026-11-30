@@ -84,6 +84,7 @@ describe("saved main-route reader", () => {
     expect(summary.textContent).not.toContain("现在已改名的人"); expect(decode).not.toHaveBeenCalled();
     await userEvent.click(summary);
     const saved = await screen.findByRole("region", { name: "保存时的主走势快照" });
+    expect(within(saved).getByRole("heading", { name: report.model.summary[0], level: 3 })).toBeTruthy();
     expect(saved.textContent).toContain(report.model.headline); expect(saved.textContent).toContain("不会按当前规则重算");
     expect(within(saved).getByRole("list", { name: "保存时的全部阶段" }).children).toHaveLength(report.model.stages.length);
     for (const stage of report.model.stages) { expect(saved.textContent).toContain(stage.headline); expect(saved.textContent).toContain(stage.summary); }

@@ -9,6 +9,7 @@ export const FRIENDLY_READING_VERSION = LOCAL_READING_EDITION_VERSION.split("/")
 const pageNames: Readonly<Record<string, string>> = {
   "/": "首页",
   "/new": "出生资料",
+  "/example": "示例解读",
   "/cases": "档案 / 命盘资料",
   "/cases/research": "档案 / 专业研究检索",
   "/reports": "档案 / 已保存报告",

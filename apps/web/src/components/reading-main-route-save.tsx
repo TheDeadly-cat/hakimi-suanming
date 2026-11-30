@@ -32,7 +32,7 @@ export function ReadingMainRouteSave({ caseId, scope, unavailable, confirmation,
     {confirmation ? <section className="reading-main-route-confirmation" aria-labelledby={id}>
       <h4 ref={confirmationHeading} tabIndex={-1} id={id}>确认保存整条主走势</h4>
       <p><strong>{confirmation.caseName || "当前档案"} · {confirmation.scope.title}</strong></p>
-      <p>{confirmation.model.headline}</p>
+      <p>{confirmation.model.summary[0] ?? confirmation.model.headline}</p>
       <p>保留 {confirmation.model.stages.length} 个完整阶段、{confirmation.model.turningPoints.length} 处转折，以及当时的条件、缺口、年度原文、依据和版本。关闭后仍按保存时的文字打开。</p>
       {confirmation.model.range.coverageNote ? <p>{confirmation.model.range.coverageNote}</p> : null}
       {confirmation.model.assumption ? <p>{confirmation.model.assumption}；选择只代表本次阅读范围，不代表已确认这条路径。</p> : null}

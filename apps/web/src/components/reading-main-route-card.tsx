@@ -26,17 +26,19 @@ export function ReadingMainRouteCard({ model, caseName, range, years, editHref, 
   ].sort((a, b) => a.year - b.year || a.at.localeCompare(b.at));
   const shown = expanded ? pieces : pieces.slice(0, 3);
   const needsInput = model.status === "choose_branch";
+  const [opening, ...otherTopics] = model.summary;
   const missingSex = needsInput && model.keyCondition?.startsWith("出生性别未填写");
   const domains = new Map(model.domainNotes.filter(note => note.target.year === model.primaryYear).map(note => [note.domain, note.domainLabel]));
   const turnDate = model.nextTurningPoint ? date(model.nextTurningPoint.atInstant) : null;
   const showStage = (stage: MainRouteStage) => onOpenPeriods(`${date(stage.startInstant)}至${date(stage.endExclusiveInstant)}前 · ${stage.caption}`, stage.yearLinks);
   return <section className="reading-main-route" aria-labelledby={`${id}-heading`} data-main-route-version={model.version}>
     <p className="reading-main-route-identity"><strong>{caseName || "当前档案"}</strong><span>{model.range.label}</span></p>
-    <p className="reading-main-route-kicker">本次主判断</p>
-    <h2 id={`${id}-heading`}>{needsInput ? "这份资料还不能确定一条走势" : model.headline}</h2>
-    <div className="reading-main-route-summary">{needsInput
-      ? <p>{missingSex ? "出生性别未填写。补上这项资料，就能按所选规则确定各阶段的先后顺序。" : "现有资料给出了两种可能的阶段顺序。请先核对出生资料和排盘规则。"}</p>
-      : model.summary.map((line, n) => <p key={n}>{line}</p>)}</div>
+    <div className="reading-main-route-summary">
+      <h2 id={`${id}-heading`}>{needsInput ? "这份资料还不能确定一条走势" : model.status === "ready" && opening ? opening : model.headline}</h2>
+      {needsInput ? <p>{missingSex ? "出生性别未填写。补上这项资料，就能按所选规则确定各阶段的先后顺序。" : "现有资料给出了两种可能的阶段顺序。请先核对出生资料和排盘规则。"}</p>
+        : (model.status === "ready" ? otherTopics : model.summary).map((line, n) => <p key={n}>{line}</p>)}
+    </div>
+    {model.status === "ready" && gaps.length > 0 ? <p className="reading-main-route-note">所选范围内有些时段还没有解读，日期见下方。</p> : null}
     {model.assumption ? <p className="reading-main-route-assumption">{model.assumption}</p> : null}
     {needsInput && editHref ? <AppLink className="primary-action" href={missingSex ? `${editHref}?focus=sex` : editHref}>补充资料</AppLink> : null}
     {needsInput ? <details className="reading-main-route-branches"><summary>专业查看 · 比较两种假设</summary>
@@ -80,6 +82,7 @@ export function ReadingMainRouteCard({ model, caseName, range, years, editHref, 
       </select></label> : null}
     </div>
     <details className="reading-main-route-evidence"><summary>为什么这样判断 · 条件与依据</summary>
+      {model.status === "ready" ? <section><h4>{model.range.label}的综合判断</h4><p>{model.headline}</p></section> : null}
       {model.nextTurningPoint ? <p>排盘规则在 {time(model.nextTurningPoint.atInstant)}（北京时间）切换。这一时刻用来划分解读范围，现实中的事情没有对应的确定发生时间。</p> : null}
       {model.keyCondition ? <section><h4>关键条件原句</h4><p>{model.keyCondition}</p></section> : null}
       {model.domainNotes.length ? <details><summary>同一范围的事业、收入与感情</summary>{model.domainNotes.map(note => <section key={note.conclusionId}>

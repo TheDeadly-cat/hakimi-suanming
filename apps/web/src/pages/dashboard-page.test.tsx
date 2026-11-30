@@ -162,7 +162,7 @@ describe("DashboardPage", () => {
     expect(input.explanationIndex?.sourceSnapshot.caseId).toBe(original.caseRecord.id);
     expect(new Set(input.explanationIndex!.conclusions.filter(item => item.scope.year === selectedYear && item.scope.level === "year")
       .map(item => item.domain))).toEqual(new Set(["career", "wealth", "relationship"]));
-    expect(screen.getByRole("heading", { name: result.headline })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: result.summary[0] })).toBeTruthy();
     const card = document.querySelector(".reading-main-route")!;
     expect(card.compareDocumentPosition(document.querySelector(".dashboard-overview-tools")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(card.compareDocumentPosition(document.querySelector(".dashboard-grid")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -176,7 +176,11 @@ describe("DashboardPage", () => {
         && item.scope.startInstant === first.startInstant && item.scope.endExclusiveInstant === first.endExclusiveInstant
         && item.scope.branchId === first.branchId && item.origin === "calculated").map(readAnnualLifeHeading).filter(Boolean);
       expect(actualHeadings.length).toBeGreaterThan(0);
-      for (const heading of actualHeadings) expect(card.querySelector(".reading-main-route-summary")!.textContent).toContain(heading);
+      for (const heading of actualHeadings) {
+        const originalOrDated = heading!.replace(/^工作上，这段时间/u, "工作上");
+        expect(card.querySelector(".reading-main-route-summary")!.textContent).toContain(originalOrDated);
+      }
+      expect(result.summary[0]).not.toMatch(/月起，工作上，这段时间/u);
       expect(result.summary.join(" ")).not.toMatch(/收入(?:阻力|压力)|感情(?:看不清|信息不足)/);
     }
     expect(allMonths.length).toBeGreaterThan(0);
@@ -280,15 +284,14 @@ describe("DashboardPage", () => {
     expect(screen.queryByRole("link", { name: "继续阅读这份解读" })).toBeNull();
   });
 
-  it("空工作台首先只提供建立档案的主动作，演示为次动作且CSV留在专业层", async () => {
+  it("空工作台首先提供只读示例，个人建档另有入口，CSV留在专业层", async () => {
     render(<DashboardPage />);
 
-    expect(await screen.findByRole("heading", { name: "建立你的第一张命盘" })).toBeTruthy();
-    const start = screen.getByRole("link", { name: "建立我的档案" });
-    expect(start.getAttribute("href")).toBe("/new");
+    expect(await screen.findByRole("heading", { name: "八字能看些什么？" })).toBeTruthy();
+    const start = screen.getByRole("link", { name: "先看一个例子" });
+    expect(start.getAttribute("href")).toBe("/example");
     expect(screen.getAllByRole("link").filter(link => link.classList.contains("primary-action"))).toEqual([start]);
-    expect(screen.getByRole("link", { name: "载入演示值" }).getAttribute("href")).toBe("/new?demo=1");
-    expect(screen.getByRole("link", { name: "载入演示值" }).classList.contains("secondary-action")).toBe(true);
+    expect(screen.getByRole("link", { name: "用我的出生资料" }).getAttribute("href")).toBe("/new");
     expect(screen.getByRole("link", { name: /CSV/ }).closest("details")!.open).toBe(false);
     expect(start.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByText("资料管理与专业工具"));
@@ -297,18 +300,38 @@ describe("DashboardPage", () => {
     expect(await screen.findByText("在专业研究检索中保存常用条件后，会出现在这里。")).toBeTruthy();
   });
 
+  it("示例直接展示可切换专题的解读，不建立档案或改动上次阅读位置", async () => {
+    const { default: ExampleReadingPage } = await import("./example-reading-page");
+    const previous = "读者自己的阅读位置";
+    window.sessionStorage.setItem(READING_NAVIGATION_STORAGE_KEY, previous);
+    const readNotes = vi.spyOn(researchRepository, "listResearchNotesByCase");
+    render(<ExampleReadingPage />);
+    expect(screen.getByRole("heading", { name: "示例解读" })).toBeTruthy();
+    const income = await screen.findByRole("button", { name: "收入" }, { timeout: 45_000 });
+    expect(document.querySelector(".reading-main-route")?.textContent).toContain("小林（示例）");
+    fireEvent.click(income);
+    expect(await screen.findByRole("heading", { name: /年 · 财运/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "用我的出生资料" }).getAttribute("href")).toBe("/new");
+    expect(screen.queryByRole("button", { name: /保存当前阅读范围/ })).toBeNull();
+    expect(document.querySelector('a[href^="/cases/"]')).toBeNull();
+    expect(window.sessionStorage.getItem(READING_NAVIGATION_STORAGE_KEY)).toBe(previous);
+    expect(await caseRepository.database.cases.count()).toBe(0);
+    expect(readNotes).not.toHaveBeenCalled();
+  }, 60_000);
+
   it("案例索引读取失败时首页先显示恢复入口，确认重读为空后才开放首次建档", async () => {
     vi.spyOn(caseRepository, "listResearchSubjectsPage").mockRejectedValueOnce(new Error("synthetic index unavailable"));
     render(<DashboardPage />);
     const unavailable = await screen.findByRole("region", { name: "资料暂时打不开" });
     expect(unavailable.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "建立你的第一张命盘" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "建立我的档案" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "八字能看些什么？" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "用我的出生资料" })).toBeNull();
+    expect(within(unavailable).getByRole("link", { name: "先看一个例子" }).getAttribute("href")).toBe("/example");
     const retry = within(unavailable).getByRole<HTMLButtonElement>("button", { name: "重试" });
     await waitFor(() => expect(retry.disabled).toBe(false));
     fireEvent.click(retry);
-    expect(await screen.findByRole("heading", { name: "建立你的第一张命盘" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "建立我的档案" }).getAttribute("href")).toBe("/new");
+    expect(await screen.findByRole("heading", { name: "八字能看些什么？" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "用我的出生资料" }).getAttribute("href")).toBe("/new");
   });
 
   it("旧保存视图只显示待审核迁移并保持精确 UUID 路由", async () => {

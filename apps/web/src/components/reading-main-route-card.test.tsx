@@ -110,7 +110,8 @@ describe("ReadingMainRouteCard", () => {
     expect(condition.closest("details")).toBeNull();
     expect(condition.closest("[hidden]")).toBeNull();
     expect(screen.getByText("为什么这样判断 · 条件与依据").closest("details")!.open).toBe(false);
-    expect(screen.getByRole("heading", { name: model.headline })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: model.summary[0] })).toBeTruthy();
+    expect(screen.getByText(model.headline, { selector: "p" }).closest("details")).toHaveProperty("open", false);
     expect(screen.getByText("合成甲的档案")).toBeTruthy();
   });
 

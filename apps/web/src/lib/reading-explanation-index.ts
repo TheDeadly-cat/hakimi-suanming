@@ -4,7 +4,7 @@ import type { RevisionRecord } from "@hakimi/contracts";
 import { canonicalStringify } from "@hakimi/integrity";
 import type { BaziPreliminaryAssessment, PreliminarySource } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
 import { OUTLOOK_CLASSICAL_SOURCES, OUTLOOK_CLASSICAL_SOURCES_VERSION } from "../../../../packages/bazi-interpretation/src/outlook-classical-sources";
-import type { BriefReadingReport } from "./brief-reading-report";
+import type { BriefReadingReport, BriefReadingYearDomain } from "./brief-reading-report";
 import type { LocalReadingSynthesis } from "./local-reading-synthesis";
 import type { ConcreteLifeSentence, ConcretePeriodFact } from "./concrete-period-prose";
 import { lookupConditionalContentRule, type ConditionalContentAssessment } from "./conditional-content-rules";
@@ -110,6 +110,43 @@ function sourceNotes(sentences: readonly ConcreteLifeSentence[]): string[] {
 // it attached to this exact conclusion instead of cutting its first sentence
 // (which could drop a qualification). Historical indexes keep their own text.
 const liveAnnualHeadings = new WeakMap<ReadingConclusion, { heading: string; binding: string }>();
+// These short readings apply to the adult career headings of the supported
+// annual producer. Keep its original text for the evidence panel and exports.
+const workHeadings: Readonly<Record<string, string>> = {
+  "职责提升与工作变动都值得留意": "工作安排可能会变，也可能有更重要的事交给你。",
+  "地位、授权或重要职责有发展机会": "工作上，有些更重要的事可能会交给你负责。",
+  "工作环境、岗位或业务方式可能调整": "工作上，做的事或做事的方式可能会变。",
+  "职责、考核与职业位置更突出": "工作上，要多留意自己负责什么、按什么标准交差。",
+  "责任压力与发展空间需要重新平衡": "手头的事可能一下子多起来，做起来也更费劲。",
+  "发展更受组织支持与成果认可制约": "工作能不能往下做，要看有没有人支持、做出来的东西能不能得到认可。",
+  "专业路线和工作方式需要取舍": "原来做事的方法，可能得按手头的工作调一调。",
+  "自主承担与同业竞争更突出": "工作上可能得自己拿主意，也可能有人和你争同一件事。",
+  "合作竞争与业务份额更突出": "跟人合作时，谁负责哪一块、做完怎么算，可能要谈清楚。",
+  "稳住专业产出与现有业务": "这段时间，先把已经接下的活做好。",
+  "能力表现与组织要求容易不一致": "你想换个做法，但对方要的可能还是原来那一套。",
+  "已有业务兑现与职业落实是重点": "已经接下的活，做完还得等对方确认。",
+  "外部机会与实际承接能力要匹配": "可能有人来找你合作，接不接得下，要看手头忙不忙。",
+  "能力和成果另有辅助发挥空间": "之前做过的东西，这段时间也可能用得上。",
+  "更利于凭能力和成果争取发展": "你做得好的事，这段时间可能有更多机会用上。",
+  "外部需求和业务机会更突出": "这段时间可能有人来找你做事，或是谈一份新合作。",
+  "已有业务的确认与落地更突出": "先前谈过的工作，这段时间有机会定下来。",
+  "任务与必要支持有协调空间": "手头的工作有机会得到帮助，做起来可能会顺一些。",
+  "发展关键在任务与必要支持能否衔接": "手头多了事，能用上的帮助可能跟不上。",
+  "任务与必要支持的配合仍有取舍": "有些事有人能帮忙，有些还得自己取舍。",
+  "任务与必要支持的衔接是当前议题": "手头的事怎么做，要看能得到哪些帮助。",
+  "任务与必要支持能否衔接尚待条件": "手头这件事能不能做成，还得看需要的帮助能不能到位。",
+  "专业资历与组织支持是重点": "这段时间会用到以往的经验，也要看身边的人能帮上什么忙。",
+  "专业路线与工作适配是重点": "你熟悉的做法是否合适，要看现在这份工作需要什么。",
+  "职责、考核与正式安排是重点": "工作上，要留意分到哪些事、做完由谁来确认。",
+  "集中任务与责任要求是重点": "工作上，要先理清哪些事需要你负责。",
+};
+function annualWorkHeading(domain: BriefReadingYearDomain): string | undefined {
+  if (domain.domain !== "career" || domain.title !== "事业") return undefined;
+  if (domain.headline === "职责、考核与职业位置更突出" && domain.verdict.direction === "pressured") {
+    return "工作上，这段时间要担的责任可能更多，做事也更费劲。";
+  }
+  return Object.hasOwn(workHeadings, domain.headline) ? workHeadings[domain.headline] : undefined;
+}
 const annualHeadingBinding = (item: ReadingConclusion) => canonicalStringify([item.stableId, item.domain, item.scope,
   item.origin, item.direction, item.text, item.sourceSubjects, item.sourceVersions]);
 export function readAnnualLifeHeading(conclusion: ReadingConclusion): string | undefined {
@@ -224,10 +261,8 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
     for (const domain of segment.domains) {
       const key = `year:${branch.id}:${year.year}:${segment.id}:${domain.domain}`;
       if (domain.origin !== "personal" && report.plainReading!.outlook.version === "hakimi.plain-ten-year-reading/0.4.1") {
-        const duties = domain.domain === "career" && domain.title === "事业" && domain.verdict.direction === "pressured"
-          && domain.headline === "职责、考核与职业位置更突出";
-        const heading = duties ? "工作上，这段时间要担的责任可能更多，做事也更费劲。"
-          : readAnnualRelationshipHeading(domain, scope, input.generatedAt) ?? readAnnualMoneyHeading(domain, scope) ?? domain.headline;
+        const heading = annualWorkHeading(domain) ?? readAnnualRelationshipHeading(domain, scope, input.generatedAt)
+          ?? readAnnualMoneyHeading(domain, scope) ?? domain.headline;
         if (heading && !/(?:支内|食神|伤官|七杀|官杀|透干|财星|正印|偏印|比肩|劫财|正官|[格命]局|救应|调候|顺逆)/u.test(heading)) {
           annualHeadings.set(`${revision.id}/${key}`, heading);
         }

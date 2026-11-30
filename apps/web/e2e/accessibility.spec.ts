@@ -130,7 +130,7 @@ test("桌面与安卓宽度的核心研究闭环满足 WCAG A/AA 自动门并保
   });
   page.on("pageerror", (error) => consoleProblems.push(`pageerror: ${error.message}`));
 
-  await openPage(page, "/", /建立你的第一张命盘/);
+  await openPage(page, "/", /八字能看些什么？/);
   await page.keyboard.press("Tab");
   const skipLink = page.getByRole("link", { name: "跳到主要内容" });
   await expect(skipLink).toBeFocused();

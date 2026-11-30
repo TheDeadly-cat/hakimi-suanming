@@ -55,7 +55,8 @@ describe("frozen multi-year main-route snapshot", () => {
     const report = await build({ range }), encoded = await encodeMainRouteReadingReport(report), packed = await packReadingSnapshot(encoded, { forceEnvelope: true });
     const reopened = await decodeMainRouteReadingReport(await unpackReadingSnapshot(packed));
     expect(reopened).toEqual(report); expect(reopened!.scope.requestedEndYear).toBe(range === "three_years" ? 2028 : 2035);
-    expect(reopened!.model.summary[0]).toContain("先看整体节奏");
+    expect(reopened!.model.summary[0]).toContain("办事可能比平时费劲。");
+    expect(reopened!.reading.indexOf(reopened!.model.summary[0]!)).toBeLessThan(reopened!.reading.indexOf(reopened!.model.headline));
     expect(reopened!.model.keyConditionPlain).toBe("原先能借上的力，现在未必借得上。");
     expect(new Set(reopened!.model.stages.flatMap(item => item.yearLinks.map(link => link.year))).size).toBe(range === "three_years" ? 3 : 10);
     if (range === "ten_years") expect(reopened!.model.stages.length).toBeGreaterThan(3);
@@ -67,6 +68,17 @@ describe("frozen multi-year main-route snapshot", () => {
     if (actions) expect(Object.isFrozen(actions)).toBe(false);
     expect(await encodeMainRouteReadingReport(reopened!)).toBe(encoded); expect(bytes(encoded)).toBeLessThan(8 * 1024 * 1024);
     await expect(decodeReadingReportBundle(encoded)).rejects.toThrow();
+  });
+
+  it("keeps the saved wording and original export order of the previous presentation", async () => {
+    const saved = clone(await build());
+    saved.model.version = saved.source.presentationVersion = "hakimi.main-route-reading/0.2.1";
+    saved.model.sourceVersions[0] = saved.model.version;
+    saved.model.summary = ["这段先看整体节奏。"];
+    await rehash(saved);
+    const reopened = await decodeMainRouteReadingReport(await encodeMainRouteReadingReport(saved));
+    expect(reopened!.reading).toBe(saved.reading);
+    expect(reopened!.reading).toContain(["## 保存时的主判断", saved.model.headline, saved.model.summary[0]].join("\n"));
   });
 
   it("preserves same-year segments, a missing interval and a missing year without filling gaps", async () => {
