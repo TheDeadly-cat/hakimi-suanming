@@ -22,6 +22,9 @@
   display: block; color: var(--reading-ink); font: 600 clamp(2.1rem, 4vw, 3.25rem)/1.35 var(--reading-serif);
 }
 .reading-main-route[data-range="year"] { border: 0; padding-bottom: 4px; }
+.reading-jump-to-pillars { display: inline-block; color: var(--reading-jade); padding: 4px 0; font-size: .92rem; text-underline-offset: .2em; }
+.reading-birth-chart-target { scroll-margin-top: 60px; }
+.reading-birth-chart-target:focus-visible { outline: 2px solid var(--reading-jade); outline-offset: 4px; }
 .reading-annual-domains { display: grid; gap: 20px; margin: 22px 0 32px; }
 .reading-explanation-workbench .reading-annual-domain > :is(button,p) {
   display: grid; justify-items: start; gap: 4px; width: fit-content; max-width: 100%;
@@ -30,6 +33,11 @@
 .reading-annual-domain > button:hover strong { text-decoration: underline; text-underline-offset: 4px; }
 .reading-annual-domains strong { display: inline-flex; align-items: center; gap: 2px; color: var(--reading-jade); font: 600 .9rem/1.55 var(--font-body, sans-serif); }
 .reading-annual-domains span { color: var(--reading-ink); font: 500 clamp(1.1rem, 2vw, 1.34rem)/1.75 var(--reading-serif); white-space: pre-line; overflow-wrap: anywhere; }
+.reading-annual-explanation, .reading-main-route-summary .reading-annual-explanation {
+  margin: 6px 0; color: var(--reading-ink, var(--ink-900)); font: 400 1.04rem/1.85 var(--reading-serif, var(--font-editorial));
+  overflow-wrap: anywhere;
+}
+.reading-annual-explanation small { display: block; margin-bottom: 3px; font: 400 .85rem/1.6 var(--font-body, sans-serif); }
 .reading-annual-basis { margin-top: 3px; font: 400 1rem/1.7 var(--font-body, sans-serif); overflow-wrap: anywhere; }
 .reading-annual-basis summary { width: fit-content; padding-block: 5px; cursor: pointer; font-size: .9rem; color: var(--reading-jade, var(--jade-750)); }
 .reading-annual-basis > div > p, .reading-annual-basis > p { margin: 6px 0 10px; }

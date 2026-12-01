@@ -85,9 +85,19 @@ test("从首页示例看日柱带桃花，点开十神看它在这张盘里的�
   await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
   const stars = page.getByRole("button", { name: "桃花与红艳煞", exact: true });
   await expect(stars).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("link", { name: /看四柱和神煞/ }).click();
   const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  await expect(natal.getByRole("heading", { name: "出生时的命盘" })).toBeInViewport();
   await expect(natal).toContainText("辛巳");
+  const horse = natal.getByRole("button", { name: "日柱辛巳的驿马" });
+  await horse.focus();
+  await page.keyboard.press("Enter");
+  const horseReading = natal.getByRole("region", { name: "日柱辛巳的驿马" });
+  await expect(horseReading).toContainText("年柱乙亥");
+  await expect(horseReading).toContainText("日柱是辛巳");
+  await expect(horseReading).toContainText("换环境");
   await natal.getByRole("button", { name: "四柱、阴阳与五行", exact: true }).click();
+  await expect(horseReading).toBeHidden();
   await expect(natal.getByRole("region", { name: "四柱、阴阳与五行" })).toContainText("日主");
   await natal.getByRole("button", { name: "干支的合冲刑害", exact: true }).click();
   const relations = natal.getByRole("region", { name: "干支的合冲刑害" });
@@ -122,6 +132,13 @@ test("小林三项年度解读各有自己的依据，换年会换到新一年�
   await page.clock.setFixedTime(new Date("2026-08-15T08:00:00Z"));
   await page.goto("/example");
   const reader = page.locator(".reading-main-route");
+  const explanations = reader.locator(".reading-annual-explanation");
+  await expect(explanations).toHaveCount(3);
+  await expect(explanations.nth(0)).toBeVisible();
+  await expect(explanations.nth(0)).toContainText("正官");
+  await expect(explanations.nth(1)).toContainText("偏财");
+  await expect(explanations.nth(2)).toContainText("夫妻宫");
+  await expect(reader.locator(".reading-annual-basis[open]")).toHaveCount(0);
   const work = reader.locator("details").filter({ has: page.getByText("看工作依据", { exact: true }) }).first();
   await work.locator(":scope > summary").click();
   await expect(work).toContainText(/辛.*阴金/);
@@ -145,12 +162,16 @@ test("当年报告一次保存，重新打开仍有当时的工作、收入和�
   const year = await overview.getByLabel("起始年份").inputValue();
   const topics = ["工作", "收入", "感情"];
   const reading: string[] = [];
+  const explanations: string[][] = [];
   const reasons: string[][] = [];
   for (const name of topics) {
     const row = overview.getByRole("button", { name, exact: true });
     const sentence = await row.locator("span").first().innerText();
     await expect(row).toHaveAccessibleDescription(sentence);
     reading.push(sentence);
+    const paragraphsInReport = row.locator("..").locator(".reading-annual-explanation");
+    await expect(paragraphsInReport.first()).toBeVisible();
+    explanations.push(await paragraphsInReport.allTextContents());
     const toggle = overview.getByText(`看${name}依据`, { exact: true });
     await toggle.click();
     const paragraphs = toggle.locator("..").locator(":scope > div > p");
@@ -166,6 +187,7 @@ test("当年报告一次保存，重新打开仍有当时的工作、收入和�
   for (const [i, line] of reading.entries()) {
     await expect(saved.getByText(`${topics[i]}：${line}`, { exact: true })).toBeVisible();
     const toggle = saved.getByText(`当时的${topics[i]}依据`, { exact: true });
+    await expect(toggle.locator("../..").locator(".reading-annual-explanation")).toHaveText(explanations[i]!);
     await toggle.click();
     await expect(toggle.locator("..").locator(":scope > div > p")).toHaveText(reasons[i]!);
   }
@@ -198,7 +220,7 @@ test("保存自己的完整报告，重新打开后从目录找到当时的桃�
   await resume.click();
   const nav = next.getByRole("navigation", { name: "通读报告章节" });
   const reader = next.getByRole("article", { name: "已保存的通读报告" });
-  for (const title of ["四柱、阴阳与五行", "出生盘里的干支关系", "出生盘里的桃花和红艳", "本盘的十神"]) {
+  for (const title of ["四柱、阴阳与五行", "四柱里的神煞", "出生盘里的干支关系", "出生盘里的桃花和红艳", "本盘的十神"]) {
     await nav.getByRole("link", { name: title, exact: true }).click();
     await expect(reader.getByRole("heading", { name: title, exact: true })).toBeFocused();
   }

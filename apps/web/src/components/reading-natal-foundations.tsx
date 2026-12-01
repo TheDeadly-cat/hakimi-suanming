@@ -5,21 +5,20 @@ import { readNatalPillars } from "../lib/natal-chart-pillars";
 import { natalRelationExample, natalRelationScope, readNatalRelations } from "../lib/natal-chart-relations";
 
 export function ReadingNatalPillars({ revision, guidance }: { revision: RevisionRecord; guidance?: NatalUsefulGuidance }) {
-  const reading = readNatalPillars(revision);
+  const reading = readNatalPillars(revision, guidance);
   if (!reading) return <p>这份资料的四柱与五行暂时无法核对。</p>;
-  const binding = guidance?.sourceBinding;
-  const bound = binding?.revisionId === revision.id && binding.chartResultHash === revision.manifest.resultHash
-    && binding.includeHour === (reading.rows.length === 4) ? guidance : undefined;
+  const bound = reading.guidance;
   return <div className="reading-natal-foundations">
     <h4>先找日主</h4><p>{reading.day}</p><p>{reading.example}</p>
-    <p>{reading.month}</p>
+    {reading.scene && <p>{reading.scene}</p>}
+    <h4>出生的月份为什么重要？</h4><p>{reading.month}</p>{reading.season && <p>{reading.season}</p>}
     <h4>每个字属什么五行？</h4><p>{reading.counts}</p>
     <dl>{reading.rows.map(row => <div key={row.label}>
       <dt>{row.label} · {row.ganZhi}</dt>
       <dd>{row.stem}，{row.branch}。{row.ganZhi[1]}中藏{row.hidden}。</dd>
     </div>)}</dl>
     {bound && <details><summary>看这张盘的取用、强弱和调候</summary>
-      <h4>取用</h4><p>{bound.answer.summary}</p>
+      <h4>取用</h4>{reading.useful && <p>{reading.useful}</p>}<p>{bound.answer.summary}</p>
       <h4>日主强弱</h4><p>{bound.balanceText}</p>
       <h4>出生季节的影响（调候）</h4><p>{bound.seasonalText}</p>
     </details>}

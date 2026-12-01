@@ -141,6 +141,7 @@ function renderFrozen(report: Pick<ScopedReadingReport, "scope" | "source" | "cr
       lines.push(literal.plainTitle, literal.explanation, ...literal.conditions.map(value => `${currentConditions ? "条件与限制" : "成立条件"}：${value}`),
         ...literal.limitations.map(value => `限制：${value}`), ...literal.unknowns.map(value => `未定：${value}`), literal.observationQuestion);
     } else lines.push(presentation.literal.scopeLabel, presentation.literal.domainLabel, presentation.literal.meaning, `条件与限制：${presentation.literal.condition}`);
+    if (conclusion.evidence.annualExplanation) lines.push("", "### 当时的讲解", conclusion.evidence.annualExplanation);
     lines.push("", "### 保存时的完整原文", conclusion.text, "", "### 原结论条件与限制", ...unique([
       ...conclusion.evidence.ruleApplications.flatMap(rule => rule.limitations.map(raw => currentConditions
         && supportsFrozenPlainConditions(conclusion.sourceVersions) && supportsFrozenPlainConditions(report.index.sourceSnapshot.sourceVersions)

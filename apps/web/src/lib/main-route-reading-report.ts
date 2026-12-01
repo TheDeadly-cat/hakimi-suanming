@@ -153,7 +153,7 @@ export function describeMainRouteReadingReport(report: Pick<MainRouteReadingRepo
   lines.push("", "## 缺口与条件", ...model.gaps.flatMap(item => [`${item.year}年：${item.message}`, `${item.startInstant ?? "未确定起点"} 至 ${item.endExclusiveInstant ?? "未确定终点"}`, ...item.conditions]), ...model.conditions,
     "", "## 领域原文", ...model.domainNotes.flatMap(item => [`${item.target.year}年 · ${item.domainLabel} · ${item.directionLabel}`,
       `${item.target.startInstant} 至 ${item.target.endExclusiveInstant}前`, item.text, ...item.conditions, `结论编号：${item.conclusionIds.join("、")}`]),
-    "", "## 原结论及引用", ...report.index.conclusions.flatMap(item => [item.label, item.text, ...item.evidence.facts, ...item.evidence.support,
+    "", "## 原结论及引用", ...report.index.conclusions.flatMap(item => [item.label, ...(item.evidence.annualExplanation ? [item.evidence.annualExplanation] : []), item.text, ...item.evidence.facts, ...item.evidence.support,
       ...item.evidence.limits, ...item.evidence.unknowns, ...item.evidence.ruleApplications.flatMap(rule => [rule.title, rule.decision, ...rule.support, ...rule.limitations])]),
     ...unique([...report.index.sources, ...report.evidence.sources].map(item => `${item.title}\n${item.locator}\n${item.url}\n${item.excerpt}\n${item.interpretation}`)),
     "", "## 保存时的限制", ...model.limitations, "", "本快照保留上述保存时文字、完整阶段与依据；再次打开不会按当前规则重算或覆盖。未纳入月份和其他顺逆路径。");

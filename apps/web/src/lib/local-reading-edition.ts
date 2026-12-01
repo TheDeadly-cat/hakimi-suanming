@@ -24,6 +24,7 @@ import { buildBriefReadingReport, type BriefReadingReport } from "./brief-readin
 import { appendReadingExplanationIndex, buildReadingExplanationIndex } from "./reading-explanation-index";
 import { buildReadingRelationshipStarsMarkdown } from "./natal-relationship-stars";
 import { natalPillarsMarkdown } from "./natal-chart-pillars";
+import { natalPillarStarsMarkdown } from "./natal-pillar-stars";
 import { natalRelationsMarkdown } from "./natal-chart-relations";
 import { formatTenGodChartReadingMarkdown } from "./ten-god-chart-reading";
 
@@ -584,7 +585,8 @@ export function buildLocalReadingReport(assessment: BaziPreliminaryAssessment, a
   }));
   if(!brief)return detailed;
   const chartReading = extras.sourceRevision ? [
-    natalPillarsMarkdown(extras.sourceRevision),
+    natalPillarsMarkdown(extras.sourceRevision, extras.comprehensive?.usefulGuidance),
+    natalPillarStarsMarkdown(extras.sourceRevision),
     natalRelationsMarkdown(extras.sourceRevision),
     buildReadingRelationshipStarsMarkdown(extras.sourceRevision),
     formatTenGodChartReadingMarkdown(extras.sourceRevision, extras.comprehensive?.usefulGuidance)

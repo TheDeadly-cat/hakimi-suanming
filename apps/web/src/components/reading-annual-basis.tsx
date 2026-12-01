@@ -53,9 +53,13 @@ function BasisText({ conclusion, index }: { conclusion: ReadingConclusion; index
 
 export function ReadingAnnualBasis({ conclusion, index, label }: { conclusion: ReadingConclusion; index?: Sources; label?: string }) {
   if (conclusion.scope.level !== "year" || !Object.hasOwn(labels, conclusion.domain)) return null;
-  return <BasisDisclosure label={label ?? `看${labels[conclusion.domain as Domain]}依据`} key={conclusion.stableId}>
-    <BasisText conclusion={conclusion} index={index} />
-  </BasisDisclosure>;
+  return <>
+    {conclusion.origin !== "personal" && conclusion.evidence.annualExplanation &&
+      <p className="reading-annual-explanation">{conclusion.evidence.annualExplanation}</p>}
+    <BasisDisclosure label={label ?? `看${labels[conclusion.domain as Domain]}依据`} key={conclusion.stableId}>
+      <BasisText conclusion={conclusion} index={index} />
+    </BasisDisclosure>
+  </>;
 }
 
 export function ReadingAnnualDomainBasis({ model, index, domain, label }: {
@@ -67,19 +71,26 @@ export function ReadingAnnualDomainBasis({ model, index, domain, label }: {
     && source.chartResultHash === sourceBinding.chartResultHash && source.includeHour === sourceBinding.includeHour
     && source.ruleProfileDigest === sourceBinding.ruleProfileDigest;
   const periods = model.stages.filter(stage => stage.branchId === branchId).flatMap(stage => stage.yearLinks.filter(link => link.year === year));
-  return <BasisDisclosure label={label ?? `看${labels[domain]}依据`} key={`${sourceBinding.revisionId}/${year}/${branchId}/${domain}`}>
-    {!periods.length && <p>这份报告没有记下这一年的分段依据。</p>}
-    {periods.map(period => {
-      const note = model.domainNotes.find(item => item.domain === domain && item.target.year === year && item.target.branchId === branchId
-        && item.target.startInstant === period.startInstant && item.target.endExclusiveInstant === period.endExclusiveInstant);
-      const conclusion = matches && note ? index.conclusions.find(item => item.stableId === note.conclusionId
-        && item.origin === "calculated" && item.domain === domain && item.text === note.text && item.scope.level === "year"
-        && item.scope.year === year && item.scope.branchId === branchId && item.scope.startInstant === period.startInstant
-        && item.scope.endExclusiveInstant === period.endExclusiveInstant) : undefined;
-      return <div key={period.startInstant}>
-        {periods.length > 1 && <h4>{readableTime(period.startInstant)} 起，至 {readableTime(period.endExclusiveInstant)} 前（北京时间）</h4>}
-        {conclusion ? <BasisText conclusion={conclusion} index={index} /> : <p>这份报告没有记下这段的{labels[domain]}依据。</p>}
-      </div>;
-    })}
-  </BasisDisclosure>;
+  const segments = periods.map(period => {
+    const note = model.domainNotes.find(item => item.domain === domain && item.target.year === year && item.target.branchId === branchId
+      && item.target.startInstant === period.startInstant && item.target.endExclusiveInstant === period.endExclusiveInstant);
+    const conclusion = matches && note ? index.conclusions.find(item => item.stableId === note.conclusionId
+      && item.origin === "calculated" && item.domain === domain && item.text === note.text && item.scope.level === "year"
+      && item.scope.year === year && item.scope.branchId === branchId && item.scope.startInstant === period.startInstant
+      && item.scope.endExclusiveInstant === period.endExclusiveInstant) : undefined;
+    return { period, conclusion };
+  });
+  return <>
+    {segments.map(({ period, conclusion }) => conclusion?.evidence.annualExplanation && <p className="reading-annual-explanation" key={period.startInstant}>
+      {segments.length > 1 && <small>{readableTime(period.startInstant)} 起，至 {readableTime(period.endExclusiveInstant)} 前（北京时间）</small>}
+      {conclusion.evidence.annualExplanation}
+    </p>)}
+    <BasisDisclosure label={label ?? `看${labels[domain]}依据`} key={`${sourceBinding.revisionId}/${year}/${branchId}/${domain}`}>
+      {!segments.length && <p>这份报告没有记下这一年的分段依据。</p>}
+      {segments.map(({ period, conclusion }) => <div key={period.startInstant}>
+          {segments.length > 1 && <h4>{readableTime(period.startInstant)} 起，至 {readableTime(period.endExclusiveInstant)} 前（北京时间）</h4>}
+          {conclusion ? <BasisText conclusion={conclusion} index={index} /> : <p>这份报告没有记下这段的{labels[domain]}依据。</p>}
+        </div>)}
+    </BasisDisclosure>
+  </>;
 }

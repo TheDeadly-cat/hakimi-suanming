@@ -10,7 +10,7 @@ import { buildReadingAnnualEvents } from "./local-annual-event-record";
 import { buildReadingAnnualLifeStories } from "./annual-life-story";
 import { buildReadingSynthesis } from "./local-reading-synthesis";
 import { buildBriefReadingReport } from "./brief-reading-report";
-import { buildReadingExplanationIndex } from "./reading-explanation-index";
+import { appendReadingExplanationIndex, buildReadingExplanationIndex, readReadingExplanationIndex, validateReadingExplanationIndex } from "./reading-explanation-index";
 import { exampleBirthInput } from "./example-birth-input";
 
 it("traces the public example through its three annual conclusions", async () => {
@@ -40,4 +40,26 @@ it("traces the public example through its three annual conclusions", async () =>
   expect(facts("relationship")).toContain("没有记到丙午年的午与巳有这两种关系");
   expect(facts("relationship")).toContain("较长时期的背景：同段辛巳大运");
   expect(facts("relationship")).not.toContain("对该分支增加阻碍或负荷");
+  const explanation = (domain: string) => conclusions.find(item => item.domain === domain)!.evidence.annualExplanation;
+  expect(explanation("career")).toContain("谁负责、按什么要求交差");
+  expect(explanation("career")).toContain("举个例子");
+  expect(explanation("wealth")).toMatch(/年干乙是偏财.*月干甲是正财/u);
+  expect(explanation("wealth")).toContain("多接一份活，报酬还照旧");
+  expect(explanation("relationship")).toMatch(/年支亥和巳相冲.*出生时就有/u);
+  expect(explanation("relationship")).toContain("2026年的午");
+  const saved = readReadingExplanationIndex(appendReadingExplanationIndex("", index))!;
+  const handover = index.conclusions.filter(item => item.scope.year === 2028 && item.domain === "wealth");
+  expect(handover).toHaveLength(2);
+  for (const item of handover) {
+    expect(item.evidence.annualExplanation).toContain("劫财");
+    expect(item.evidence.annualExplanation).toContain("垫了材料费");
+    expect(item.evidence.annualExplanation).not.toContain("正印");
+  }
+  expect(saved.conclusions.map(item => item.evidence.annualExplanation)).toEqual(index.conclusions.map(item => item.evidence.annualExplanation));
+  const older = structuredClone(index);
+  for (const item of older.conclusions) delete item.evidence.annualExplanation;
+  expect(readReadingExplanationIndex(appendReadingExplanationIndex("", older))!.conclusions.every(item => item.evidence.annualExplanation === undefined)).toBe(true);
+  const edited = structuredClone(index);
+  edited.conclusions.find(item => item.evidence.annualExplanation)!.origin = "personal";
+  expect(() => validateReadingExplanationIndex(edited)).toThrow("年度讲解与结论范围不符");
 });

@@ -1,16 +1,18 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { calculateChart } from "@hakimi/bazi-core";
 import { storedRevisionRecordSchema } from "@hakimi/contracts";
 import { WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
 import { describe, expect, it } from "vitest";
 import { exampleBirthInput } from "../lib/example-birth-input";
 import { natalPillarsMarkdown } from "../lib/natal-chart-pillars";
+import { natalPillarStarsMarkdown, readNatalPillarStars } from "../lib/natal-pillar-stars";
 import { natalRelationsMarkdown, readNatalRelations } from "../lib/natal-chart-relations";
 import { ReadingChartTopics } from "./reading-chart-topics";
 import { ReadingReportText } from "./reading-report-text";
 
-async function fixture(date: string) {
-  const result = await calculateChart({ ...exampleBirthInput, date }, WORKING_DEFAULT_RULE_PROFILE);
+async function fixture(date: string, time: string = exampleBirthInput.time) {
+  const result = await calculateChart({ ...exampleBirthInput, date, time }, WORKING_DEFAULT_RULE_PROFILE);
   return storedRevisionRecordSchema.parse({ ...result, schemaVersion: "1.0.0", id: crypto.randomUUID(),
     caseId: crypto.randomUUID(), revisionNumber: 1, createdAt: "2026-12-01T12:00:00Z" });
 }
@@ -18,17 +20,65 @@ async function fixture(date: string) {
 describe("出生时的命盘", () => {
   it("reads the actual four pillars and shows how the same two stems yield a ten-god name", async () => {
     render(<ReadingChartTopics revision={await fixture("1995-08-18")} sample="intro" />);
-    expect(screen.getByText("年柱乙亥、月柱甲申、日柱辛巳、时柱壬辰。")).toBeTruthy();
+    const pillars = screen.getByLabelText("四柱与神煞");
+    expect([...pillars.querySelectorAll("dd > strong")].map(cell => cell.textContent)).toEqual(["乙亥", "甲申", "辛巳", "壬辰"]);
+    const horse = within(pillars).getByRole("button", { name: "日柱辛巳的驿马" });
+    horse.focus();
+    await userEvent.keyboard("{Enter}");
+    const horseReading = within(screen.getByRole("region", { name: "日柱辛巳的驿马" }));
+    expect(horseReading.getByText(/年支“亥”起查，对应“巳”/)).toBeTruthy();
+    expect(horseReading.getByText(/一方常出门，见面的时间怎样商量/)).toBeTruthy();
+    expect(document.activeElement).toBe(horseReading.getByRole("heading", { name: "日柱的驿马" }));
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(horse);
+    expect(horse.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "四柱、阴阳与五行" }));
     expect(await screen.findByText(/日柱是辛巳.*日主.*属金，属阴/)).toBeTruthy();
     expect(screen.getByText(/辛金克甲木，两字一阴一阳.*正财/)).toBeTruthy();
+    expect(screen.getByText(/谁负责交付，什么时候结账/)).toBeTruthy();
     expect(screen.getByText(/申.*月支.*月令/)).toBeTruthy();
+    expect(screen.getByText(/“申”里排在首位的藏干是庚，属金.*同类支持/)).toBeTruthy();
     expect(screen.getByText(/四柱表面的八个字，木2、火1、土1、金2、水2/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "干支的合冲刑害" }));
     const pairs = within(await screen.findByRole("list", { name: "已成的干支组合" }));
     expect(pairs.getByText("年支亥、日支巳：地支六冲。")).toBeTruthy();
     expect(pairs.getByText("月支申、日支巳：地支六合。")).toBeTruthy();
     expect(screen.queryByText(/辛金克甲木/)).toBeNull();
+  });
+
+  it("keeps two occurrences of the same star distinct and omits an uncertain hour", async () => {
+    const chart = await fixture("1995-08-18", "15:30");
+    const view = render(<ReadingChartTopics revision={chart} />);
+    const buttons = screen.getAllByRole("button", { name: /的天乙贵人$/ });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]!);
+    expect(screen.getByRole("heading", { name: "月柱的天乙贵人" })).toBeTruthy();
+    expect(screen.getByText(/第一次接陌生的活/)).toBeTruthy();
+    fireEvent.click(buttons[1]!);
+    expect(screen.getByRole("heading", { name: "时柱的天乙贵人" })).toBeTruthy();
+    expect(screen.queryByText(/第一次接陌生的活/)).toBeNull();
+    expect(screen.getByText(/长久经营一门小生意/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "收起讲解" }));
+    expect(document.activeElement).toBe(buttons[1]);
+    const unknown = { ...chart, input: { ...chart.input, time: null, timePrecision: "unknown_hour" as const } };
+    expect(readNatalPillarStars(unknown).map(pillar => pillar.name)).toEqual(["year", "month", "day"]);
+    expect(natalPillarStarsMarkdown(unknown)).not.toContain("时柱的天乙贵人");
+    view.rerender(<ReadingChartTopics revision={await fixture("1995-08-25")} />);
+    expect(screen.queryByRole("heading", { name: "时柱的天乙贵人" })).toBeNull();
+    expect(screen.getByRole("button", { name: "日柱戊子的红艳" }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("reads the star that the birth year's table actually places on each day pillar", async () => {
+    for (const [date, branch, name, topic] of [
+      ["1995-08-16", "卯", "将星", "谁做什么、怎样商量"],
+      ["1995-08-20", "未", "华盖", "个人空间"],
+      ["1995-08-25", "子", "桃花", "吸引力"]
+    ] as const) {
+      const day = readNatalPillarStars(await fixture(date)).find(pillar => pillar.name === "day")!;
+      const star = day.stars.find(item => item.name === name)!;
+      expect(star.basis).toContain(`年支“亥”起查，对应“${branch}”`);
+      expect(star.example).toContain(topic);
+    }
   });
 
   it("projects a full three-harmony fact onto the known three pillars when the hour is uncertain", async () => {
@@ -48,13 +98,16 @@ describe("出生时的命盘", () => {
 
   it("lists both chapters in new saved text and displays only the chapters actually in older text", async () => {
     const chart = await fixture("1995-08-25");
-    const newText = [natalPillarsMarkdown(chart), natalRelationsMarkdown(chart)].join("\n\n");
+    const newText = [natalPillarsMarkdown(chart), natalPillarStarsMarkdown(chart), natalRelationsMarkdown(chart)].join("\n\n");
     const view = render(<ReadingReportText text={newText} />);
     const navigation = within(screen.getByRole("navigation", { name: "通读报告章节" }));
     fireEvent.click(navigation.getByRole("link", { name: "出生盘里的干支关系" }));
     expect(screen.getByText(/月支申、日支子、时支辰：地支三合/)).toBeTruthy();
+    fireEvent.click(navigation.getByRole("link", { name: "四柱里的神煞" }));
+    expect(screen.getByText("日柱的红艳")).toBeTruthy();
     view.rerender(<ReadingReportText text={"## 主报告\n\n当时写下的原文。"} />);
     expect(screen.getByText("当时写下的原文。")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "出生盘里的干支关系" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "四柱里的神煞" })).toBeNull();
   });
 });

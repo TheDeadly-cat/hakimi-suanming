@@ -375,9 +375,13 @@ describe("main-route integration in the reading workbench", () => {
     const segments = year.judgmentSegments.filter(segment => segment.branchId === "backward").sort((a, b) => a.startInstant.localeCompare(b.startInstant));
     for (const item of index.conclusions.filter(item => item.domain === "career" && item.scope.year === year.year)) {
       const evidence = item.evidence;
-      if (item.scope.branchId !== "backward") evidence.facts = ["另一条假设的依据"];
-      else if (item.scope.startInstant === segments[0]!.startInstant) evidence.facts = ["交运前这一段的依据"];
-      else {
+      if (item.scope.branchId !== "backward") {
+        evidence.facts = ["另一条假设的依据"];
+        evidence.annualExplanation = "另一条假设的生活例子";
+      } else if (item.scope.startInstant === segments[0]!.startInstant) {
+        evidence.facts = ["交运前这一段的依据"];
+        evidence.annualExplanation = "只适用于交运之前的讲解";
+      } else {
         evidence.facts = ["同时保留较长期的压力背景，不能只读眼前有利作用。"];
         evidence.support = ["交运后旧记录的原始依据"];
       }
@@ -386,6 +390,9 @@ describe("main-route integration in the reading workbench", () => {
     const model = buildMainRouteReading({ revision: uncertain, annual: source, selectedYear: year.year,
       branchId: "backward", range: "year", explanationIndex: index });
     const view = render(<ReadingAnnualDomainBasis model={model} index={index} domain="career" />);
+    expect(screen.getByText("只适用于交运之前的讲解")).toBeTruthy();
+    expect(view.container.querySelectorAll(".reading-annual-explanation")).toHaveLength(1);
+    expect(screen.queryByText("另一条假设的生活例子")).toBeNull();
     const user = userEvent.setup();
     await user.click(screen.getByText("看工作依据"));
     const intervalPanel = (n: number) => within(screen.getByRole("heading", { name: new RegExp(`^${localTime(segments[n]!.startInstant)} 起`) }).parentElement!);
@@ -398,6 +405,7 @@ describe("main-route integration in the reading workbench", () => {
     expect(screen.queryByText("另一条假设的依据")).toBeNull();
     const otherPerson = { ...index, sourceSnapshot: { ...index.sourceSnapshot, caseId: crypto.randomUUID() } };
     view.rerender(<ReadingAnnualDomainBasis model={model} index={otherPerson} domain="career" />);
+    expect(view.container.querySelector(".reading-annual-explanation")).toBeNull();
     expect(screen.getAllByText("这份报告没有记下这段的工作依据。")).toHaveLength(2);
     expect(screen.queryByText("交运前这一段的依据")).toBeNull();
     expect(screen.queryByText("交运后旧记录的原始依据")).toBeNull();

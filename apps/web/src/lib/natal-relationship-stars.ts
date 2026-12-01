@@ -13,6 +13,10 @@ const redByDayStem: Readonly<Record<string, string>> = {
   己: "辰", 庚: "戌", 辛: "酉", 壬: "巳", 癸: "申"
 };
 
+export function redCharmTarget(dayStem: string) {
+  return redByDayStem[dayStem];
+}
+
 const peachReading: Partial<Record<Position, string>> = {
   month: "月柱常用来看平时来往的圈子。读到这里，可以想想同事、同学或朋友聚会时，有没有谁和你特别聊得来。",
   day: "日柱的第二个字也叫夫妻宫。桃花落在这里，传统上会看两个人相处时的吸引力。比如见面时聊得投不投缘，分开后还想不想再约。",
@@ -55,7 +59,7 @@ export function buildNatalRelationshipStars(revision: RevisionRecord) {
   const hourUnknown = revision.input.timePrecision === "unknown_hour" || revision.input.timePrecision === "date_only";
   const knownPositions = positions.filter(position => position !== "hour" || !hourUnknown);
   const peach = peachByYearBranch[pillars.year.branch]?.[0];
-  const red = redByDayStem[pillars.day.stem];
+  const red = redCharmTarget(pillars.day.stem);
   const sections = [
     {
       title: "桃花",

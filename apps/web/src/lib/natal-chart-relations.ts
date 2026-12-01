@@ -36,6 +36,7 @@ export function readNatalRelations(revision: RevisionRecord) {
     });
     return [{
       key: fact.id, label: labels[fact.relationType], locations: locations.join("、"),
+      joinsYearAndDay: participants.some(part => part.position === "year") && participants.some(part => part.position === "day"),
       missing: missing.join("、"), sourceRefs: fact.sourceRefs.filter(ref => ref.startsWith("https://")),
       table: fact.verificationStatus === "upstream_public_constant_audited" ? "干支对照表" : "本项目的传统关系表"
     }];
@@ -44,11 +45,16 @@ export function readNatalRelations(revision: RevisionRecord) {
 
 export function natalRelationExample(rows: NonNullable<ReturnType<typeof readNatalRelations>>) {
   const clash = rows.find(row => row.label === labels.branch_six_clash && !row.missing);
-  if (clash) return `比如${clash.locations}。把十二地支依次排成一圈，这两个字正好相对，传统上叫“冲”。`;
+  if (clash) {
+    const scene = clash.joinsYearAndDay
+      ? "年柱传统上常用来谈家里的早年环境，日支常用来谈伴侣。拿过节举个例子，一边想按家里的老习惯过，一边想和伴侣另作安排，要怎样商量？出生时就有的这组冲，单凭它说不出哪年会吵架或分开。"
+      : "日常可以拿两种安排相互牵扯来理解“冲”。比如刚约好见面，另一件事又要改期，便得重新商量。要谈具体是哪一年，还得核对那一年的字。";
+    return `比如${clash.locations}。把十二地支依次排成一圈，这两个字正好相对，传统上叫“冲”。${scene}`;
+  }
   const pair = rows.find(row => row.label === labels.branch_six_combination || row.label === labels.stem_five_combination);
-  if (pair) return `比如${pair.locations}，在${pair.label}的对照表里配成了一对，所以这里写作“合”。`;
+  if (pair) return `比如${pair.locations}，在${pair.label}的对照表里配成了一对，所以这里写作“合”。传统读盘会留意两边怎样牵在一起。日常拿合作打比方，两个人接了同一件事，能彼此帮忙，有时也得等对方做完才能往下走。实际合不合得来，还得看两个人怎样相处。`;
   const trio = rows.find(row => row.label === labels.branch_three_harmony && !row.missing);
-  return trio ? `这张盘的${trio.locations}凑齐了三合表里的一组。只出现其中两个字，就还少一个。` : null;
+  return trio ? `这张盘的${trio.locations}凑齐了三合表里的一组。传统上会把这三处放在一起看，好比三个人的办法刚好能凑成一件事。能否按“合化”来解，还要看出生月份和盘里其余的字。` : null;
 }
 
 export function natalRelationsMarkdown(revision: RevisionRecord) {

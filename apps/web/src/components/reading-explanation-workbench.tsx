@@ -439,6 +439,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
     {!annualOverview && !annualTopic && !natalChapter && personNavigation}
     {mainVisible && mainRouteResult.error ? <p role="alert">{mainRouteResult.error}</p> : null}
     {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} index={index} caseName={mainRouteSource!.caseName} range={overview.range}
+      birthChartId={chartTopics ? `${componentId}-birth-chart` : undefined}
       editHref={mainRouteSource!.canEdit ? `/cases/${encodeURIComponent(revision.caseId)}/revisions/${encodeURIComponent(revision.id)}/revise` : undefined}
       canLoadYear={Boolean(onRequestYear)} moreReadings={annualOverview ? <>{topicMenu}{searchTools}{structureLink}</> : undefined}
       years={mainRouteSource!.annual?.years.map(year => year.year) ?? []}
@@ -465,7 +466,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       }}>
       {detailPanel}
       {saveMainRouteAction}
-      {chartTopics}
+      {chartTopics && <div id={`${componentId}-birth-chart`} tabIndex={-1} className="reading-birth-chart-target">{chartTopics}</div>}
     </ReadingMainRouteCard> : null}
     {mainVisible && !mainRoute ? saveMainRouteAction : null}
     {mainRouteSource && summaryOverview}

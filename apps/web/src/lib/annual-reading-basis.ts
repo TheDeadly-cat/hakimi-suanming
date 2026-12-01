@@ -7,7 +7,7 @@ import type { LocalOutlookJudgment, OutlookStemAction } from "./local-outlook-ju
 import type { OutlookRescueRef, OutlookRescueTraceBundle } from "./outlook-rescue-trace";
 
 type Domain = AnnualEventTendency["domain"];
-interface Input {
+export interface AnnualBasisInput {
   day: RevisionRecord["facts"]["pillars"]["day"];
   timing: AnnualRelationshipTiming;
   judgment: LocalOutlookJudgment;
@@ -19,7 +19,7 @@ interface Input {
 
 const phases = LunarUtil.WU_XING_GAN as Record<string, string>;
 const polarity = (stem: string) => "甲丙戊庚壬".includes(stem) ? "阳" : "阴";
-function tenGodFact(day: Input["day"], year: string, action: OutlookStemAction) {
+function tenGodFact(day: AnnualBasisInput["day"], year: string, action: OutlookStemAction) {
   const { stem, tenGod } = action;
   const from = phases[stem], self = phases[day.stem];
   const relation = {
@@ -34,7 +34,7 @@ function tenGodFact(day: Input["day"], year: string, action: OutlookStemAction) 
 
 /** Resolve only the references actually used by this segment's domain prose.
  * In particular, the overall pattern verdict is not the income or relationship verdict. */
-export function annualReadingBasis({ day, timing, judgment, events, rescues, domain, sentences }: Input): string[] {
+export function annualReadingBasis({ day, timing, judgment, events, rescues, domain, sentences }: AnnualBasisInput): string[] {
   const facts = new Set<string>();
   const addReferences = (refs: readonly OutlookRescueRef[]) => {
     for (const ref of refs) {

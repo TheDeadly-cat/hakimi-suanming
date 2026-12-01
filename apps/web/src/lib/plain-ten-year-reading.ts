@@ -2,6 +2,7 @@ import type { BaziPreliminaryAssessment } from "../../../../packages/bazi-interp
 import type { BriefReadingReport, BriefReadingYearDomain, BriefReadingPersonalText } from "./brief-reading-report";
 import type { LocalAnnualOutlook } from "./local-annual-outlook";
 import { annualReadingBasis } from "./annual-reading-basis";
+import { explainAnnualReading } from "./annual-reading-explanation";
 import type { LocalReadingSnapshotExtras } from "./local-reading-record";
 import { createOutlookRescueVerifier, type OutlookEffect } from "./local-outlook-judgment";
 import type { KeyMonthEventTendency } from "./key-month-event-tendencies";
@@ -49,7 +50,7 @@ export interface PlainTenYearSegment {
   id: string; branchId: string; startInstant: string; endExclusiveInstant: string; ageLabel: string;
   headline: string; judgmentText: string; origin: "calculated" | "contextual" | "personal";
   domains: BriefReadingYearDomain[]; events: PlainTenYearEvent[]; monthWindows: PlainTenYearMonthWindow[];
-  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment;basis?:string[]}[];mechanisms:ConcreteLifeSentence[];
+  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment;basis?:string[];explanation?:string}[];mechanisms:ConcreteLifeSentence[];
   monthCoverageText: string; sourceSubjects: string[]; personalTextIds: string[];
 }
 export interface PlainTenYearReading {
@@ -277,9 +278,10 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
             }
             annualFacts.push(...prose.facts);
             const sentences = prose.sentences ?? [];
-            const basis = annualReadingBasis({ day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming,
-              judgment: actual.judgment, events: lifeSignals.events, rescues: rescueTrace, domain: domain.domain, sentences });
-            domainEvidence.push({domain:domain.domain,sentences,contentRules:prose.contentRules,basis});
+            const input = { day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming,
+              judgment: actual.judgment, events: lifeSignals.events, rescues: rescueTrace, domain: domain.domain, sentences };
+            const explanation = explainAnnualReading(input, revision, age.stage, extras.comprehensive?.relationshipFoundation);
+            domainEvidence.push({ domain: domain.domain, sentences, contentRules: prose.contentRules, basis: annualReadingBasis(input), explanation });
           }
           domain.showInBrief=true;
         }
@@ -437,7 +439,8 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
         out.push(`#### ${range(segment.startInstant, segment.endExclusiveInstant)}`, segment.ageLabel, segment.judgmentText);
         for (const domain of segment.domains) {
           const title = domain.headline.startsWith(domain.title) ? domain.headline : `${domain.title}：${domain.headline}`;
-          out.push(`**${title}**`, domain.text);
+          const explanation = segment.domainEvidence.find(entry => entry.domain === domain.domain)?.explanation;
+          out.push(`**${title}**`, ...(explanation && explanation !== domain.text ? [explanation] : []), domain.text);
         }
         for (const event of segment.events.filter(event=>event.showInMain&&(!event.months.length||event.origin === "personal"))) out.push(`- ${event.title} · ${event.levelLabel}：${event.text}`);
         out.push("**这一年的月份节奏**", segment.monthCoverageText);

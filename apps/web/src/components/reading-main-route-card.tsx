@@ -12,6 +12,7 @@ import "./reading-main-route-card.css";
 interface Props {
   model: MainRouteReading; caseName: string; range: MainRouteRange; years: number[]; index?: ReadingExplanationIndex;
   children?: ReactNode; moreReadings?: ReactNode;
+  birthChartId?: string;
   editHref?: string;
   canLoadYear?: boolean;
   onRangeChange: (range: MainRouteRange) => void;
@@ -24,7 +25,7 @@ interface Props {
 const date = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 10);
 const time = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
-export function ReadingMainRouteCard({ model, caseName, range, years, index, children, moreReadings, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
+export function ReadingMainRouteCard({ model, caseName, range, years, index, children, moreReadings, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const gaps = model.gaps.filter(gap => gap.kind !== "missing_background");
@@ -98,6 +99,7 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, chi
       {range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" compact={Boolean(annualRows)} canLoadYear={canLoadYear}
         onChange={year => { if (year !== undefined) onYearChange(year); }} />}
     </div>
+    {birthChartId && range === "year" && <a className="reading-jump-to-pillars" href={`#${birthChartId}`}>看四柱和神煞 ↓</a>}
     <div className="reading-main-route-summary">
       {annualRows ? <div className="reading-annual-domains">{annualRows.map((line, n) => {
         const domain = annualDomains[n]!, separator = line.indexOf("："), label = line.slice(0, separator), meaning = line.slice(separator + 1);
