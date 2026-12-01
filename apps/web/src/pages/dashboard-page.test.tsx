@@ -211,11 +211,11 @@ describe("DashboardPage", () => {
         && item.scope.branchId === first.branchId && item.origin === "calculated").map(readAnnualLifeHeading).filter(Boolean);
       expect(actualHeadings.length).toBeGreaterThan(0);
       const overview = (card.querySelector("h2")?.textContent ?? "") + card.querySelector(".reading-main-route-summary")!.textContent;
+      expect(result.summary[0]).toMatch(/^2026年2月起，要担的责任可能更多，做事也更费劲。/u);
       for (const heading of actualHeadings) {
-        const originalOrDated = heading!.replace(/^工作上，这段时间/u, "工作上");
+        const originalOrDated = heading!.replace(/^这段时间/u, "");
         expect(overview).toContain(originalOrDated);
       }
-      expect(result.summary[0]).not.toMatch(/月起，工作上，这段时间/u);
       expect(result.summary.join(" ")).not.toMatch(/收入(?:阻力|压力)|感情(?:看不清|信息不足)/);
     }
     expect(allMonths.length).toBeGreaterThan(0);
