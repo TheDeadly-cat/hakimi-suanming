@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { annualWordsSchema, natalWordPillars, validAnnualWords, wordPillarsSchema } from "./annual-word-evidence";
 import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 import type { RevisionRecord } from "@hakimi/contracts";
 import { canonicalStringify } from "@hakimi/integrity";
@@ -37,7 +38,7 @@ const conclusionSchema = z.object({ stableId: boundedText, label: boundedText, t
   domain: z.enum(["natal", "career", "wealth", "relationship", "timing"]), scope: scopeSchema,
   sourceSubjects: texts, direction: nullableText, origin: z.enum(["calculated", "contextual", "personal"]),
   sourceVersions: texts, personalTextIds: texts.default([]), evidence: z.object({ facts: texts, ruleApplications: z.array(applicationSchema).max(150),
-    support: texts, limits: texts, unknowns: texts, citations: texts, annualExplanation: boundedText.optional() }).strict() }).strict();
+    support: texts, limits: texts, unknowns: texts, citations: texts, annualExplanation: boundedText.optional(), annualWords: annualWordsSchema.optional() }).strict() }).strict();
 const timeSchema = z.object({ revisionId: boundedText, chartResultHash: boundedText,
   inputReliability: z.literal("user_supplied_not_independently_verified"), inputPrecision: boundedText,
   pillarStatus: z.enum(["not_assessed", "unavailable", "unchanged_at_tested_offsets", "changed_at_tested_offsets", "inconclusive"]),
@@ -48,7 +49,7 @@ const indexSchema = z.object({ version: z.literal(READING_EXPLANATION_INDEX_VERS
     includeHour: z.boolean(), input: z.record(z.string(), z.unknown()), ruleProfile: z.record(z.string(), z.unknown()),
     ruleProfileDigest: boundedText, timeCalibration: z.record(z.string(), z.unknown()),
     engineVersions: z.record(z.string(), z.unknown()), context: z.unknown(), sourceVersions: texts,
-    reportVersion: boundedText, inputRecordedAt: z.string().datetime() }).strict(),
+    reportVersion: boundedText, inputRecordedAt: z.string().datetime(), wordPillars: wordPillarsSchema.optional() }).strict(),
   conclusions: z.array(conclusionSchema).max(2_500),
   sources: z.array(z.object({ id: boundedText, title: boundedText, url: boundedText, locator: boundedText,
     excerpt: boundedText, interpretation: boundedText }).strict()).max(500),
@@ -283,7 +284,8 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
         evidence: { ...baseEvidence(sourceNotes(sentences), [segment.monthCoverageText, report.plainReading!.outlook.scopeText],
           [`该领域作用：${domain.verdict.label}；取用依据：${domain.verdict.basis === "relationship_signals" ? "独立关系线索" : "本段结构作用"}。`, ...(producer?.basis ?? []),
             ...(domain.verdict.backgroundPressure ? ["同时保留较长期的压力背景，不能只读眼前有利作用。"] : [])], ruleApplications(producer?.contentRules, sentences)),
-          ...(producer?.explanation && domain.origin !== "personal" ? { annualExplanation: producer.explanation } : {}) } }, [], "", domain.personalTextIds);
+          ...(producer?.explanation && domain.origin !== "personal" ? { annualExplanation: producer.explanation,
+            ...(producer.annualWords ? { annualWords: producer.annualWords } : {}) } : {}) } }, [], "", domain.personalTextIds);
     }
     for (const window of segment.monthWindows) for (const member of window.members) for (const topic of member.topics) {
       const key = `month:${branch.id}:${year.year}:${member.periodId}:${topic.domain}`;
@@ -315,6 +317,9 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
       conclusion.sourceVersions = unique([...conclusion.sourceVersions, catalogVersion]);
     }
   }
+  if (index.conclusions.some(conclusion => conclusion.evidence.annualWords)) {
+    index.sourceSnapshot.wordPillars = natalWordPillars(revision, index.sourceSnapshot.includeHour);
+  }
   const validated = validateReadingExplanationIndex(index);
   for (const conclusion of validated.conclusions) {
     const annualHeading = annualHeadings.get(conclusion.stableId);
@@ -341,6 +346,7 @@ export function validateReadingExplanationIndex(raw: unknown): ReadingExplanatio
     if (!conclusion.stableId.startsWith(`${value.sourceSnapshot.revisionId}/`)) throw new Error("结论不属于保存修订。");
     if (conclusion.evidence.annualExplanation !== undefined && (conclusion.scope.level !== "year" || conclusion.origin === "personal"
       || !["career", "wealth", "relationship"].includes(conclusion.domain))) throw new Error("年度讲解与结论范围不符。");
+    if (!validAnnualWords(value.sourceSnapshot, conclusion)) throw new Error("年度讲解的词与当时的柱位或区间不符。");
     const linked = unique(value.citationBindings.filter(item => item.conclusionId === conclusion.stableId).map(item => item.sourceId)).sort();
     if (!same([...conclusion.evidence.citations].sort(), linked)) throw new Error("引文真实存在也不能支持未关联的结论。");
     if (conclusion.scope.level !== "natal" && (conclusion.scope.year === null || !conclusion.scope.branchId

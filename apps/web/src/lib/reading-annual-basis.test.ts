@@ -12,6 +12,7 @@ import { buildReadingSynthesis } from "./local-reading-synthesis";
 import { buildBriefReadingReport } from "./brief-reading-report";
 import { appendReadingExplanationIndex, buildReadingExplanationIndex, readReadingExplanationIndex, validateReadingExplanationIndex } from "./reading-explanation-index";
 import { exampleBirthInput } from "./example-birth-input";
+import { annualWordScopeKey, finishAnnualExplanation, natalWordPillars, readAnnualWordEvidence } from "./annual-word-evidence";
 
 it("traces the public example through its three annual conclusions", async () => {
   const chart = await calculateChart(exampleBirthInput, WORKING_DEFAULT_RULE_PROFILE);
@@ -48,6 +49,52 @@ it("traces the public example through its three annual conclusions", async () =>
   expect(explanation("relationship")).toMatch(/年支亥和巳相冲.*出生时就有/u);
   expect(explanation("relationship")).toContain("2026年的午");
   const saved = readReadingExplanationIndex(appendReadingExplanationIndex("", index))!;
+  for (const item of saved.conclusions) {
+    const words = readAnnualWordEvidence(saved, item);
+    for (const match of (item.evidence.annualExplanation ?? "").matchAll(/正官|七杀|正财|偏财|正印|偏印|比肩|劫财|食神|伤官|夫妻宫/gu)) {
+      expect(words.some(word => word.start === match.index && word.word === match[0]), item.evidence.annualExplanation).toBe(true);
+    }
+  }
+  const words = (domain: string, year: number) => {
+    const conclusion = saved.conclusions.find(item => item.domain === domain && item.scope.year === year && item.scope.level === "year")!;
+    return readAnnualWordEvidence(saved, conclusion);
+  };
+  for (const entry of words("career", 2026)) {
+    expect(entry.word).toBe("正官");
+    expect(entry.marks).toEqual([{ position: "day", part: "stem", char: "辛" }, { position: "annual", part: "stem", char: "丙" }]);
+    expect(entry.explanation).toContain("火克金，两字阴阳不同");
+  }
+  expect(words("career", 2026)).toHaveLength(2);
+  expect(words("career", 2027)[0]).toMatchObject({word:"七杀", marks:[{char:"辛"},{position:"annual",char:"丁"}]});
+  expect(words("wealth", 2026).map(word => [word.word, word.marks.at(-1)])).toEqual([
+    ["偏财", { position: "year", part: "stem", char: "乙" }], ["正财", { position: "month", part: "stem", char: "甲" }]
+  ]);
+  const palaces = words("relationship", 2026);
+  expect(palaces.map(word => word.word)).toEqual(["夫妻宫","夫妻宫"]);
+  expect(palaces[0]!.marks).toEqual([{position:"day",part:"branch",char:"巳"}]);
+  expect(palaces[1]!.start).toBeGreaterThan(palaces[0]!.end);
+  expect(readAnnualWordEvidence(saved, conclusions[0]!)).toEqual([]);
+  // The same 甲 is visible in the month and hidden in the year. Never pick whichever 甲 is first on the chart.
+  const money = structuredClone(conclusions.find(item => item.domain === "wealth")!);
+  const snapshot = { ...saved.sourceSnapshot, includeHour: false, wordPillars: natalWordPillars(revision, false) };
+  const reported = finishAnnualExplanation(["月干甲是", {word:"正财", position:"month", part:"stem", char:"甲"},
+    "，年支亥中所藏的甲也是", {word:"正财", position:"year", part:"hidden", char:"甲"}, "。"],
+  "丙午", annualWordScopeKey(snapshot, money.scope, money.domain));
+  money.evidence.annualExplanation = reported.text;
+  money.evidence.annualWords = reported.words;
+  const noHour = { ...saved, conclusions: [money], sourceSnapshot: snapshot };
+  const distinct = readAnnualWordEvidence(noHour, money);
+  expect(distinct.map(entry => entry.marks.at(-1))).toEqual([
+    { position: "month", part: "stem", char: "甲" }, { position: "year", part: "hidden", char: "甲" }
+  ]);
+  expect(distinct[0]!.pillars.map(pillar => pillar.position)).not.toContain("hour");
+  money.evidence.annualWords!.anchors[0]!.position = "hour";
+  expect(readAnnualWordEvidence(noHour, money)).toEqual([]);
+  const moved = structuredClone(saved);
+  const stale = moved.conclusions.find(item => item.evidence.annualWords)!;
+  stale.scope.endExclusiveInstant = "2026-11-01T00:00:00Z";
+  expect(readAnnualWordEvidence(moved, stale)).toEqual([]);
+  expect(() => validateReadingExplanationIndex(moved)).toThrow(/柱位或区间/u);
   const handover = index.conclusions.filter(item => item.scope.year === 2028 && item.domain === "wealth");
   expect(handover).toHaveLength(2);
   for (const item of handover) {
@@ -57,7 +104,8 @@ it("traces the public example through its three annual conclusions", async () =>
   }
   expect(saved.conclusions.map(item => item.evidence.annualExplanation)).toEqual(index.conclusions.map(item => item.evidence.annualExplanation));
   const older = structuredClone(index);
-  for (const item of older.conclusions) delete item.evidence.annualExplanation;
+  for (const item of older.conclusions) { delete item.evidence.annualExplanation; delete item.evidence.annualWords; }
+  delete older.sourceSnapshot.wordPillars;
   expect(readReadingExplanationIndex(appendReadingExplanationIndex("", older))!.conclusions.every(item => item.evidence.annualExplanation === undefined)).toBe(true);
   const edited = structuredClone(index);
   edited.conclusions.find(item => item.evidence.annualExplanation)!.origin = "personal";

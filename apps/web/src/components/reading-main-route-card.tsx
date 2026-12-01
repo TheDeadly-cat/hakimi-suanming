@@ -105,8 +105,8 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, chi
         const domain = annualDomains[n]!, separator = line.indexOf("："), label = line.slice(0, separator), meaning = line.slice(separator + 1);
         const meaningText = <span id={`${id}-${domain}-meaning`}>{meaning}</span>;
         return <div className="reading-annual-domain" key={domain}>
-          {onOpenDomain && domains.has(domain) ? <button type="button" aria-label={label} aria-describedby={`${id}-${domain}-meaning`} onClick={() => onOpenDomain(domain, model.primaryYear!)}>
-            <strong>{label}<ChevronRight size={14} aria-hidden="true" /></strong>{meaningText}</button> : <p><strong>{label}</strong>{meaningText}</p>}
+          {onOpenDomain && domains.has(domain) ? <button className="reading-annual-opening" type="button" aria-label={label} aria-describedby={`${id}-${domain}-meaning`} onClick={() => onOpenDomain(domain, model.primaryYear!)}>
+            <strong>{label}<ChevronRight size={14} aria-hidden="true" /></strong>{meaningText}</button> : <p className="reading-annual-opening"><strong>{label}</strong>{meaningText}</p>}
           <ReadingAnnualDomainBasis model={model} index={index} domain={domain} label={`看${label}依据`} />
         </div>;
       })}</div> : needsInput ? <p>{missingSex ? "出生性别未填写。补上这项资料，就能按所选规则确定各阶段的先后顺序。" : "现有资料给出了两种可能的阶段顺序。请先核对出生资料和排盘规则。"}</p>

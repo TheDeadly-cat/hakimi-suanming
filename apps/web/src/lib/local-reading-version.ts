@@ -1,1 +1,1 @@
-export const LOCAL_READING_EDITION_VERSION = "hakimi.local-reading-edition/0.22.7" as const;
+export const LOCAL_READING_EDITION_VERSION = "hakimi.local-reading-edition/0.22.8" as const;

@@ -19,17 +19,23 @@ export interface AnnualBasisInput {
 
 const phases = LunarUtil.WU_XING_GAN as Record<string, string>;
 const polarity = (stem: string) => "甲丙戊庚壬".includes(stem) ? "阳" : "阴";
-function tenGodFact(day: AnnualBasisInput["day"], year: string, action: OutlookStemAction) {
-  const { stem, tenGod } = action;
-  const from = phases[stem], self = phases[day.stem];
+export function tenGodDerivation(dayStem: string, stem: string, tenGod: string) {
+  const from = phases[stem], self = phases[dayStem];
   const relation = {
     正官: `${from}克${self}`, 七杀: `${from}克${self}`, 正财: `${self}克${from}`, 偏财: `${self}克${from}`,
     正印: `${from}生${self}`, 偏印: `${from}生${self}`, 食神: `${self}生${from}`, 伤官: `${self}生${from}`,
     比肩: "五行相同", 劫财: "五行相同"
   }[tenGod];
   if (!relation || !from || !self) return null;
+  return { dayNature: polarity(dayStem) + self, stemNature: polarity(stem) + from,
+    relation, yinYang: polarity(dayStem) === polarity(stem) ? "相同" : "不同" };
+}
+function tenGodFact(day: AnnualBasisInput["day"], year: string, action: OutlookStemAction) {
+  const { stem, tenGod } = action;
+  const basis = tenGodDerivation(day.stem, stem, tenGod);
+  if (!basis) return null;
   const source = action.visibility === "visible" ? `流年${year}的天干${stem}` : `流年${year}的地支${year.slice(1)}中，本气${stem}`;
-  return `日主${day.stem}属${polarity(day.stem)}${self}，${source}属${polarity(stem)}${from}。${relation}，阴阳${polarity(day.stem) === polarity(stem) ? "相同" : "不同"}，所以这里的${stem}是${tenGod}。`;
+  return `日主${day.stem}属${basis.dayNature}，${source}属${basis.stemNature}。${basis.relation}，阴阳${basis.yinYang}，所以这里的${stem}是${tenGod}。`;
 }
 
 /** Resolve only the references actually used by this segment's domain prose.

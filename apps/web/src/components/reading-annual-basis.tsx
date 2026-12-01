@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { MainRouteDomainNote, MainRouteReading } from "../lib/main-route-reading";
 import type { ReadingConclusion, ReadingExplanationIndex } from "../lib/reading-explanation-index";
+import { ReadingAnnualExplanation } from "./reading-annual-explanation";
 
 type Domain = MainRouteDomainNote["domain"];
 const labels = { career: "工作", wealth: "收入", relationship: "感情" };
@@ -51,11 +52,11 @@ function BasisText({ conclusion, index }: { conclusion: ReadingConclusion; index
   </>;
 }
 
-export function ReadingAnnualBasis({ conclusion, index, label }: { conclusion: ReadingConclusion; index?: Sources; label?: string }) {
+export function ReadingAnnualBasis({ conclusion, index, label }: { conclusion: ReadingConclusion; index?: ReadingExplanationIndex; label?: string }) {
   if (conclusion.scope.level !== "year" || !Object.hasOwn(labels, conclusion.domain)) return null;
   return <>
     {conclusion.origin !== "personal" && conclusion.evidence.annualExplanation &&
-      <p className="reading-annual-explanation">{conclusion.evidence.annualExplanation}</p>}
+      <ReadingAnnualExplanation key={conclusion.stableId} conclusion={conclusion} index={index} />}
     <BasisDisclosure label={label ?? `看${labels[conclusion.domain as Domain]}依据`} key={conclusion.stableId}>
       <BasisText conclusion={conclusion} index={index} />
     </BasisDisclosure>
@@ -81,10 +82,9 @@ export function ReadingAnnualDomainBasis({ model, index, domain, label }: {
     return { period, conclusion };
   });
   return <>
-    {segments.map(({ period, conclusion }) => conclusion?.evidence.annualExplanation && <p className="reading-annual-explanation" key={period.startInstant}>
-      {segments.length > 1 && <small>{readableTime(period.startInstant)} 起，至 {readableTime(period.endExclusiveInstant)} 前（北京时间）</small>}
-      {conclusion.evidence.annualExplanation}
-    </p>)}
+    {segments.map(({ period, conclusion }) => conclusion?.evidence.annualExplanation && <ReadingAnnualExplanation
+      key={conclusion.stableId} conclusion={conclusion} index={index}
+      periodLabel={segments.length > 1 ? `${readableTime(period.startInstant)} 起，至 ${readableTime(period.endExclusiveInstant)} 前（北京时间）` : undefined} />)}
     <BasisDisclosure label={label ?? `看${labels[domain]}依据`} key={`${sourceBinding.revisionId}/${year}/${branchId}/${domain}`}>
       {!segments.length && <p>这份报告没有记下这一年的分段依据。</p>}
       {segments.map(({ period, conclusion }) => <div key={period.startInstant}>

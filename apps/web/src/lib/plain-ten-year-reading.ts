@@ -3,6 +3,7 @@ import type { BriefReadingReport, BriefReadingYearDomain, BriefReadingPersonalTe
 import type { LocalAnnualOutlook } from "./local-annual-outlook";
 import { annualReadingBasis } from "./annual-reading-basis";
 import { explainAnnualReading } from "./annual-reading-explanation";
+import type { AnnualWords } from "./annual-word-evidence";
 import type { LocalReadingSnapshotExtras } from "./local-reading-record";
 import { createOutlookRescueVerifier, type OutlookEffect } from "./local-outlook-judgment";
 import type { KeyMonthEventTendency } from "./key-month-event-tendencies";
@@ -50,7 +51,7 @@ export interface PlainTenYearSegment {
   id: string; branchId: string; startInstant: string; endExclusiveInstant: string; ageLabel: string;
   headline: string; judgmentText: string; origin: "calculated" | "contextual" | "personal";
   domains: BriefReadingYearDomain[]; events: PlainTenYearEvent[]; monthWindows: PlainTenYearMonthWindow[];
-  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment;basis?:string[];explanation?:string}[];mechanisms:ConcreteLifeSentence[];
+  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment;basis?:string[];explanation?:string;annualWords?:AnnualWords}[];mechanisms:ConcreteLifeSentence[];
   monthCoverageText: string; sourceSubjects: string[]; personalTextIds: string[];
 }
 export interface PlainTenYearReading {
@@ -281,7 +282,8 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
             const input = { day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming,
               judgment: actual.judgment, events: lifeSignals.events, rescues: rescueTrace, domain: domain.domain, sentences };
             const explanation = explainAnnualReading(input, revision, age.stage, extras.comprehensive?.relationshipFoundation);
-            domainEvidence.push({ domain: domain.domain, sentences, contentRules: prose.contentRules, basis: annualReadingBasis(input), explanation });
+            domainEvidence.push({ domain: domain.domain, sentences, contentRules: prose.contentRules, basis: annualReadingBasis(input),
+              explanation: explanation?.text, ...(explanation?.words ? { annualWords: explanation.words } : {}) });
           }
           domain.showInBrief=true;
         }
