@@ -12,7 +12,7 @@ import {
   MoveHorizontal,
   RefreshCw
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AppLink } from "../lib/router";
 import { useResearchSubjectPage } from "../lib/use-cases";
 import { useDashboardReadingContext } from "../lib/use-dashboard-reading-context";
@@ -29,10 +29,46 @@ import {
   presentBaziSavedView
 } from "../lib/research-workspace-presentation";
 import { PageHeading } from "../components/page-heading";
-import { DashboardMainRoute } from "../components/dashboard-main-route";
+import readingMountainsUrl from "../assets/reading-mountains-v1.png";
 import "./dashboard-page.css";
 
 const DashboardRecentReport = lazy(() => import("../components/dashboard-recent-report").then(module => ({ default: module.DashboardRecentReport })));
+const DashboardMainRoute = lazy(() => import("../components/dashboard-main-route").then(module => ({ default: module.DashboardMainRoute })));
+
+function YearPreview({ caseRecord, revision, href }: ComponentProps<typeof DashboardMainRoute>) {
+  const [requested, setRequested] = useState(false);
+  return <details className="dashboard-year-preview" onToggle={event => {
+    if (event.target === event.currentTarget && event.currentTarget.open) setRequested(true);
+  }}>
+    <summary>在这里翻看年份</summary>
+    {requested && <Suspense fallback={<p role="status">正在打开解读…</p>}>
+      <DashboardMainRoute caseRecord={caseRecord} revision={revision} href={href} />
+    </Suspense>}
+  </details>;
+}
+
+function FirstReading() {
+  return <>
+    <section className="dashboard-opening" aria-labelledby="empty-title">
+      <img className="dashboard-opening__landscape" src={readingMountainsUrl} alt="" />
+      <div className="dashboard-opening__copy">
+        <h1 id="empty-title">读一读你的八字</h1>
+        <p>从今年的工作、收入和感情说起。</p>
+        <div className="dashboard-reading-context__actions">
+          <AppLink href="/new" className="primary-action">用我的出生资料 <ArrowRight aria-hidden="true" /></AppLink>
+          <AppLink href="/example" className="text-link">先看一个例子</AppLink>
+        </div>
+      </div>
+    </section>
+    <article className="dashboard-excerpt" aria-labelledby="dashboard-peach-title">
+      <header><p>小禾的解读节选 · 虚构示例</p><h2 id="dashboard-peach-title">“桃花”是什么意思？</h2></header>
+      <div>
+        <p>见面聊得投缘，分开后还想再约，这就是两个人之间的吸引力。小禾的八字里，出生那一天带“桃花”，传统上就用它来谈这种感觉。</p>
+        <AppLink href="/example?sample=day-stars" className="text-link">读小禾的例子 <ArrowRight aria-hidden="true" /></AppLink>
+      </div>
+    </article>
+  </>;
+}
 const DASHBOARD_RECENT_SUBJECT_LIMIT = 4;
 const DASHBOARD_RECENT_SAVED_VIEW_DISPLAY_LIMIT = 6;
 const DASHBOARD_SUBJECT_TAG_LIMIT = 256;
@@ -453,21 +489,23 @@ export function DashboardPage() {
       <AppLink href="/example" className="text-link">先看一个例子</AppLink>
     </div>}
   </>;
-  const currentReadingPanel = <section className="dashboard-reading-context" aria-labelledby="dashboard-reading-person-title" data-reading-context-state={readingContext.status}>
+  const currentReadingPanel = <section className="dashboard-reading-context" aria-label={readingContext.status === "ready" ? dashboardRecordAlias(readingContext.caseRecord.alias) : undefined}
+    aria-labelledby={readingContext.status === "ready" ? undefined : "dashboard-reading-person-title"} data-reading-context-state={readingContext.status}>
         {readingContext.status === "ready" ? <>
-          <h1 className="sr-only" id="dashboard-reading-person-title">{dashboardRecordAlias(readingContext.caseRecord.alias)}</h1>
-          <Suspense fallback={null}><DashboardRecentReport key={readingContext.caseRecord.id} caseId={readingContext.caseRecord.id} /></Suspense>
-          <div className="dashboard-reading-context__actions">
-            <AppLink href={`/reports?case=${encodeURIComponent(readingContext.caseRecord.id)}`} className="text-link">查看此人已保存的报告</AppLink>
-            <AppLink href="/example" className="text-link">先看一个例子</AppLink>
-          </div>
+          <Suspense fallback={<p role="status">正在打开上次的阅读…</p>}>
+            <DashboardRecentReport key={readingContext.caseRecord.id} caseId={readingContext.caseRecord.id}>
+              <p className="dashboard-reading-caption">上次阅读</p>
+              <h1>{dashboardRecordAlias(readingContext.caseRecord.alias)}的解读</h1>
+            </DashboardRecentReport>
+          </Suspense>
           {readingContext.revision.id !== readingContext.caseRecord.latestRevisionId
             ? <p className="dashboard-reading-history-note">这是上次查看的旧资料，不会自动切到新资料。</p> : null}
-          <DashboardMainRoute caseRecord={readingContext.caseRecord} revision={readingContext.revision} href={readingContext.href} />
           <div className="dashboard-reading-context__actions">
-            <AppLink href={readingContext.href} className="secondary-action">继续阅读这份解读 <ArrowRight aria-hidden="true" /></AppLink>
-            <AppLink href="/reports" className="text-link">换一个人</AppLink>
+            <AppLink href={readingContext.href} className="dashboard-continue-link">回到上次读到的地方 <ArrowRight aria-hidden="true" /></AppLink>
+            <AppLink href={`/reports?case=${encodeURIComponent(readingContext.caseRecord.id)}`} className="text-link">这个人的报告</AppLink>
+            <AppLink href="/example" className="text-link">先看一个例子</AppLink>
           </div>
+          <YearPreview key={readingContext.revision.id} caseRecord={readingContext.caseRecord} revision={readingContext.revision} href={readingContext.href} />
         </> : readingContext.status === "none" ? <Suspense fallback={chooseReport}><DashboardRecentReport>{chooseReport}</DashboardRecentReport></Suspense> : chooseReport}
       </section>;
 
@@ -505,19 +543,7 @@ export function DashboardPage() {
             </div>
           </div>
         </section>
-      ) : total === 0 ? (
-        <section className="empty-workspace" aria-labelledby="empty-title">
-          <div className="empty-mark" aria-hidden="true"><Layers3 /></div>
-          <div>
-            <h1 id="empty-title">八字能看些什么？</h1>
-            <p>可以先看看一份解读怎么讲工作、收入和感情，也可以填自己的出生资料。</p>
-            <div className="button-row">
-              <AppLink href="/example" className="primary-action">先看一个例子</AppLink>
-              <AppLink href="/new" className="secondary-action">用我的出生资料</AppLink>
-            </div>
-          </div>
-        </section>
-      ) : null;
+      ) : total === 0 ? <FirstReading /> : null;
 
   return (
     <div
@@ -535,7 +561,7 @@ export function DashboardPage() {
       {loading || subjectError ? availabilityPanel
         : readingContext.status === "ready" ? currentReadingPanel
           : total === 0 && readingContext.status !== "checking" ? availabilityPanel : currentReadingPanel}
-      <details className="dashboard-more-tools"><summary>更多工具</summary>
+      <details className="dashboard-more-tools"><summary>专业工具</summary>
       <details className="dashboard-overview-tools"><summary>工作台概览与资料统计</summary>
       <div className="dashboard-masthead">
         <PageHeading

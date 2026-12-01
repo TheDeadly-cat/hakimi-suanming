@@ -1,0 +1,14 @@
+.page.reading-example-page {
+  width: min(100%, 48rem);
+  margin-inline: auto;
+}
+.reading-example-page .chart-reading-workbench { background: transparent; }
+.reading-example-intro {
+  display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
+  gap: 0 12px; margin-bottom: clamp(16px, 3vw, 32px);
+}
+.reading-example-intro h1, .reading-example-intro p {
+  margin: 0; color: var(--ink-600, #52605a); font: 400 .94rem/1.6 var(--font-body, sans-serif);
+}
+.reading-example-intro h1:has(+ p) { color: var(--ink-900, #202e2a); font: 600 1.75rem/1.45 var(--font-editorial, serif); }
+.reading-example-intro a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--jade-700, #245d50); text-underline-offset: 4px; }

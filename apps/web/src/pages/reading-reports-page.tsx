@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, RefreshCw, Search } from "lucide-react";
 import type { CaseRecord, ResearchNoteRecord } from "@hakimi/contracts";
 import { caseRepository, researchRepository } from "@hakimi/storage";
-import { PageHeading } from "../components/page-heading";
 import { listedScopedReadingTitle } from "../lib/scoped-reading-record";
 import { ReadingSavedRecord } from "../components/reading-saved-record";
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
@@ -45,12 +44,32 @@ function SavedReportPage({ requestedCase, reportId }: { requestedCase: string | 
     <AppLink className="text-link" href={caseId ? `/reports?case=${encodeURIComponent(caseId)}` : "/reports"}>
       {caseId ? "返回这个人的报告" : "返回我的报告"}
     </AppLink>
-    <h1 className="sr-only">已保存的报告</h1>
+    {!result && <h1 className="sr-only">已保存的报告</h1>}
     {result ? <>
-      <ReadingSavedRecord record={result.record} defaultOpen reportLabel={safeVisibleText(result.chart.alias, "我的命盘", 80)} />
+      <ReadingSavedRecord record={result.record} article reportLabel={safeVisibleText(result.chart.alias, "我的命盘", 80)} />
       {result.chart.latestRevisionId && <AppLink className="text-link" href={`/cases/${encodeURIComponent(result.chart.id)}/revisions/${encodeURIComponent(result.chart.latestRevisionId)}`}>查看当前解读</AppLink>}
     </> : error ? <div><p role="alert">{error}</p><button className="secondary-action" type="button" onClick={() => setRetry(value => value + 1)}>重新读取</button></div>
       : <p role="status">正在打开保存的报告…</p>}
+  </div>;
+}
+
+function reportTitle(record: ResearchNoteRecord, chart: CaseRecord) {
+  const summary = readMainRouteReadingRecordSummary(record);
+  return summary ? mainRouteLibraryTitle(summary.caseName, summary.scopeTitle)
+    : `${safeVisibleText(chart.alias, "我的命盘", 80)} · ${listedScopedReadingTitle(record) ?? "阅读报告"}`;
+}
+
+function SavedReportLink({ chart, record }: { chart: CaseRecord; record: ResearchNoteRecord }) {
+  return <AppLink className="report-library-entry" href={`/reports?case=${encodeURIComponent(chart.id)}&report=${encodeURIComponent(record.id)}`}>
+    <span>{reportTitle(record, chart)}</span><time dateTime={record.createdAt}>{formatDateTime(record.createdAt)}</time>
+  </AppLink>;
+}
+
+function ProfileLinks({ chart }: { chart: CaseRecord }) {
+  const name = safeVisibleText(chart.alias, "我的命盘", 80);
+  return <div className="report-library-person">
+    <AppLink className="report-profile-link" href={`/cases/${encodeURIComponent(chart.id)}`}>{name}的个人档案</AppLink>
+    {chart.latestRevisionId && <AppLink className="text-link" href={`/cases/${encodeURIComponent(chart.id)}/revisions/${encodeURIComponent(chart.latestRevisionId)}`}>查看当前解读<ArrowRight aria-hidden="true" /></AppLink>}
   </div>;
 }
 
@@ -95,39 +114,48 @@ function ReportList({ requestedCase }: { requestedCase: string | null }) {
   const newestGroup = !state.loading && !query.trim() && !state.groups.some(group => group.error)
     ? groups.find(group => group.reports.length && (!requestedCase || group.chart.id === requestedCase)) : undefined;
   const newest = newestGroup?.reports[0];
-  const summary = newest && readMainRouteReadingRecordSummary(newest);
   return <div className="page page--reading-reports">
-    <PageHeading title="我的报告" description="在这台电脑上，按名字找回保存的原文。" />
+    <header className="report-library-heading">
+      <h1>我的报告</h1>
+      {state.groups.length > 0 && <label className="report-search"><Search aria-hidden="true" />
+        <span className="sr-only">按名字找报告</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="输入名字或昵称" />
+      </label>}
+    </header>
+    {requestedCase && <AppLink href="/reports" className="text-link">查看全部报告</AppLink>}
+    {(state.error || state.groups.some(group => group.error)) && <button className="secondary-action" type="button" onClick={() => setRetry(value => value + 1)}><RefreshCw aria-hidden="true" />重新读取</button>}
     {newestGroup && newest && <section className="report-library-recent" aria-label="最近保存">
-      <div><p>最近保存 · <time dateTime={newest.createdAt}>{formatDateTime(newest.createdAt)}</time></p>
-        <h2>{summary ? mainRouteLibraryTitle(summary.caseName, summary.scopeTitle) : `${safeVisibleText(newestGroup.chart.alias, "我的命盘", 80)} · ${listedScopedReadingTitle(newest) ?? "阅读报告"}`}</h2></div>
-      <AppLink className="primary-action" href={`/reports?case=${encodeURIComponent(newestGroup.chart.id)}&report=${encodeURIComponent(newest.id)}`}>打开这份原文 <ArrowRight aria-hidden="true" /></AppLink>
+      <p>最近保存 · <time dateTime={newest.createdAt}>{formatDateTime(newest.createdAt)}</time></p>
+      <AppLink className="report-library-feature-link" aria-labelledby="open-recent-reading" aria-describedby="recent-reading-title"
+        href={`/reports?case=${encodeURIComponent(newestGroup.chart.id)}&report=${encodeURIComponent(newest.id)}`}>
+        <h2 id="recent-reading-title">{reportTitle(newest, newestGroup.chart)}</h2>
+        <span className="text-link" id="open-recent-reading">打开这份原文 <ArrowRight aria-hidden="true" /></span>
+      </AppLink>
+      {newestGroup.reports.length === 1 && <ProfileLinks chart={newestGroup.chart} />}
     </section>}
-    <div className="report-library-tools">
-      <label className="field"><span>按名字找报告</span><span className="report-search"><Search aria-hidden="true" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="输入名字或昵称" /></span></label>
-      {(state.error || state.groups.some(group => group.error)) && <button className="secondary-action" type="button" onClick={() => setRetry((value) => value + 1)}><RefreshCw aria-hidden="true" />重新读取</button>}
-      {requestedCase ? <AppLink href="/reports" className="text-link">查看全部报告</AppLink> : null}
-    </div>
     {state.loading ? <p role="status">正在读取本机报告…</p> : state.error ? <p className="inline-error" role="alert">{state.error}</p> : <>
-      {total > 0 && <p className="report-library-note">共 {total} 份报告，保存在当前浏览器。</p>}
-      {!state.groups.length ? <section className="report-library-empty"><h2>还没有保存的报告</h2><p>可以先填出生资料，看完把想留的那一段存下来。</p>
-        <div className="report-library-empty-actions"><AppLink href="/cases" className="secondary-action">查看时辰待考与回收站</AppLink><AppLink href="/new" className="primary-action">排我的命盘<ArrowRight aria-hidden="true" /></AppLink></div></section> : null}
-      {state.groups.length > 0 && !groups.length ? <p role="status">没有找到这个名字，请换一个关键词。</p> : null}
-      {groups.map(({ chart, reports, error }) => <section key={chart.id} className="report-library-group" aria-label={`${chart.alias}的报告`}>
-        <header><div><h2><AppLink className="report-profile-link" href={`/cases/${encodeURIComponent(chart.id)}`} aria-label={`${safeVisibleText(chart.alias, "我的命盘", 80)}的个人档案`}>
-          <span>{safeVisibleText(chart.alias, "我的命盘", 80)}</span><ArrowRight aria-hidden="true" /></AppLink></h2><p>{reports.length} 份已保存报告</p></div></header>
-        {error ? <p role="alert">{error}</p> : reports.length ? <>
-          {reports.slice(0, 3).map((record) => <ReadingSavedRecord key={record.id} record={record} reportLabel={chart.alias} />)}
-          {reports.length > 3 ? <details className="report-library-older"><summary>查看更早的 {reports.length - 3} 份报告</summary>
-            {reports.slice(3).map((record) => <ReadingSavedRecord key={record.id} record={record} reportLabel={chart.alias} />)}
-          </details> : null}
-        </>
-          : <p>这张命盘还没有保存报告。打开解读后，可以选想留下的年份或话题。</p>}
-        {chart.latestRevisionId ? <AppLink className="text-link" href={`/cases/${encodeURIComponent(chart.id)}/revisions/${encodeURIComponent(chart.latestRevisionId)}`}>查看当前解读<ArrowRight aria-hidden="true" /></AppLink> : null}
-      </section>)}
+      {!state.groups.length && <section className="report-library-empty"><h2>还没有保存的报告</h2><p>看完解读，点一下保存，下次就能在这里接着读。</p>
+        <AppLink href="/new" className="primary-action">排我的命盘<ArrowRight aria-hidden="true" /></AppLink></section>}
+      {state.groups.length > 0 && !groups.length && <p role="status">没有找到这个名字，请换一个关键词。</p>}
+      {groups.filter(group => group !== newestGroup || group.reports.length > 1).map(({ chart, reports, error }) => {
+        const name = safeVisibleText(chart.alias, "我的命盘", 80);
+        const visible = reports.slice(0, 3).filter(record => record.id !== newest?.id);
+        return <section key={chart.id} className="report-library-group" aria-label={`${name}的报告`}>
+          <header><h2><AppLink className="report-profile-link" href={`/cases/${encodeURIComponent(chart.id)}`} aria-label={`${name}的个人档案`}>{name}</AppLink></h2>
+            {chart.latestRevisionId && <AppLink className="text-link" href={`/cases/${encodeURIComponent(chart.id)}/revisions/${encodeURIComponent(chart.latestRevisionId)}`}>查看当前解读<ArrowRight aria-hidden="true" /></AppLink>}
+          </header>
+          {error ? <p role="alert">{error}</p> : reports.length ? <>
+            {visible.map(record => <SavedReportLink chart={chart} record={record} key={record.id} />)}
+            {reports.length > 3 && <details className="report-library-older"><summary>查看更早的 {reports.length - 3} 份报告</summary>
+              {reports.slice(3).map(record => <SavedReportLink chart={chart} record={record} key={record.id} />)}
+            </details>}
+          </> : <p>这张命盘还没有保存报告。</p>}
+        </section>;
+      })}
     </>}
     {state.error ? <AppLink className="text-link report-library-manage" href="/cases">全部资料管理</AppLink> :
       <details className="report-library-manage"><summary>更多</summary>
+        {total > 0 && <p>共 {total} 份报告，保存在当前浏览器。</p>}
+        {!state.groups.length && !state.loading && <AppLink className="text-link" href="/cases">查看时辰待考与回收站</AppLink>}
         {!state.groups.some(group => group.error) && <button className="text-button" type="button" disabled={state.loading} onClick={() => setRetry(value => value + 1)}>刷新报告列表</button>}
         <AppLink className="text-link" href="/cases">全部资料管理</AppLink>
       </details>}

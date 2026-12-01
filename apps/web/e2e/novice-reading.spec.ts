@@ -17,6 +17,24 @@ async function createPerson(page: Page, alias: string, date: string, fromHome = 
   await expect(page.locator(".reading-main-route-identity")).toContainText(alias, { timeout: 30_000 });
 }
 
+test("电脑首页在首屏读到小禾的例子，点一下就能看她的解读", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const header = page.getByRole("banner", { name: "哈基米八字" });
+  const title = page.getByRole("heading", { name: "读一读你的八字" });
+  const excerpt = page.getByRole("article", { name: /桃花/ });
+  await expect(header).toBeVisible();
+  await expect(title).toBeInViewport();
+  await expect(excerpt.getByRole("link", { name: "读小禾的例子" })).toBeInViewport();
+  const masthead = (await header.boundingBox())!;
+  const heading = (await title.boundingBox())!;
+  expect(masthead.y + masthead.height).toBeLessThanOrEqual(heading.y);
+  expect(masthead.width).toBeGreaterThan(1000);
+  await page.screenshot({ path: info.outputPath("desktop-home.png") });
+  await excerpt.getByRole("link", { name: "读小禾的例子" }).click();
+  await expect(page.getByRole("region", { name: "出生盘里的桃花", exact: true })).toContainText("日柱带桃花");
+});
+
 test("电脑端从首页建档，重开后找回刚保存的年度专题原文", async ({ baseURL }, info) => {
   const open = () => chromium.launchPersistentContext(info.outputPath("desktop-profile"), {
     channel: "msedge", baseURL, viewport: { width: 1440, height: 960 }, reducedMotion: "reduce"
@@ -27,7 +45,7 @@ test("电脑端从首页建档，重开后找回刚保存的年度专题原文",
     await createPerson(page, "叶青", "1995-08-18", true);
     const card = page.locator(".reading-main-route");
     const year = await card.getByLabel("起始年份").inputValue();
-    await expect(card.getByRole("heading", { name: year + "年的解读", exact: true })).toBeInViewport();
+    await expect(card.getByRole("heading", { name: `叶青的${year}年`, exact: true })).toBeInViewport();
     for (const name of ["工作", "收入", "感情"]) await expect(card.getByRole("button", { name, exact: true })).toBeInViewport();
     await expect(page.getByRole("heading", { name: "四柱命盘" })).toBeHidden();
     await page.screenshot({ path: info.outputPath("desktop-first-reading.png") });
@@ -53,7 +71,7 @@ test("电脑端从首页建档，重开后找回刚保存的年度专题原文",
     const resume = latest.getByRole("link", { name: "打开这份报告" });
     await expect(resume).toHaveAttribute("href", savedUrl!);
     await resume.click();
-    await expect(page.locator(".reading-saved-record[open] .reading-summary-explanation")).toHaveText(opening);
+    await expect(page.locator("article.reading-saved-record .reading-summary-explanation")).toHaveText(opening);
     await expect(page.getByRole("button", { name: "导出这份范围阅读稿" })).toBeHidden();
     await page.screenshot({ path: info.outputPath("desktop-saved-reading.png") });
   } finally {
@@ -108,10 +126,10 @@ test("当年报告一次保存，重新打开仍有当时的工作、收入和�
   await page.getByRole("link", { name: "打开刚保存的原文" }).click();
   await page.reload();
   const saved = page.getByRole("region", { name: "保存时的主走势快照" });
-  await expect(page.locator("details[data-report-id] > summary")).toContainText("小禾");
+  await expect(page.locator("article[data-report-id]").getByRole("heading", { level: 1 })).toContainText("小禾");
   for (const [i, line] of reading.entries()) await expect(saved.getByText(`${topics[i]}：${line}`, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /导出/ })).toHaveCount(0);
-  await expect(page.locator("details[data-report-id]")).toHaveCount(1);
+  await expect(page.locator("article[data-report-id]")).toHaveCount(1);
 });
 
 test("保存自己的完整报告，重新打开后从目录找到当时的桃花和十神", async ({ page }) => {
@@ -221,14 +239,14 @@ test("新手在小屏建档、看今年事业、返回多年范围，重开后�
 test("温哥华回拨日只记得时段，保存后重读原时段", async ({ page }) => {
   await page.goto("/new");
   await page.getByLabel(/出生日期/).fill("2024-11-03", { timeout: 60_000 });
-  await page.getByText("按地区选择或手动填时区", { exact: true }).click();
+  await page.getByText("找不到出生城市？", { exact: true }).click();
   await page.getByRole("combobox", { name: /出生国家或地区/ }).selectOption("CA");
   const city = page.getByRole("combobox", { name: /选择出生城市/ });
   const vancouver = await city.getByRole("option", { name: /^温哥华 · Vancouver$/ }).first().getAttribute("value");
   expect(vancouver).toBeTruthy();
   await city.selectOption(vancouver!);
   await expect(page.getByRole("combobox", { name: "出生地时区" })).toHaveValue("America/Vancouver");
-  await page.getByRole("combobox", { name: /记得几点出生吗/ }).selectOption("hour_range");
+  await page.getByRole("radio", { name: "只知道大概时段" }).check();
   await page.getByRole("combobox", { name: /记得的出生时段/ }).selectOption("01:00—03:00");
   await page.getByRole("button", { name: "核对出生资料" }).click();
   await page.getByRole("button", { name: "保存资料，看可能的命盘" }).click();

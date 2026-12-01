@@ -44,7 +44,8 @@ export function DashboardRecentReport({ caseId, children }: { caseId?: string; c
   if (failed) return <><p role="status">最近保存的报告暂时读不到，可以到「我的报告」里再试。</p>{children}</>;
   if (!recent || (caseId && recent.caseId !== caseId)) return <>{children}</>;
   return <><section className="dashboard-saved-reading" aria-label="最近保存">
-    <div><p>最近保存</p>{caseId ? <h2>{recent.title}</h2> : <h1 id="dashboard-reading-person-title">{recent.title}</h1>}</div>
+    <p className="dashboard-reading-caption">最近保存</p>
+    <h1 id="dashboard-reading-person-title">{recent.title}</h1>
     <AppLink className="primary-action" href={`/reports?case=${encodeURIComponent(recent.caseId)}&report=${encodeURIComponent(recent.id)}`}>打开这份报告</AppLink>
   </section>{!caseId && <div className="dashboard-reading-context__actions">
     <AppLink href="/reports" className="text-link">打开我的报告</AppLink>

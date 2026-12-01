@@ -45,7 +45,7 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
       || savedOverview.view !== presentation.view || savedOverview.range !== presentation.range
       || JSON.stringify(savedOverview.fromMain) !== JSON.stringify(presentation.fromMain)
       || JSON.stringify(savedOverview.detail) !== JSON.stringify(presentation.detail)) {
-      setHandoffError("浏览器没有保留这次阅读位置。请使用下方“继续阅读这份解读”，进入后重新选择年份与路径。");
+      setHandoffError("浏览器没有保留这次阅读位置。请点“回到上次读到的地方”，重新选一下想看的年份。");
       return;
     }
     navigate(href);

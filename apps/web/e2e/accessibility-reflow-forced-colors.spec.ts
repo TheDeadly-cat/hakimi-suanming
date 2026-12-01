@@ -96,12 +96,12 @@ test("200% 与 400% 等效 CSS 视口下核心流程重排且操作仍可达", a
   // WCAG 1.4.10 evaluates a 1280 CSS-pixel desktop viewport at 200%/400%
   // as 640/320 CSS pixels. Browser chrome zoom is not required to prove reflow.
   await page.setViewportSize({ width: 640, height: 800 });
-  await openPage(page, "/", /八字能看些什么？/);
+  await openPage(page, "/", /读一读你的八字/);
   await expectDocumentReflow(page, 640);
   await auditCurrentPage(page, "200% 等效工作台");
 
   await page.setViewportSize({ width: 320, height: 720 });
-  await openPage(page, "/", /八字能看些什么？/);
+  await openPage(page, "/", /读一读你的八字/);
   await expectDocumentReflow(page, 320);
   const mobileNavigation = page.getByRole("navigation", { name: "手机主导航" });
   await expect(mobileNavigation.getByRole("link")).toHaveCount(4);
@@ -151,7 +151,7 @@ test("强制色彩模式保留页面身份、状态语义、焦点与主要操�
   const consoleProblems = collectConsoleProblems(page);
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await openPage(page, "/", /八字能看些什么？/);
+  await openPage(page, "/", /读一读你的八字/);
 
   expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
   await page.keyboard.press("Tab");

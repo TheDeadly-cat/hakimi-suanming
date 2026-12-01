@@ -1,12 +1,11 @@
-.reading-chart-topics { margin-block: 20px; }
-.reading-chart-topics > h3 { margin: 0 0 8px; font-size: 1.05rem; }
-.reading-chart-topics__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.reading-chart-topics__buttons button {
-  display: inline-flex; align-items: center; justify-content: space-between; gap: 1em;
-  min-height: 44px; padding: 8px 14px; border: 1px solid var(--reading-line, #d1dcd6); border-radius: 6px;
-  background: var(--reading-paper, #fbfaf6); color: var(--reading-jade, #216b61); font: inherit; cursor: pointer;
+.reading-chart-topics { display: flex; align-items: center; flex-wrap: wrap; gap: 0 18px; margin-block: 14px 0; }
+.reading-chart-topics > h3 { margin: 0; color: var(--reading-muted); font: 500 .875rem/1.6 var(--font-body, sans-serif); }
+.reading-chart-topics__buttons { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.reading-chart-topics .reading-chart-topics__buttons button {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 5px 0; border: 0;
+  background: transparent; color: var(--reading-jade, #216b61); font: inherit; font-size: .94rem; cursor: pointer;
 }
 .reading-chart-topics :is(button, a, summary):focus-visible { outline: 3px solid #216b61; outline-offset: 2px; }
-.reading-chart-topics__buttons button[aria-expanded="true"] { background: var(--reading-jade, #216b61); color: white; }
-.reading-chart-topics > [role="region"]:not([hidden]) { margin-top: 12px; padding: 16px; border: 1px solid var(--reading-line, #d1dcd6); border-radius: 8px; }
+.reading-chart-topics__buttons button:is(:hover,[aria-expanded="true"]) { text-decoration: underline; text-underline-offset: 4px; }
+.reading-chart-topics > [role="region"]:not([hidden]) { width: 100%; margin-top: 4px; padding: 4px 0 12px; }
 .reading-chart-example-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--reading-jade, #216b61); text-underline-offset: 3px; }

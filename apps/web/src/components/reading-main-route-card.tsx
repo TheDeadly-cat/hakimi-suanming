@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import type { MainRouteDomainNote, MainRouteReading, MainRouteRange, MainRouteStage } from "../lib/main-route-reading";
 import { AppLink } from "../lib/router";
 import { annualDomains } from "../lib/main-route-reading";
@@ -90,18 +91,18 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, chi
       <details><summary>展示版本</summary><p>{model.version}</p><p>{model.sourceVersions.join("、")}</p></details>
     </details></>;
   return <section className="reading-main-route" aria-labelledby={`${id}-heading`} data-main-route-version={model.version} data-range={range}>
-    <p className="reading-main-route-identity"><strong>{caseName || "当前档案"}</strong><span className={annualRows ? "sr-only" : undefined}>{model.range.label}</span></p>
+    {!annualRows && <p className="reading-main-route-identity"><strong>{caseName || "当前档案"}</strong><span>{model.range.label}</span></p>}
     <div className="reading-main-route-heading">
-      <h2 id={`${id}-heading`}>{needsInput ? "这份资料还不能确定一条走势" : annualRows ? `${model.primaryYear}年的解读` : model.status === "ready" && opening ? opening : model.headline}</h2>
-      {range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" canLoadYear={canLoadYear}
+      <h2 id={`${id}-heading`} className={annualRows ? "reading-main-route-identity" : undefined}>{needsInput ? "这份资料还不能确定一条走势" : annualRows ? (caseName ? `${caseName}的${model.primaryYear}年` : `${model.primaryYear}年的解读`) : model.status === "ready" && opening ? opening : model.headline}</h2>
+      {range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" compact={Boolean(annualRows)} canLoadYear={canLoadYear}
         onChange={year => { if (year !== undefined) onYearChange(year); }} />}
     </div>
     <div className="reading-main-route-summary">
       {annualRows ? <div className="reading-annual-domains">{annualRows.map((line, n) => {
         const domain = annualDomains[n]!, separator = line.indexOf("："), label = line.slice(0, separator), meaning = line.slice(separator + 1);
-        const body = <><strong>{label}</strong><span id={`${id}-${domain}-meaning`}>{meaning}</span></>;
+        const meaningText = <span id={`${id}-${domain}-meaning`}>{meaning}</span>;
         return onOpenDomain && domains.has(domain) ? <button type="button" key={domain} aria-label={label} aria-describedby={`${id}-${domain}-meaning`} onClick={() => onOpenDomain(domain, model.primaryYear!)}>
-          {body}<span aria-hidden="true">›</span></button> : <p key={domain}>{body}</p>;
+          <strong>{label}<ChevronRight size={14} aria-hidden="true" /></strong>{meaningText}</button> : <p key={domain}><strong>{label}</strong>{meaningText}</p>;
       })}</div> : needsInput ? <p>{missingSex ? "出生性别未填写。补上这项资料，就能按所选规则确定各阶段的先后顺序。" : "现有资料给出了两种可能的阶段顺序。请先核对出生资料和排盘规则。"}</p>
         : (model.status === "ready" ? otherTopics : model.summary).map((line, n) => <p key={n}>{line}</p>)}
     </div>

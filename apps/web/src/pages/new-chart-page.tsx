@@ -106,6 +106,13 @@ type CommitReceiptIssue = {
 };
 type PendingCommitReceipt = Omit<CommitReceiptIssue, "certainty" | "message">;
 
+const birthTimeChoices = [
+  ["exact_minute", "知道几点几分"],
+  ["exact_second", "精确到秒 · 边界研究"],
+  ["hour_range", "只知道大概时段"],
+  ["unknown_hour", "不知道几点出生"]
+] as const;
+
 const blankState: FormState = {
   alias: "",
   tags: "",
@@ -484,6 +491,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
   const [rulePackError, setRulePackError] = useState<string | null>(null);
   const [rulePackRetryVersion, setRulePackRetryVersion] = useState(0);
   const [step, setStep] = useState(initialStep);
+  const [calendarChanged, setCalendarChanged] = useState(false);
   const displayedSteps = simple ? ["出生资料", "确认并查看"] : steps;
   const displayedStep = simple ? (step === 3 ? 1 : 0) : step;
   const [error, setError] = useState<string | null>(null);
@@ -760,6 +768,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
 
   const updateCalendarType = (calendarType: FormState["calendarType"]) => {
     if (operationInFlightRef.current) return;
+    setCalendarChanged(true);
     formEditedRef.current = true;
     setForm((current) => ({
       ...current,
@@ -1434,22 +1443,30 @@ export function NewChartPage(props: NewChartPageProps = {}) {
           ) : null}
 
           {step === 1 ? (
-            <div className="form-section">
+            <div className="form-section birth-entry-section">
               <div className="section-intro">
                 {simple ? <h1 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{useDemo ? "新建排盘" : revisionMode ? "修改出生资料" : "你的出生资料"}</h1>
                   : <><p className="eyebrow">步骤 2 / 4</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>录入出生资料</h2></>}
-                <p>时间按出生地当时的钟表填。记不清几点，可以选大概时段，也可以选“不知道”。</p>
+                <p>{simple ? "填好生日和出生地，就可以看自己的解读。" : "时间按出生地当时的钟表填。记不清几点，可以选大概时段，也可以选“不知道”。"}</p>
               </div>
               <div className="field-grid">
-                <label className="field"><span>{simple ? "生日按公历还是农历？" : "输入历法"}</span><select value={form.calendarType} onChange={(event) => updateCalendarType(event.target.value as FormState["calendarType"])}><option value="gregorian">公历</option><option value="lunar">农历</option></select><small>切换公历和农历后，请重新填写日期。</small></label>
-                <label className="field"><span>{form.calendarType === "lunar" ? "农历日期" : "出生日期"} <em>必填</em></span>{form.calendarType === "gregorian" ? <input ref={dateInputRef} type="date" min="1900-01-01" max="2100-12-31" value={form.date} onChange={(event) => update("date", event.target.value)} autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} /> : <input ref={dateInputRef} type="text" inputMode="numeric" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} value={form.date} onChange={(event) => update("date", event.target.value)} placeholder="例如 1995-07-23" autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} />}<small id="birth-date-help">{form.calendarType === "lunar" ? "例如农历七月二十三，月份和日期填 07-23。" : "填写公历生日。"}</small></label>
+                <label className="field"><span>{simple ? "生日按公历还是农历？" : "输入历法"}</span><select value={form.calendarType} onChange={(event) => updateCalendarType(event.target.value as FormState["calendarType"])}><option value="gregorian">公历</option><option value="lunar">农历</option></select><small className={simple && (!calendarChanged || form.date) ? "sr-only" : undefined}>切换公历和农历后，请重新填写日期。</small></label>
+                <label className="field"><span>{form.calendarType === "lunar" ? "农历日期" : "出生日期"} <em>必填</em></span>{form.calendarType === "gregorian" ? <input ref={dateInputRef} type="date" min="1900-01-01" max="2100-12-31" value={form.date} onChange={(event) => update("date", event.target.value)} autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} /> : <input ref={dateInputRef} type="text" inputMode="numeric" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} value={form.date} onChange={(event) => update("date", event.target.value)} placeholder="例如 1995-07-23" autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} />}<small id="birth-date-help" className={simple && form.calendarType === "gregorian" ? "sr-only" : undefined}>{form.calendarType === "lunar" ? "例如农历七月二十三，月份和日期填 07-23。" : "填写公历生日。"}</small></label>
                 {form.calendarType === "lunar" ? <label className={`lunar-leap-toggle${form.lunarLeapMonth ? " is-selected" : ""}`}><input type="checkbox" checked={form.lunarLeapMonth} onChange={(event) => update("lunarLeapMonth", event.target.checked)} /><span><strong>这是闰月</strong><small>生日是闰月才勾选。</small></span></label> : null}
-                <label className="field"><span>{simple ? "记得几点出生吗？" : "时间精度"}</span><select value={form.timePrecision} onChange={(event) => updateTimePrecision(event.target.value as FormState["timePrecision"])}><option value="exact_minute">知道几点几分</option>{!simple || form.timePrecision === "exact_second" ? <option value="exact_second">精确到秒 · 边界研究</option> : null}<option value="hour_range" disabled={revisionMode}>只知道大概时段</option><option value="unknown_hour" disabled={revisionMode}>不知道几点出生</option></select><small>{revisionMode ? "正式 Revision 只能保留精确时间；未知时辰请单独新建候选组。" : "选大概时段或不知道，都可以继续。"}</small></label>
+                {simple ? <fieldset className="birth-time-choice">
+                  <legend>记得几点出生吗？</legend>
+                  <div>{birthTimeChoices.filter(([value]) => value !== "exact_second" || form.timePrecision === value).map(([value, label]) =>
+                    <label key={value}><input type="radio" name="birth-time-precision" value={value} checked={form.timePrecision === value}
+                      disabled={revisionMode && (value === "hour_range" || value === "unknown_hour")} onChange={() => updateTimePrecision(value)} />{label}</label>)}</div>
+                  {revisionMode && <small>修改这份资料时需要具体出生时间。</small>}
+                </fieldset> : <label className="field"><span>时间精度</span><select value={form.timePrecision} onChange={event => updateTimePrecision(event.target.value as FormState["timePrecision"])}>
+                  {birthTimeChoices.map(([value, label]) => <option key={value} value={value} disabled={revisionMode && (value === "hour_range" || value === "unknown_hour")}>{label}</option>)}
+                </select><small>{revisionMode ? "正式 Revision 只能保留精确时间；未知时辰请单独新建候选组。" : "选大概时段或不知道，都可以继续。"}</small></label>}
                 {form.timePrecision === "hour_range" ? <label className="field"><span>记得的出生时段</span><select ref={rangeRef} value={rangeLabel} onChange={event => update("reportedTimeWindow", timeWindowChoices.find(choice => formatReportedWindow(choice.window) === event.target.value)?.window)}>
                   <option value="">请选择时段</option>
                   {timeWindowChoices.map(choice => <option key={formatReportedWindow(choice.window)} value={formatReportedWindow(choice.window)}>{choice.label} · {formatReportedWindow(choice.window)}</option>)}
                 </select><small>以所填日期的当地钟表时间为准。范围含开始、不含结束，午夜前后分别列出。</small></label> : null}
-                <label className="field"><span>{simple ? "出生时间" : "民用时间"} {form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? <em>必填</em> : null}</span><input ref={timeInputRef} type="time" step={form.timePrecision === "exact_second" ? 1 : 60} value={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? form.time : ""} disabled={form.timePrecision !== "exact_minute" && form.timePrecision !== "exact_second"} onChange={(event) => update("time", event.target.value)} required={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second"} aria-invalid={validationField === "time" || undefined} aria-describedby={describedBy("birth-time-help", "time")} /><small id="birth-time-help">{candidateTime ? "这项可以空着。" : form.timePrecision === "exact_second" ? "秒级输入只用于节气、换日等边界研究，并原样保存。" : "例如上午八点二十六分，填 08:26。"}</small></label>
+                {(!simple || !candidateTime) && <label className="field"><span>{simple ? "出生时间" : "民用时间"} {form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? <em>必填</em> : null}</span><input ref={timeInputRef} type="time" step={form.timePrecision === "exact_second" ? 1 : 60} value={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second" ? form.time : ""} disabled={form.timePrecision !== "exact_minute" && form.timePrecision !== "exact_second"} onChange={(event) => update("time", event.target.value)} required={form.timePrecision === "exact_minute" || form.timePrecision === "exact_second"} aria-invalid={validationField === "time" || undefined} aria-describedby={describedBy("birth-time-help", "time")} /><small id="birth-time-help">{candidateTime ? "这项可以空着。" : form.timePrecision === "exact_second" ? "秒级输入只用于节气、换日等边界研究，并原样保存。" : simple ? "按出生地当时的钟表填写。" : "例如上午八点二十六分，填 08:26。"}</small></label>}
                 {simple ? <BirthCityPicker region={region} cityId={form.cityId ?? ""} locationLabel={form.locationLabel} timeZone={form.timeZone}
                   inputRef={locationLabelInputRef} invalid={validationField === "locationLabel"}
                   onType={text => {
@@ -1464,12 +1481,12 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                   update("latitude", ""); update("longitude", "");
                 }} /> : null}
                 {!simple && ianaField}
-                <label className="field"><span>出生性别</span><select ref={sexRef} value={form.sex} onChange={(event) => update("sex", event.target.value as FormState["sex"])}><option value="unspecified">未指定</option><option value="male">男</option><option value="female">女</option></select><small>帮助确定阶段变化的先后。暂时不填也能建档，之后可再补充。</small></label>
+                <label className="field"><span>出生性别</span><select ref={sexRef} value={form.sex} onChange={(event) => update("sex", event.target.value as FormState["sex"])}><option value="unspecified">{simple ? "暂时不填" : "未指定"}</option><option value="male">男</option><option value="female">女</option></select>{!simple && <small>帮助确定阶段变化的先后。暂时不填也能建档，之后可再补充。</small>}</label>
                 {simple && (
                   <div className="field">
                     <label htmlFor="reading-case-alias">怎么称呼你（可选）</label>
                     <input id="reading-case-alias" ref={aliasInputRef} value={form.alias} onChange={(event) => update("alias", event.target.value)} placeholder="例如：小陆" autoComplete="off" maxLength={MAX_ALIAS_CHARACTERS} disabled={revisionMode} aria-invalid={validationField === "alias" || undefined} aria-describedby={describedBy("case-alias-help", "alias")} />
-                    <span className="wizard-field-support"><small id="case-alias-help">{revisionMode ? "案例元数据只读；请回到案例库单独修改。" : "下次可以用这个名字找回解读。留空会用出生日期命名。"}</small><small className="wizard-field-counter" aria-label={`已输入 ${form.alias.length} 个字符，上限 ${MAX_ALIAS_CHARACTERS} 个`}>{form.alias.length}/{MAX_ALIAS_CHARACTERS}</small></span>
+                    <span className="wizard-field-support"><small id="case-alias-help">{revisionMode ? "案例元数据只读；请回到案例库单独修改。" : "留空时，用生日作为名字。"}</small><small hidden={form.alias.length < MAX_ALIAS_CHARACTERS - 10} className="wizard-field-counter" aria-label={`已输入 ${form.alias.length} 个字符，上限 ${MAX_ALIAS_CHARACTERS} 个`}>{form.alias.length}/{MAX_ALIAS_CHARACTERS}</small></span>
                   </div>
                 )}
                 {!simple && <label className="field"><span>地点标签</span><span className="input-with-icon"><MapPin aria-hidden="true" /><input ref={locationLabelInputRef} value={form.locationLabel} onChange={(event) => { if (form.cityId) update("cityId", ""); update("locationLabel", event.target.value); }} placeholder="例如：北京；可留空" autoComplete="off" maxLength={MAX_LOCATION_LABEL_CHARACTERS} aria-invalid={validationField === "locationLabel" || undefined} aria-describedby={describedBy("birth-location-help", "locationLabel")} /></span><small id="birth-location-help">{form.cityId ? "已选择城市；可保留上方名称。" : "手填地名后，请在上方选好当地时间。"}</small></label>}

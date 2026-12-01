@@ -90,9 +90,8 @@ describe("新建命盘的简化主流程", () => {
     const createCandidates = vi.spyOn(caseRepository, "createCandidateSet");
     await openSimple();
     fireEvent.change(screen.getByLabelText(/出生日期/), { target: { value: "1995-08-18" } });
-    fireEvent.change(screen.getByRole("combobox", { name: /记得几点出生吗/ }), { target: { value: "unknown_hour" } });
-    expect(screen.getByLabelText(/出生时间/)).toHaveProperty("disabled", true);
-    expect(screen.getByLabelText(/出生时间/)).toHaveProperty("value", "");
+    fireEvent.click(screen.getByRole("radio", { name: "不知道几点出生" }));
+    expect(screen.queryByLabelText(/出生时间/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
     await screen.findByRole("heading", { name: "出生时间还未确定" }, { timeout: 10_000 });
     const candidateDetails = screen.getByText("查看 13 个候选及计算详情").closest("details")!;
@@ -201,7 +200,7 @@ describe("新建命盘的简化主流程", () => {
     fireEvent.change(screen.getByLabelText(/选择出生城市/), { target: { value: "6173331" } });
     expect(screen.getByRole("combobox", { name: "出生地时区" })).toHaveProperty("value", "America/Vancouver");
     fireEvent.change(screen.getByLabelText(/出生日期/), { target: { value: "2024-11-03" } });
-    fireEvent.change(screen.getByRole("combobox", { name: /记得几点出生吗/ }), { target: { value: "hour_range" } });
+    fireEvent.click(screen.getByRole("radio", { name: "只知道大概时段" }));
     fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
     expect(screen.getByRole("alert").textContent).toContain("请选择记得的出生时段");
     fireEvent.change(screen.getByLabelText(/记得的出生时段/), { target: { value: "01:00—03:00" } });
@@ -253,8 +252,9 @@ describe("新建命盘的简化主流程", () => {
 
   it("手写地名保留明确选择的时区，确认原始城市与实际采用的时间", async () => {
     await openSimple();
-    const precision = screen.getByRole("combobox", { name: /记得几点出生吗/ });
-    expect(within(precision).queryByRole("option", { name: /精确到秒/ })).toBeNull();
+    const precision = screen.getByRole("group", { name: /记得几点出生吗/ });
+    expect(within(precision).getByRole("radio", { name: "知道几点几分" })).toHaveProperty("checked", true);
+    expect(within(precision).queryByRole("radio", { name: /精确到秒/ })).toBeNull();
     expect(screen.getByText("秒级时间设置（边界研究）").closest("details")).toHaveProperty("open", false);
     fireEvent.change(screen.getByRole("combobox", { name: "出生地时区" }), { target: { value: "America/New_York" } });
     fireEvent.change(screen.getByRole("searchbox", { name: "出生城市" }), { target: { value: "北京（合成标签）" } });

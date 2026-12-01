@@ -25,7 +25,7 @@ describe("AppShell candidate-set navigation", () => {
       </AppShell>
     );
 
-    const desktopCreate = within(screen.getByRole("complementary", { name: "命盘侧栏" }))
+    const desktopCreate = within(screen.getByRole("banner", { name: "哈基米八字" }))
       .getByRole("link", { name: "填出生资料" });
     const mobileCreate = within(screen.getByRole("navigation", { name: "手机主导航" }))
       .getByRole("link", { name: "首页" });
@@ -112,7 +112,8 @@ describe("AppShell candidate-set navigation", () => {
     expect(within(nav).getByRole("link", { name: "已保存报告" }).getAttribute("href")).toBe("/reports");
     expect(within(nav).getByRole("link", { name: "命盘资料" }).getAttribute("aria-current")).toBe("page");
     rerender(<AppShell pathname="/reports"><p>原文报告列表</p></AppShell>);
-    expect(within(screen.getByRole("navigation", { name: "档案内容" })).getByRole("link", { name: "已保存报告" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("navigation", { name: "档案内容" })).toBeNull();
+    expect(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("link", { name: "我的报告" }).getAttribute("aria-current")).toBe("page");
     expect(within(screen.getByRole("navigation", { name: "手机主导航" })).getByRole("link", { name: "档案" }).getAttribute("aria-current")).toBe("page");
   });
 

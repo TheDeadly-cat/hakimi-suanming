@@ -84,6 +84,7 @@ describe("DashboardPage", () => {
     rememberReading(a);
     render(<DashboardPage />);
     await waitFor(() => expect(screen.getByRole("link", { name: "打开这份报告" }).getAttribute("href")).toBe(route(one)), { timeout: 8_000 });
+    expect(screen.getByRole("link", { name: "先看一个例子" }).getAttribute("href")).toBe("/example");
     await caseRepository.trashCase(a.caseRecord.id);
     fireEvent(window, new Event("focus"));
     await screen.findByText(/上次阅读的资料已不可用/, {}, { timeout: 8_000 });
@@ -108,7 +109,7 @@ describe("DashboardPage", () => {
     expect(screen.getByRole("link", { name: /首页待考/ }).getAttribute("href"))
       .toBe(`/candidate-sets/${candidate.id}`);
     expect(screen.getByText("2 条本地记录")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "继续阅读这份解读" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "回到上次读到的地方" })).toBeNull();
     expect(screen.getByRole("complementary", { name: "研究快捷入口" })).toBeTruthy();
     expect(screen.getByText("保存的研究筛选条件")).toBeTruthy();
     expect(screen.getByRole("link", { name: /最近事业复盘/ }).getAttribute("href"))
@@ -117,7 +118,7 @@ describe("DashboardPage", () => {
     expect(chooser.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("link", { name: "打开我的报告" }).classList.contains("primary-action")).toBe(true);
     expect(screen.getAllByRole("link").filter(link => link.classList.contains("primary-action"))).toHaveLength(1);
-    fireEvent.click(screen.getByText("更多工具"));
+    fireEvent.click(screen.getByText("专业工具"));
     expect(screen.getByRole("link", { name: /CSV 批量导入/ }).getAttribute("href")).toBe("/cases?import=csv");
     expect(screen.getByRole("link", { name: /完整备份与恢复/ }).getAttribute("href")).toBe("/settings/data");
     expect(screen.queryByRole("img", { name: /72/ })).toBeNull();
@@ -141,7 +142,7 @@ describe("DashboardPage", () => {
     render(<DashboardPage />);
 
     const selected = await screen.findByRole("region", { name: "甲的档案" });
-    expect(within(selected).getByRole("link", { name: "继续阅读这份解读" }).getAttribute("href"))
+    expect(within(selected).getByRole("link", { name: "回到上次读到的地方" }).getAttribute("href"))
       .toBe(`/cases/${personA.caseRecord.id}/revisions/${personA.caseRecord.latestRevisionId}`);
     expect(await screen.findByRole("link", { name: /乙刚编辑的档案/ })).toBeTruthy();
     expect(within(selected).queryByText("乙刚编辑的档案")).toBeNull();
@@ -156,7 +157,7 @@ describe("DashboardPage", () => {
     render(<DashboardPage />);
 
     const selected = await screen.findByRole("region", { name: "保留阅读位置" });
-    const link = within(selected).getByRole("link", { name: "继续阅读这份解读" });
+    const link = within(selected).getByRole("link", { name: "回到上次读到的地方" });
     expect(link.getAttribute("href")).toBe(`/cases/${original.caseRecord.id}/revisions/${original.caseRecord.latestRevisionId}`);
     expect(link.getAttribute("href")).not.toContain(updated.caseRecord.latestRevisionId);
     expect(within(selected).getByText("这是上次查看的旧资料，不会自动切到新资料。")).toBeTruthy();
@@ -180,7 +181,11 @@ describe("DashboardPage", () => {
       return { ...preparation, all };
     });
     render(<DashboardPage />);
-    await screen.findByRole("heading", { name: `${selectedYear}年的解读` }, { timeout: 45_000 });
+    const preview = await screen.findByText("在这里翻看年份");
+    expect(build).not.toHaveBeenCalled();
+    expect(document.querySelector(".reading-main-route")).toBeNull();
+    fireEvent.click(preview);
+    await screen.findByRole("heading", { name: `首页真实管线合成盘的${selectedYear}年` }, { timeout: 45_000 });
     const topics = document.querySelector(".reading-annual-domains")!;
     expect([...topics.querySelectorAll("strong")].map(item => item.textContent)).toEqual(["工作", "收入", "感情"]);
     fireEvent.change(screen.getByLabelText("查看范围"), { target: { value: "three_years" } });
@@ -255,7 +260,7 @@ describe("DashboardPage", () => {
     fireEvent(window, new Event("focus"));
     const selected = await screen.findByRole("region", { name: "当前的乙" });
     await act(async () => { releaseA(personA); await delayedA; });
-    expect(within(selected).getByRole("link", { name: "继续阅读这份解读" }).getAttribute("href"))
+    expect(within(selected).getByRole("link", { name: "回到上次读到的地方" }).getAttribute("href"))
       .toBe(`/cases/${personB.caseRecord.id}/revisions/${personB.caseRecord.latestRevisionId}`);
     expect(screen.queryByRole("region", { name: "迟到的甲" })).toBeNull();
   });
@@ -274,17 +279,17 @@ describe("DashboardPage", () => {
     const selected = await screen.findByRole("region", { name: "继续上次的阅读" }, { timeout: 8_000 });
     expect(within(selected).getByText(/上次阅读的资料已不可用/)).toBeTruthy();
     expect(within(selected).getByRole("link", { name: "打开我的报告" }).getAttribute("href")).toBe("/reports");
-    expect(screen.queryByRole("link", { name: "继续阅读这份解读" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "回到上次读到的地方" })).toBeNull();
   });
 
   it("回到首页时重新核对已删除的人物，撤下旧的继续入口", async () => {
     const original = await caseRepository.createCase({ alias: "后来删除的人", calculated: await calculateChart(exactInput, WORKING_DEFAULT_RULE_PROFILE) });
     rememberReading(original);
     render(<DashboardPage />);
-    expect(await screen.findByRole("link", { name: "继续阅读这份解读" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "回到上次读到的地方" })).toBeTruthy();
     await caseRepository.trashCase(original.caseRecord.id);
     fireEvent(window, new Event("focus"));
-    await waitFor(() => expect(screen.queryByRole("link", { name: "继续阅读这份解读" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("link", { name: "回到上次读到的地方" })).toBeNull());
     expect(await screen.findByText(/上次阅读的资料已不可用/)).toBeTruthy();
   });
 
@@ -302,7 +307,7 @@ describe("DashboardPage", () => {
     window.sessionStorage.setItem(READING_NAVIGATION_STORAGE_KEY, JSON.stringify(saved));
     render(<DashboardPage />);
     expect(await screen.findByText(/上次阅读的资料已不可用/)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "继续阅读这份解读" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "回到上次读到的地方" })).toBeNull();
   });
 
   it("人物读取失败时保留重选入口，不猜选最近更新的人", async () => {
@@ -311,21 +316,25 @@ describe("DashboardPage", () => {
     vi.spyOn(caseRepository, "getCase").mockRejectedValueOnce(new Error("read unavailable"));
     render(<DashboardPage />);
     expect(await screen.findByText(/上次阅读的资料已不可用/)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "继续阅读这份解读" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "回到上次读到的地方" })).toBeNull();
   });
 
-  it("空工作台首先提供只读示例，个人建档另有入口，CSV留在专业层", async () => {
+  it("首次访问可以新建自己的解读、直接看年度示例或试读小禾的桃花解读", async () => {
     render(<DashboardPage />);
 
-    expect(await screen.findByRole("heading", { name: "八字能看些什么？" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "读一读你的八字" })).toBeTruthy();
     const start = screen.getByRole("link", { name: "先看一个例子" });
     expect(start.getAttribute("href")).toBe("/example");
-    expect(screen.getAllByRole("link").filter(link => link.classList.contains("primary-action"))).toEqual([start]);
-    expect(screen.getByRole("link", { name: "用我的出生资料" }).getAttribute("href")).toBe("/new");
+    const own = screen.getByRole("link", { name: "用我的出生资料" });
+    expect(screen.getAllByRole("link").filter(link => link.classList.contains("primary-action"))).toEqual([own]);
+    expect(own.getAttribute("href")).toBe("/new");
+    const excerpt = screen.getByRole("article", { name: "“桃花”是什么意思？" });
+    expect(within(excerpt).getByText(/小禾的八字里，出生那一天带“桃花”/)).toBeTruthy();
+    expect(within(excerpt).getByRole("link", { name: "读小禾的例子" }).getAttribute("href")).toBe("/example?sample=day-stars");
     expect(screen.getByRole("link", { name: /CSV/ }).closest("details")!.open).toBe(false);
     expect(start.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("保存的研究筛选条件").closest("details")).toHaveProperty("open", false);
-    fireEvent.click(screen.getByText("更多工具"));
+    fireEvent.click(screen.getByText("专业工具"));
     expect(screen.getByRole("link", { name: /CSV 批量导入/ }).getAttribute("href")).toBe("/cases?import=csv");
     expect(screen.getByRole("link", { name: /CSV/ }).closest("details")!.open).toBe(true);
     expect(await screen.findByText("在专业研究检索中保存常用条件后，会出现在这里。")).toBeTruthy();
@@ -337,9 +346,9 @@ describe("DashboardPage", () => {
     window.sessionStorage.setItem(READING_NAVIGATION_STORAGE_KEY, previous);
     const readNotes = vi.spyOn(researchRepository, "listResearchNotesByCase");
     render(<ExampleReadingPage />);
-    expect(screen.getByRole("heading", { name: "示例解读" })).toBeTruthy();
     const income = await screen.findByRole("button", { name: "收入" }, { timeout: 45_000 });
-    expect(document.querySelector(".reading-main-route")?.textContent).toContain("小林（示例）");
+    expect(screen.getByRole("heading", { name: /^小林的\d{4}年$/ })).toBeTruthy();
+    expect(screen.getByText(/虚构.*小林|小林.*虚构/)).toBeTruthy();
     fireEvent.click(income);
     expect(await screen.findByRole("heading", { name: /年 · 财运/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: "用我的出生资料" }).getAttribute("href")).toBe("/new");
@@ -355,13 +364,13 @@ describe("DashboardPage", () => {
     render(<DashboardPage />);
     const unavailable = await screen.findByRole("region", { name: "资料暂时打不开" });
     expect(unavailable.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "八字能看些什么？" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "读一读你的八字" })).toBeNull();
     expect(screen.queryByRole("link", { name: "用我的出生资料" })).toBeNull();
     expect(within(unavailable).getByRole("link", { name: "先看一个例子" }).getAttribute("href")).toBe("/example");
     const retry = within(unavailable).getByRole<HTMLButtonElement>("button", { name: "重试" });
     await waitFor(() => expect(retry.disabled).toBe(false));
     fireEvent.click(retry);
-    expect(await screen.findByRole("heading", { name: "八字能看些什么？" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "读一读你的八字" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "用我的出生资料" }).getAttribute("href")).toBe("/new");
   });
 

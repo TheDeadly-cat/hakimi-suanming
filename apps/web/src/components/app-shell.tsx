@@ -4,7 +4,6 @@ import {
   CircleHelp,
   Columns3,
   Database,
-  FileText,
   HardDrive,
   LayoutDashboard,
   Plus,
@@ -20,7 +19,6 @@ import { useOnlineStatus } from "../lib/use-online-status";
 import { PwaInstallBanner } from "./pwa-install-banner";
 import { AppFeedbackDetails } from "./app-feedback-details";
 import { parseChartRoute } from "../lib/transit-route";
-import readingMountainsUrl from "../assets/reading-mountains-v1.png";
 import "./app-shell-polish.css";
 import "./app-shell-reading.css";
 import "./app-shell-mobile-navigation.css";
@@ -192,21 +190,19 @@ function Brand({ reading = false }: { reading?: boolean }) {
   );
 }
 
-function ReadingSidebar({ pathname }: { pathname: string }) {
-  return <aside className="reading-sidebar" aria-label="命盘侧栏">
-    <AppLink href="/" className="brand" aria-label="哈基米八字首页">
-      <img src="/brand-mark.svg" alt="" width="44" height="44" /><span><strong>哈基米</strong><small>八字</small></span>
-    </AppLink>
-    <nav aria-label="主导航">
-      <AppLink href="/" aria-current={pathname === "/" ? "page" : undefined}><LayoutDashboard aria-hidden="true" />首页</AppLink>
-      <AppLink href="/new" className={pathname === "/new" ? "is-active" : undefined} aria-current={pathname === "/new" ? "page" : undefined}><Plus aria-hidden="true" />填出生资料</AppLink>
-      <AppLink href="/reports" className={pathname === "/reports" ? "is-active" : undefined} aria-current={pathname === "/reports" ? "page" : undefined}><FileText aria-hidden="true" />我的报告</AppLink>
-      <AppLink href="/knowledge" aria-current={pathname === "/knowledge" ? "page" : undefined}><BookOpenText aria-hidden="true" />学习</AppLink>
-    </nav>
-    <div className="reading-sidebar-bottom"><img src={readingMountainsUrl} alt="" aria-hidden="true" />
-      <AppLink href="/settings" aria-current={pathname === "/settings" ? "page" : undefined}><Settings aria-hidden="true" />我的</AppLink>
+function ReadingHeader({ pathname }: { pathname: string }) {
+  return <header className="reading-site-header" aria-label="哈基米八字">
+    <div className="reading-site-header__inner">
+      <AppLink href="/" className="reading-site-brand" aria-label="哈基米八字首页">
+        <img src="/brand-mark.svg" alt="" width="35" height="35" /><span>哈基米八字</span>
+      </AppLink>
+      <nav aria-label="主导航">
+        <AppLink href="/" aria-current={pathname === "/" ? "page" : undefined}>首页</AppLink>
+        <AppLink href="/new" aria-current={pathname === "/new" ? "page" : undefined}>填出生资料</AppLink>
+        <AppLink href="/reports" aria-current={pathname === "/reports" ? "page" : undefined}>我的报告</AppLink>
+      </nav>
     </div>
-  </aside>;
+  </header>;
 }
 
 function DesktopSidebar({ pathname, context }: { pathname: string; context: RouteContext }) {
@@ -529,7 +525,7 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {online ? "浏览器报告当前在线。" : "浏览器报告当前离线；部分联网功能不可用。"}
       </span>
-      {readingMode ? <ReadingSidebar pathname={pathname} /> : <MemoizedDesktopSidebar pathname={pathname} context={routeContext} />}
+      {readingMode ? <ReadingHeader pathname={pathname} /> : <MemoizedDesktopSidebar pathname={pathname} context={routeContext} />}
       <MemoizedMobileTopBar pathname={pathname} context={routeContext} readingMode={readingMode} />
       <div className="app-column">
         {!online ? (
@@ -542,16 +538,22 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
           </div>
         ) : null}
         {readingMode ? null : <><PwaInstallBanner /><MemoizedResearchPreviewBoundary /><MemoizedCompactRouteContext context={routeContext} /></>}
-        {pathname === "/cases" || pathname === "/reports" ? (
+        {pathname === "/cases" ? (
           <nav className="archive-section-nav" aria-label="档案内容">
-            <AppLink href="/cases" aria-current={pathname === "/cases" ? "page" : undefined}>命盘资料</AppLink>
-            <AppLink href="/reports" aria-current={pathname === "/reports" ? "page" : undefined}>已保存报告</AppLink>
+            <AppLink href="/cases" aria-current="page">命盘资料</AppLink>
+            <AppLink href="/reports">已保存报告</AppLink>
           </nav>
         ) : null}
         <main ref={mainRef} className="app-main" id="main-content" tabIndex={-1} aria-label={`${routeContext.label}主要内容`}>
           {children}
         </main>
-        <AppFeedbackDetails pathname={pathname} search={search} />
+        {readingMode ? <footer className="reading-site-footer">
+          <nav aria-label="其他页面">
+            <AppLink href="/knowledge" aria-current={pathname === "/knowledge" ? "page" : undefined}>学习</AppLink>
+            <AppLink href="/settings" aria-current={pathname === "/settings" ? "page" : undefined}>我的</AppLink>
+          </nav>
+          <AppFeedbackDetails pathname={pathname} search={search} />
+        </footer> : <AppFeedbackDetails pathname={pathname} search={search} />}
       </div>
       <MemoizedMobileBottomNav pathname={pathname} />
     </div>

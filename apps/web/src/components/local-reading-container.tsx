@@ -1133,6 +1133,8 @@ function LocalReadingContent(props: Props) {
           || JSON.stringify(choice.sourceVersions ?? []) !== JSON.stringify(draft.sourceVersions ?? [])) throw new Error("原结论或对应版本已变化，请重新选择后保存；输入内容可保留。");
         return saveRecord(buildStructuredReadingFeedback(assessment, { ...draft, subjectLabel: choice.label, sourceVersions: choice.sourceVersions }), LOCAL_READING_FEEDBACK_TAG);
       }} />
+    <details className="reading-case-notebook" open={!displayedExplanation ? true : undefined}>
+    <summary>生活记录与历年详读</summary>
     <details className="reading-extended-details" id="reading-extended-details"><summary>展开大运、逐年与月份详读</summary>
     <DetailedOutlookPanel revision={revision} assessment={assessment} life={life} monthly={monthly} year={queryYear}
       selectedDecadeId={displayedDecadeId} onSelectDecade={selectDecade} lifeStageYears={lifeStageYears}
@@ -1158,7 +1160,6 @@ function LocalReadingContent(props: Props) {
     {currentContext && !contextLoading && !contextError && !contextualResult.error && !contextual?.readings.length
       ? <p className="outlook-period">当前年份与年龄范围没有可套用的职业或关系身份，以上保留完整通用解读。</p> : null}
     </details>
-    {exportArtifact ? <PreparedFileDeliveryDialog presentation="reading" artifact={exportArtifact} exportPort={webReportExportPort} onClose={() => setExportArtifact(null)} /> : null}
     <details className="reading-extended-details" id="reading-case-review"><summary>围绕一条已保存结论复盘</summary>
       <ReadingCaseReviewPanel caseId={revision.caseId} records={caseRecords} readOnly={props.readOnly || recordsLoading || !!recordsError} onReload={() => refreshRecords()} />
     </details>
@@ -1184,6 +1185,8 @@ function LocalReadingContent(props: Props) {
       <p>只记录本次操作的阶段耗时和数量；页面刷新指当前数据完成 React 提交，不代表屏幕绘制时间。</p>
       {saveTimingSnapshot ? <pre>{JSON.stringify(saveTimingSnapshot, null, 2)}</pre> : <p>尚未执行完整保存。</p>}
     </details> : null}
+    </details>
+    {exportArtifact ? <PreparedFileDeliveryDialog presentation="reading" artifact={exportArtifact} exportPort={webReportExportPort} onClose={() => setExportArtifact(null)} /> : null}
   </div></ContextualReadingProvider></PersonalReadingProvider>;
 }
 

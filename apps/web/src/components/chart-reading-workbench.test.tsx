@@ -178,6 +178,7 @@ describe("priority-year event reading on actual charts", () => {
     view.rerender(<ChartReadingWorkbench {...props} briefReport={bBackground.brief} explanationPanel={<p>主报告可先阅读</p>}/>);
     expect(outer.open).toBe(false); expect(outer.querySelector(".reading-priority-years")).toBeNull();
     expect(screen.getByText("主报告可先阅读")).toBeTruthy();
+    await userEvent.click(screen.getByText("出生资料与完整报告", { exact: true }));
     await userEvent.click(outer.querySelector("summary")!);
     await waitFor(() => expect(outer.querySelector(".reading-priority-years")).not.toBeNull());
     await userEvent.click(within(outer).getByText("展开重点年份的原判断与细分事项"));
@@ -208,6 +209,9 @@ describe("priority-year event reading on actual charts", () => {
       expect(target.textContent).toContain(section.title);
       const outer = view.container.querySelector<HTMLDetailsElement>(".reading-brief-background")!;
       await userEvent.click(outer.querySelector("summary")!); expect(outer.open).toBe(false);
+      const chart = view.container.querySelector<HTMLDetailsElement>(".reading-chart-reference")!;
+      expect(chart.open).toBe(false);
+      await userEvent.click(within(chart).getByText("看我的八字盘", { exact: true }));
       await userEvent.click(screen.getByRole("link", { name: "展开逐年判断与完整依据" }));
       await waitFor(() => expect(outer.open).toBe(true));
       expect(document.getElementById(targetId)).toBe(target);

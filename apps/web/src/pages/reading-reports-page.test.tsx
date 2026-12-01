@@ -61,7 +61,7 @@ describe("我的报告", () => {
     expect(link.getAttribute("href")).toBe(`/cases/${empty.caseRecord.id}`);
     expect(link.classList.contains("report-profile-link")).toBe(true);
     expect(screen.getByRole("link", { name: "已有报告的人的个人档案" }).getAttribute("href")).toBe(`/cases/${saved.caseRecord.id}`);
-    expect(screen.getByText("0 份已保存报告")).toBeTruthy();
+    expect(screen.getByText("这张命盘还没有保存报告。")).toBeTruthy();
     expect(screen.getByText(/共 1 份报告/)).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "查看当前解读" }).some(item => item.getAttribute("href")?.includes(empty.revisions[0]!.id))).toBe(true);
   });
@@ -75,11 +75,17 @@ describe("我的报告", () => {
     window.history.replaceState({}, "", `/reports?case=${person.caseRecord.id}&report=${old.id}`);
     render(<ReadingReportsPage />);
     const body = await screen.findByText(old.body);
-    expect((body.closest("details.reading-saved-record") as HTMLDetailsElement).open).toBe(true);
+    expect(body.closest("article.reading-saved-article")?.querySelector("h1")?.textContent).toContain("历史报告人");
     expect(screen.queryByRole("searchbox")).toBeNull();
-    expect(document.querySelectorAll("details[data-report-id]")).toHaveLength(1);
+    expect(document.querySelectorAll("article[data-report-id]")).toHaveLength(1);
     fireEvent.click(screen.getByRole("link", { name: "返回这个人的报告" }));
     expect(await screen.findByText("查看更早的 2 份报告")).toBeTruthy();
+    const older = screen.getByText("查看更早的 2 份报告");
+    fireEvent.click(older);
+    const original = document.querySelector<HTMLAnchorElement>(`a[href$="report=${old.id}"]`)!;
+    expect(original.textContent).toContain("历史报告人");
+    fireEvent.click(original);
+    expect(await screen.findByText(old.body)).toBeTruthy();
     expect((await researchRepository.getResearchNote(old.id))?.body).toBe(old.body);
   });
   it("用另一个人的地址打开报告时不展示正文", async () => {

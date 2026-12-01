@@ -68,7 +68,19 @@
 .reading-workbench-columns { display: grid; grid-template-columns: minmax(320px, 39%) minmax(0, 1fr); align-items: start; }
 .chart-reading-workbench--trajectory .reading-answer-kicker { display: none; }
 .chart-reading-workbench--trajectory .reading-workbench-columns,
-.chart-reading-workbench--trajectory .reading-workbench-header { width: min(100%, 960px); margin-inline: auto; }
+.chart-reading-workbench--trajectory .reading-complete-edition { width: min(100%, 48rem); margin-inline: auto; }
+.chart-reading-workbench--trajectory { background: transparent; }
+.reading-complete-edition > summary { display: none; }
+.chart-reading-workbench--trajectory .reading-complete-edition > summary {
+  display: list-item; margin-inline: 40px; width: fit-content; padding-block: 9px; min-height: 44px; color: var(--reading-jade); cursor: pointer;
+}
+.chart-reading-workbench--trajectory .reading-answer-column { padding-bottom: 0; }
+.chart-reading-workbench--trajectory .reading-chart-reference { margin-top: 6px; border: 0; }
+.chart-reading-workbench--trajectory .reading-chart-reference > summary {
+  justify-content: flex-start; gap: 4px; min-height: 44px; padding: 8px 0; color: var(--reading-jade);
+}
+.chart-reading-workbench--trajectory .reading-chart-reference > summary span { font: inherit; }
+.chart-reading-workbench--trajectory .reading-chart-reference > summary svg { width: 14px; margin-left: 0; }
 .chart-reading-workbench--trajectory .reading-workbench-columns { display: block; }
 .reading-chart-reference .reading-chart-column { padding: 18px 0; border: 0; }
 .reading-chart-column { min-width: 0; padding: 32px 28px 30px; border-right: 1px solid var(--reading-line); align-self: stretch; }
@@ -223,8 +235,8 @@
 @media (max-width: 900px) {
   .chart-reading-workbench--trajectory { display: flex; flex-direction: column; }
   .chart-reading-workbench--trajectory > .reading-workbench-columns { order: 0; }
-  .chart-reading-workbench--trajectory > .reading-workbench-header { order: 1; }
-  .chart-reading-workbench--trajectory > .reading-full-report { order: 2; }
+  .chart-reading-workbench--trajectory > .reading-complete-edition { order: 1; }
+  .chart-reading-workbench--trajectory .reading-complete-edition > summary { margin-inline: 24px; }
   .reading-workbench-columns { display: flex; flex-direction: column; }
   .reading-answer-column { order: 1; width: 100%; padding: 28px 24px 24px; }
   .reading-chart-column { order: 2; width: 100%; border-right: 0; border-top: 1px solid var(--reading-line); padding: 28px 24px; }
@@ -238,6 +250,7 @@
 }
 
 @media (max-width: 520px) {
+  .chart-reading-workbench--trajectory .reading-complete-edition > summary { margin-inline: 18px; }
   .reading-answer-kicker { display: none; }
   .reading-workbench-header { padding: 16px 18px; gap: 14px; }
   .reading-case-heading { font-size: 13px; gap: 5px 12px; }

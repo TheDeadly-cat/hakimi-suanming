@@ -116,7 +116,7 @@ async function createDemoCase(page: Page): Promise<string> {
   await expect(page.getByRole("heading", { name: "命盘已生成" })).toBeVisible();
   await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   await page.waitForURL(/\/cases\/[0-9a-f-]+\/revisions\/[0-9a-f-]+$/i);
-  await expect(page.getByRole("region", { name: "当前人物的综合阅读" }).getByText("演示案例 · 辰时研究", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "当前人物的综合阅读" }).getByRole("heading", { name: /演示案例 · 辰时研究的\d{4}年/ })).toBeVisible();
   return new URL(page.url()).pathname;
 }
 
@@ -130,15 +130,15 @@ test("桌面与安卓宽度的核心研究闭环满足 WCAG A/AA 自动门并保
   });
   page.on("pageerror", (error) => consoleProblems.push(`pageerror: ${error.message}`));
 
-  await openPage(page, "/", /八字能看些什么？/);
+  await openPage(page, "/", /读一读你的八字/);
   await page.keyboard.press("Tab");
   const skipLink = page.getByRole("link", { name: "跳到主要内容" });
   await expect(skipLink).toBeFocused();
   await skipLink.press("Enter");
   await expect(page.locator("#main-content")).toBeFocused();
-  await auditCurrentPage(page, "桌面工作台");
+  await auditCurrentPage(page, "电脑首页");
 
-  const desktopNavigation = page.getByRole("navigation", { name: "主导航" });
+  const desktopNavigation = page.getByRole("navigation", { name: "其他页面" });
   await desktopNavigation.getByRole("link", { name: "学习", exact: true }).click();
   await expect(page).toHaveURL(/\/knowledge/);
   await auditCurrentPage(page, "桌面学习入口");

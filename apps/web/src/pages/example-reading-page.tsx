@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { calculateChart } from "@hakimi/bazi-core";
 import { storedRevisionRecordSchema, type RevisionRecord } from "@hakimi/contracts";
 import { WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
 import { LocalReadingContainer } from "../components/local-reading-container";
-import { PageHeading } from "../components/page-heading";
 import { exampleBirthInput } from "../lib/example-birth-input";
 import { AppLink, useAppLocation } from "../lib/router";
+import "./example-reading-page.css";
 
 async function calculateExample(dayStars: boolean): Promise<RevisionRecord> {
   const input = dayStars ? { ...exampleBirthInput, date: "1995-08-25" } : exampleBirthInput;
@@ -33,11 +34,13 @@ function ExampleReading({ dayStars }: { dayStars: boolean }) {
     return () => { current = false; };
   }, [attempt, dayStars]);
 
-  return <div className="page">
-    <PageHeading title={dayStars ? "日柱带桃花和红艳的例子" : "示例解读"}
-      description={dayStars ? "小禾是虚构人物，出生于1995年8月25日早上8点26分，北京。" : "这份解读使用小林的虚构出生资料。"}
-      actions={<AppLink href="/new" className="secondary-action">用我的出生资料</AppLink>} />
-    {revision ? <LocalReadingContainer example readOnly dayStarsExample={dayStars} revision={revision} caseName={dayStars ? "小禾（示例）" : "小林（示例）"} />
+  return <div className="page reading-example-page">
+    <header className="reading-example-intro">
+      <div>{dayStars ? <><h1>日柱带桃花和红艳的例子</h1><p>小禾是虚构人物，出生于1995年8月25日早上8点26分，北京。</p></>
+        : <><h1 className="sr-only">示例解读</h1><p>这份解读使用小林的虚构出生资料。</p></>}</div>
+      <AppLink href="/new">用我的出生资料 <ArrowRight size={16} aria-hidden="true" /></AppLink>
+    </header>
+    {revision ? <LocalReadingContainer example readOnly dayStarsExample={dayStars} revision={revision} caseName={dayStars ? "小禾" : "小林"} />
       : failed ? <div role="alert"><p>这份示例暂时打不开。</p>
         <button className="secondary-action" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>重试</button></div>
         : <p role="status">正在打开示例解读…</p>}

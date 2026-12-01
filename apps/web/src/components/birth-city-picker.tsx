@@ -62,7 +62,7 @@ export function BirthCityPicker({ region, cityId, locationLabel, timeZone, manua
       </button></li>)}
     </ul>}
     {query && !matches.length && !cityId && !timeZone && <small role="status">保留你填的地名。请在下面选择出生时使用的当地时间。</small>}
-    <details className="wizard-city-manual"><summary>按地区选择或手动填时区</summary>
+    <details className="wizard-city-manual"><summary>找不到出生城市？</summary>
     <label className="field"><span>出生国家或地区</span>
       <select value={region} onChange={event => onRegionChange(event.target.value)}>
         <option value="">请选择</option>

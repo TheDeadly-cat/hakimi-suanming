@@ -36,7 +36,20 @@
   .reading-explanation-selectors > label { width: 100%; }
 }
 
-.reading-person-navigation { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 12px; }
-.reading-person-navigation :is(a,button) { display: grid; place-items: center; min-height: 44px; padding: 6px 2px; text-align: center; border: 0; border-radius: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-800, #29443c); font: inherit; font-size: .9rem; text-decoration: none; cursor: pointer; }
-.reading-person-navigation [aria-pressed="true"] { font-weight: 700; border-bottom-color: var(--jade-600, #216b61); }
+.reading-person-navigation { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
+.reading-person-navigation:last-child { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--reading-line); }
+.reading-person-navigation :is(a,button) { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 0; border: 0; background: transparent; color: var(--reading-jade); font: inherit; font-size: .94rem; text-decoration: none; cursor: pointer; }
+.reading-person-navigation [aria-pressed="true"] { font-weight: 650; color: var(--reading-ink); }
+.reading-person-navigation :is(a,button):hover { text-decoration: underline; text-underline-offset: 4px; }
 .reading-person-navigation :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.reading-topic-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-bottom: 16px; }
+.reading-topic-toolbar .reading-primary-selectors { margin: 0; }
+.reading-topic-toolbar .reading-return-button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 0;
+  border: 0; background: transparent; color: var(--reading-jade); font-size: .94rem;
+}
+.reading-topic-toolbar .reading-return-button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.reading-annual-topic .reading-explanation-results h3 { font: 600 clamp(1.75rem, 3vw, 2.4rem)/1.45 var(--reading-serif); }
+.reading-annual-topic .reading-summary-explanation { font: 500 clamp(1.1rem, 2vw, 1.34rem)/1.75 var(--reading-serif); }
+.reading-annual-topic .reading-explanation-scope { font-size: .94rem; }
+.reading-annual-topic .reading-explanation-results article > details > summary { padding-block: 10px; color: var(--reading-jade); cursor: pointer; }

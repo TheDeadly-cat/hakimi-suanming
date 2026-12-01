@@ -427,6 +427,16 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
       </aside>
   );
 
+  const chartEvidence = <>
+    <details className="reading-fold reading-brief-axes"><summary>格局、喜用与判断依据</summary>
+      {explanationPanel ? <p className="reading-professional-label">本盘专业分类：{text(pillars.day.stem)}{ELEMENTS[SYMBOL_ELEMENT[pillars.day.stem] ?? ""]}日主 · {text(workingBalance.label)}</p> : null}
+      {boundBrief?.natalConclusion ? <p className="reading-small-note">上方已给出本盘采用结论。以下保留原始格局、扶抑与调候条目，供展开对照。</p> : null}
+      <div className="reading-axis-buttons" aria-label="三个判断角度">{AXES.map((item) => <button type="button" key={item.id} className={axis === item.id ? "is-active" : ""} aria-expanded={axis === item.id} aria-controls={`${sectionId}-axis`} onClick={() => setAxis((current) => current === item.id ? null : item.id)}><span>{item.label}<ChevronDown size={14} aria-hidden="true" /></span><strong>{text(item.id === "balance" ? workingBalance.label : item.id === "pattern" && structureChapter ? structureChapter.headline : assessment[item.id].headline)}</strong><small>{item.id === "seasonal" ? seasonalLabel : item.id === "balance" ? "当前工作判断" : structureChapter ? "格局主判断" : STATUS_LABELS[assessment[item.id].status]}</small></button>)}</div>
+      <div id={`${sectionId}-axis`} hidden={axis === null}>{axis ? <AssessmentDetails axis={axis} assessment={assessment} comprehensive={boundComprehensive} /> : null}</div>
+    </details>
+    <a className="reading-full-report-link" href="#reading-full-report">{boundBrief ? "展开逐年判断与完整依据" : "继续读命局与重点年份"} <ArrowRight size={16} aria-hidden="true" /></a>
+  </>;
+
   return <section className={`chart-reading-workbench${explanationPanel ? " chart-reading-workbench--trajectory" : ""}`} aria-label="命盘与本地解读" onClickCapture={event => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
     if (link) { try { requestBackground(decodeURIComponent(link.getAttribute("href")!.slice(1))); } catch { /* Keep native navigation. */ } }
@@ -465,17 +475,14 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
             <summary>展开完整本命阅读</summary>
             {completeNatalOpen && <BriefReadingReportPanel report={boundBrief} variant="summary" onSelectYear={(next) => { setYear(next); onSelectYear?.(next); }} />}
           </details>}
+          {chartEvidence}
         </details>}
-        <details className="reading-fold reading-brief-axes"><summary>格局、喜用与判断依据</summary>
-        {explanationPanel ? <p className="reading-professional-label">本盘专业分类：{text(pillars.day.stem)}{ELEMENTS[SYMBOL_ELEMENT[pillars.day.stem] ?? ""]}日主 · {text(workingBalance.label)}</p> : null}
-        {boundBrief?.natalConclusion ? <p className="reading-small-note">上方已给出本盘采用结论。以下保留原始格局、扶抑与调候条目，供展开对照。</p> : null}
-        <div className="reading-axis-buttons" aria-label="三个判断角度">{AXES.map((item) => <button type="button" key={item.id} className={axis === item.id ? "is-active" : ""} aria-expanded={axis === item.id} aria-controls={`${sectionId}-axis`} onClick={() => setAxis((current) => current === item.id ? null : item.id)}><span>{item.label}<ChevronDown size={14} aria-hidden="true" /></span><strong>{text(item.id === "balance" ? workingBalance.label : item.id === "pattern" && structureChapter ? structureChapter.headline : assessment[item.id].headline)}</strong><small>{item.id === "seasonal" ? seasonalLabel : item.id === "balance" ? "当前工作判断" : structureChapter ? "格局主判断" : STATUS_LABELS[assessment[item.id].status]}</small></button>)}</div>
-        <div id={`${sectionId}-axis`} hidden={axis === null}>{axis ? <AssessmentDetails axis={axis} assessment={assessment} comprehensive={boundComprehensive} /> : null}</div>
-        </details>
-        <a className="reading-full-report-link" href="#reading-full-report">{boundBrief ? "展开逐年判断与完整依据" : "继续读命局与重点年份"} <ArrowRight size={16} aria-hidden="true" /></a>
+        {!explanationPanel && chartEvidence}
       </section>
     </div>
-    {explanationPanel ? reportHeader : null}
+    <details className="reading-complete-edition" open={!explanationPanel || feedbackTarget || (saveFeedback && saveFeedback.status !== "idle") ? true : undefined}>
+      <summary>出生资料与完整报告</summary>
+      {explanationPanel ? reportHeader : null}
       <section className="reading-full-report" id="reading-full-report" tabIndex={-1} aria-label="命局详读与重点年份">
         {boundBrief && explanationPanel ? <details className="reading-fold" onToggle={event => { setCompleteYearsOpen(event.currentTarget.open); if (event.currentTarget.open) onPrepareCompleteReading?.(); }}>
           <summary>展开完整十年阅读与关键月份</summary>{completeYearsOpen ? <BriefReadingReportPanel report={boundBrief} variant="years" onSelectYear={(next) => { setYear(next); onSelectYear?.(next); }} /> : null}</details>
@@ -509,6 +516,7 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
         {onAddFeedback ? <details className="reading-fold" open={feedbackTarget ? true : undefined}><summary>这份判断有不符合的地方？填写反馈</summary><FeedbackForm assessment={assessment} annual={boundAnnual} choices={extraFeedbackChoices} target={feedbackTarget} onAddFeedback={onAddFeedback} /></details> : null}
         <p className="reading-endnote"><BookOpen size={13} aria-hidden="true" />传统命理解释，供个人参考。</p>
       </section>
+    </details>
   </section>;
 }
 

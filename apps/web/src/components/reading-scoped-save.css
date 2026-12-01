@@ -2,3 +2,7 @@
 .reading-selection-save p { margin: 8px 0; overflow-wrap: anywhere; }
 .reading-selection-save a { display: inline-block; padding-block: 5px; }
 .reading-selection-save button { min-height: 44px; }
+.reading-explanation-workbench .reading-selection-save > .reading-button {
+  padding-inline: 16px; border-color: var(--reading-jade); color: #fff; background: var(--reading-jade);
+}
+.reading-selection-save > .reading-button:enabled:hover { filter: brightness(.9); }

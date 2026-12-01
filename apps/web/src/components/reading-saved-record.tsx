@@ -22,12 +22,13 @@ import { ReadingSavedMainRoute } from "./reading-saved-main-route";
 import "./reading-saved-record.css";
 
 const EMPTY_RECORDS: readonly ResearchNoteRecord[] = [];
-export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onAppendReview, defaultOpen = false, reportLabel }: {
+export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onAppendReview, defaultOpen = false, article = false, reportLabel }: {
   record: ResearchNoteRecord; relatedRecords?: readonly ResearchNoteRecord[]; onAppendReview?: AppendReadingReview;
-  defaultOpen?: boolean; reportLabel?: string;
+  defaultOpen?: boolean; article?: boolean; reportLabel?: string;
 }) {
   const recordIdentity = JSON.stringify([record.id, record.caseId, record.anchor, record.createdAt, record.tags, record.sourceRefs]);
-  const [open, setOpen] = useState(defaultOpen);
+  const [expanded, setOpen] = useState(defaultOpen);
+  const open = article || expanded;
   const [archiveOpen, setArchiveOpen] = useState<{ body: string; open: boolean } | null>(null);
   const [explanationOpen, setExplanationOpen] = useState<{ body: string; open: boolean } | null>(null);
   const [savedArtifact, setSavedArtifact] = useState<{ id: string; body: string; editVersion: number; recordIdentity: string; value: PreparedFileArtifact } | null>(null);
@@ -117,18 +118,17 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
       title: context ? "已保存的阅读背景" : reviewRecord ? "已保存的追加复核" : feedback ? "已保存的用户反馈" : "已保存的原始解读",
       description: `${formatDateTime(record.createdAt)}保存的原文，使用当时的结论与版本。`, sharePolicy: "blocked_sensitive"
     })}>导出这份原始记录</button> : null;
-  return <><details className="reading-saved-record" data-report-id={record.id} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}><summary>
-    <strong>{mainRouteIdentity || mainRoute ? mainRoute
+  const title = mainRouteIdentity || mainRoute ? mainRoute
       ? mainRouteLibraryTitle(mainRoute.caseName, mainRoute.scope.title)
       : savedRouteSummary ? mainRouteLibraryTitle(savedRouteSummary.caseName, savedRouteSummary.scopeTitle)
         : "多年解读 · 打开查看保存的原文"
       : scopedTag ? `${reportLabel ? `${reportLabel} · ` : ""}${scoped ? scopedReadingTitle(scoped) : listedScopedReadingTitle(record) ?? "专题解读"}`
       : bundle ? `${reportLabel ? `${reportLabel} · ` : ""}完整报告`
-        : caseReview ? "具体结论复盘" : context ? "阅读背景记录" : reviewRecord ? "追加复核记录" : feedback ? "用户反馈" : reportLabel ?? "解读快照"}</strong>
-    <time dateTime={record.createdAt}>{formatDateTime(record.createdAt)}</time></summary>
+        : caseReview ? "具体结论复盘" : context ? "阅读背景记录" : reviewRecord ? "追加复核记录" : feedback ? "用户反馈" : reportLabel ?? "解读快照";
+  const savedTime = <time dateTime={record.createdAt}>{formatDateTime(record.createdAt)}</time>;
+  const body = <>
     {open && text === null && !error ? <p role="status">正在打开保存的报告…</p> : null}
     {open && error ? <p role="alert">{error}</p> : null}
-    {open && !mainRoute && !scoped && !bundle ? exportActions : null}
     {open && reviewRecord && parsedFeedback?.kind !== "review" ? <p role="alert">复核记录格式已变化，关联暂未确认；原始正文仍可查看与导出。</p> : null}
     {open && feedback && !reviewRecord ? <ReadingFeedbackReview record={record} records={relatedRecords} onAppendReview={onAppendReview}
       onExportThread={(body) => setArtifact({ blob: new Blob([body], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-feedback-review-${record.id}.md`,
@@ -150,6 +150,15 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
     </> : text !== null && !bundle && !scoped && !mainRoute ? parsedFeedback?.kind === "feedback" || parsedFeedback?.kind === "review"
       ? <details className="reading-feedback-original"><summary>查看保存原文与来源</summary><pre tabIndex={0} aria-label="已保存记录全文">{text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ")}</pre></details>
       : <pre tabIndex={0} aria-label="已保存记录全文">{text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ")}</pre> : null}
+    {open && !mainRoute && !scoped && !bundle ? exportActions : null}
     {open && text !== null && !bundle && !scoped && !mainRoute && allowBundle ? <p>这份原记录当时未保存可读取的专题依据索引，继续保留原文。</p> : null}
-  </details>{artifact ? <PreparedFileDeliveryDialog presentation="reading" artifact={artifact} exportPort={webReportExportPort} onClose={() => setArtifact(null)} /> : null}</>;
+  </>;
+  return <>{article
+    ? <article className="reading-saved-record reading-saved-article" data-report-id={record.id}>
+        <header><h1>{title}</h1><p>保存于 {savedTime}</p></header>{body}
+      </article>
+    : <details className="reading-saved-record" data-report-id={record.id} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+        <summary><strong>{title}</strong>{savedTime}</summary>{body}
+      </details>}
+    {artifact ? <PreparedFileDeliveryDialog presentation="reading" artifact={artifact} exportPort={webReportExportPort} onClose={() => setArtifact(null)} /> : null}</>;
 }

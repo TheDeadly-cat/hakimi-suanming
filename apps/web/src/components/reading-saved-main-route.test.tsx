@@ -169,7 +169,7 @@ describe("saved main-route reader", () => {
     window.history.replaceState({}, "", `/reports?case=${revision.caseId}&report=${record.id}`);
     const single = render(<ReadingReportsPage />);
     const saved = await screen.findByRole("region", { name: "保存时的主走势快照" });
-    expect(saved.closest("details.reading-saved-record")?.querySelector("summary")?.textContent).toContain(caseName);
+    expect(saved.closest("article.reading-saved-article")?.querySelector("h1")?.textContent).toContain(caseName);
     expect(screen.queryByText("另一份报告 0")).toBeNull();
     expect(list).not.toHaveBeenCalled();
     expect(researchRepository.getResearchNote).toHaveBeenCalledWith(record.id);

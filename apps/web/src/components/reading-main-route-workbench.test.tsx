@@ -119,7 +119,7 @@ describe("main-route integration in the reading workbench", () => {
     fireEvent.change(main().getByLabelText("查看范围"), { target: { value: "year" } });
     fireEvent.change(main().getByLabelText("起始年份"), { target: { value: "2030" } });
     expect(main().getByLabelText("查看范围")).toHaveProperty("value", "year");
-    expect(main().getByText("2030年", { exact: true, selector: "span" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: "合成当前人物的2030年" })).toBeTruthy();
   });
 
   it.each([0, 1])("U18 returns from dashboard stage %s through months to the original backward three-year route", async stageIndex => {
@@ -256,7 +256,10 @@ describe("main-route integration in the reading workbench", () => {
 
   it("opens the selected year with its own domain readings before offering the multi-year route", () => {
     render(<ReadingExplanationWorkbench {...propsFor(scenario())} />);
-    expect(main().getByRole("heading", { name: "2026年的解读" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: "合成当前人物的2026年" })).toBeTruthy();
+    const reading = document.querySelector(".reading-annual-domains")!;
+    const chapterLinks = screen.getByRole("navigation", { name: "人物解读" });
+    expect(reading.compareDocumentPosition(chapterLinks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(main().getByRole("button", { name: "工作" }).textContent).toContain("2026/locked/0/career");
     expect(main().getByRole("button", { name: "收入" }).textContent).toContain("2026/locked/0/wealth");
     expect(main().queryByRole("button", { name: "感情" })).toBeNull();
@@ -297,7 +300,7 @@ describe("main-route integration in the reading workbench", () => {
     expect(learning.textContent).toMatch(/月\d+日起，修订1独立原文：2028\/locked\/1\/career/u);
     expect(main().queryByRole("button", { name: "工作" })).toBeNull();
     expect(main().getByText("更多读法").closest("details")).toHaveProperty("open", false);
-    expect(main().getByRole("heading", { name: "2028年的解读" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: "合成当前人物的2028年" })).toBeTruthy();
   });
 
   it("changes the actual main sentence and range with 2030 and clears the previously opened details", () => {
@@ -418,7 +421,7 @@ describe("main-route integration in the reading workbench", () => {
     expect(main().getByLabelText("起始年份")).toHaveProperty("value", "2026");
     expect(main().getByLabelText("查看范围")).toHaveProperty("value", "year");
     expect(view.container.textContent).not.toContain("修订1独立原文");
-    expect(main().getByRole("heading", { name: "2026年的解读" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: "合成当前人物的2026年" })).toBeTruthy();
     fireEvent.click(main().getByText("为什么这样判断 · 条件与依据"));
     fireEvent.click(main().getByRole("button", { name: "看 2026 年重点" }));
     expect(detail().textContent).toContain("修订2独立原文");
