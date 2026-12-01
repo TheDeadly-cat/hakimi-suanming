@@ -4,12 +4,12 @@ import { ReadingGlossaryText } from "./reading-glossary-text";
 import { readingPreviewScopeText } from "../lib/reading-month-preview";
 import "./reading-month-preview.css";
 
-export function ReadingPlainSummaryCard({ index, conclusion, onOpen }: {
-  index: ReadingExplanationIndex; conclusion: ReadingConclusion; onOpen: (trigger: HTMLButtonElement) => void;
+export function ReadingPlainSummaryCard({ index, conclusion, onOpen, chapterHeading }: {
+  index: ReadingExplanationIndex; conclusion: ReadingConclusion; onOpen: (trigger: HTMLButtonElement) => void; chapterHeading?: boolean;
 }) {
   const summary = buildPlainReadingSummary(index, conclusion);
   return <article data-reading-conclusion={conclusion.stableId} data-summary-state={summary.projectionState}>
-    <h3>{summary.plainTitle}</h3>
+    {(!chapterHeading || summary.projectionState !== "mapped") && <h3>{summary.plainTitle}</h3>}
     {summary.projectionState === "original_required" ? <><p className="reading-original-state">原文阅读</p>
       <p className="reading-explanation-scope">{readingPreviewScopeText(summary.scope)}</p></> : null}
     <ReadingGlossaryText text={summary.explanation} className="reading-summary-explanation" />

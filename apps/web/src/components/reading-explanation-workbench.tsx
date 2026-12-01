@@ -334,20 +334,19 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
   const summaryLead = summaryItems.find(item => item.stableId.endsWith("/natal:pattern")) ?? summaryItems.find(item => item.domain === "natal");
   const summaryLife = summaryItems.find(item => item.domain !== "natal");
   const moreSummaryItems = summaryItems.filter(item => item !== summaryLead && item !== summaryLife);
-  const summaryOverview = answer.topic === "summary" && !mainVisible ? <div className="reading-summary-groups" hidden={Boolean(selected)}>
+  const summaryOverview = answer.topic === "summary" && !mainVisible ? <div className={`reading-summary-groups${mainRouteSource ? " reading-natal-chapters" : ""}`} hidden={Boolean(selected)}>
       <section className="reading-summary-group" aria-label="当前解释">
-        <h3>当前解释 · 先看本盘的配合</h3>
-        {summaryLead ? <ReadingPlainSummaryCard index={index} conclusion={summaryLead} onOpen={trigger => openConclusion(summaryLead, trigger)} />
-          : <p>这份报告未提供独立的格局与取用结论，可先看已有主题，不补造缺失结论。</p>}
+        <h3>{mainRouteSource?.caseName ? `${mainRouteSource.caseName}平时怎么做事` : "平时怎么做事"}</h3>
+        {summaryLead ? <ReadingPlainSummaryCard index={index} conclusion={summaryLead} chapterHeading onOpen={trigger => openConclusion(summaryLead, trigger)} />
+          : <p>这份解读还没有写到做事习惯。</p>}
       </section>
       <section className="reading-summary-group" aria-label="相关生活主题">
-        <h3>相关主题 · 从一条开始</h3>
-        {summaryLife ? <ReadingPlainSummaryCard index={index} conclusion={summaryLife} onOpen={trigger => openConclusion(summaryLife, trigger)} /> : <p>可从上方选择已有专题。</p>}
+        {summaryLife ? <ReadingPlainSummaryCard index={index} conclusion={summaryLife} onOpen={trigger => openConclusion(summaryLife, trigger)} /> : <p>这份解读还没有写到其他生活话题。</p>}
       </section>
       <section className="reading-summary-group reading-summary-uncertainty" aria-label="待确定事项">
-        <h3>待确定事项 · 这份解释的范围</h3>
-        <p>{index.sourceSnapshot.includeHour ? "此处为本命整体解释；出生资料尚未经独立核实。" : "出生时刻仍有未定项；当前解释不补猜未确定的时柱。"}</p>
-        <details><summary>展开这份报告的完整限制</summary>
+        {!index.sourceSnapshot.includeHour && <p>出生时间还没确定，依赖时辰的部分没有写进这份解读。</p>}
+        <details><summary>这些话是根据什么说的？</summary>
+          <p>解读使用的是填写的出生资料。</p>
           <p>具体年份和月份需要另选对应范围。</p>
           {branches.length > 1 ? <p>年度内容有多条路径，分别查看只表示阅读选择，不表示确认其中一条。</p> : null}
           {list(index.limitations, "未单列整体限制；每条结论的条件与未定项仍须分别核对。")}
@@ -392,6 +391,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
   </section>;
   const annualOverview = mainVisible && overview.range === "year" && Boolean(mainRoute);
   const annualTopic = Boolean(mainRouteSource && query.year && ["career", "wealth", "relationship"].includes(answer.topic));
+  const natalChapter = Boolean(mainRouteSource && summaryOverview && !selected);
   const structureLink = mainRouteSource && !example && <AppLink href={`/cases/${encodeURIComponent(revision.caseId)}/revisions/${encodeURIComponent(revision.id)}?view=structure`}>看命盘依据</AppLink>;
   const topicMenu = <div className="reading-explanation-topics reading-primary-topics" aria-label="解读专题">
       {mainRouteSource ? <button type="button" aria-pressed={mainVisible} onClick={() => { setQuery({ ...query, topic: "summary", question: undefined });
@@ -434,7 +434,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       {!annualOverview && !annualTopic && structureLink}
     </nav>;
   return <section className={`reading-explanation-workbench${annualTopic ? " reading-annual-topic" : ""}`} ref={workbenchRef} tabIndex={-1} aria-label="按问题阅读与查看依据">
-    {!annualOverview && !annualTopic && personNavigation}
+    {!annualOverview && !annualTopic && !natalChapter && personNavigation}
     {mainVisible && mainRouteResult.error ? <p role="alert">{mainRouteResult.error}</p> : null}
     {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} index={index} caseName={mainRouteSource!.caseName} range={overview.range}
       editHref={mainRouteSource!.canEdit ? `/cases/${encodeURIComponent(revision.caseId)}/revisions/${encodeURIComponent(revision.id)}/revise` : undefined}
@@ -466,6 +466,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       {chartTopics}
     </ReadingMainRouteCard> : null}
     {mainVisible && !mainRoute ? saveMainRouteAction : null}
+    {mainRouteSource && summaryOverview}
     {!annualOverview && !annualTopic && <h3 className="reading-navigation-heading" tabIndex={-1}>想先看什么</h3>}
     <div className={annualTopic ? "reading-topic-toolbar" : undefined}>
     {!mainVisible && (mainReturn.current || dashboardReturn) ? <button type="button" className="reading-return-button" onClick={() => {
@@ -500,7 +501,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       needed={answer.status === "needs_selection"}
       onChange={branchId => { setSelectedId(null); setQuery({ ...query, branchId, monthId: undefined }); }} /> : null}
     {summaryOverview && !selected ? chartTopics : null}
-    {summaryOverview}
+    {!mainRouteSource && summaryOverview}
     {answer.topic === "report_comparison" ? <div className="reading-explanation-selectors"><label>选择旧报告<select value={oldId} onChange={event => setOldId(event.target.value)}>
       <option value="">选择已保存报告</option>{reports.map(record => <option key={record.id} value={record.id}>{formatTime(record.createdAt)} · 保存记录 {record.editVersion}</option>)}</select></label>
       {oldKey && !previous && !oldError ? <p role="status">正在按当时的版本读取旧报告…</p> : null}
@@ -543,6 +544,6 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
     </div> : null}
     {!mainVisible ? saveScopeAction : null}
     {!annualOverview && (annualTopic ? <details className="reading-more-methods"><summary>更多读法</summary>{topicMenu}{searchTools}{structureLink}</details> : searchTools)}
-    {(annualOverview || annualTopic) && personNavigation}
+    {(annualOverview || annualTopic || natalChapter) && personNavigation}
   </section>;
 }

@@ -120,7 +120,7 @@ describe("main-route integration in the reading workbench", () => {
     await selectChapter("看今年");
     expect(document.activeElement).toBe(main().getByRole("heading", { name: "合成当前人物的2026年" }));
     await selectChapter("看懂自己");
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "当前解释 · 先看本盘的配合" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "合成当前人物平时怎么做事" }));
   });
   it("U18 retains the explicitly selected range when changing the main route's start year", () => {
     render(<ReadingExplanationWorkbench {...propsFor(scenario())} />);

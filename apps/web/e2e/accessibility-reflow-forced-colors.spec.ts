@@ -205,6 +205,12 @@ test("专业帮助保留主题跳转、完整设置入口与键盘可达性", as
     await page.emulateMedia({ forcedColors: display.forcedColors });
     await openPage(page, "/help/reference", "帮助与安全边界");
     await expectDocumentReflow(page, display.width);
+    // Read the settled text contrast after the help panels fade in.
+    await page.locator(".page--help").evaluate(async root => {
+      const entrances = root.getAnimations({ subtree: true }).filter(animation =>
+        animation instanceof CSSAnimation && animation.animationName === "help-page-rise");
+      await Promise.allSettled(entrances.map(animation => animation.finished));
+    });
     await auditCurrentPage(page, "专业帮助，宽度 " + display.width + "，强制色 " + display.forcedColors);
     const topic = page.getByRole("navigation", { name: "帮助主题" }).getByRole("link", { name: "本地数据", exact: true });
     await focusByKeyboard(page, topic);

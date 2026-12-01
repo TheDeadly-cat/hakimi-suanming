@@ -1,7 +1,7 @@
 import { annualReadingOpening, type ReadingConclusion, type ReadingExplanationIndex } from "./reading-explanation-index";
 import { frozenPlainConditionText, supportsFrozenPlainConditions } from "./plain-reading-condition";
 
-export const PLAIN_READING_CONTENT_VERSION = "hakimi.plain-summary/0.1.4" as const;
+export const PLAIN_READING_CONTENT_VERSION = "hakimi.plain-summary/0.1.5" as const;
 
 /** A display projection only. It never enters or upgrades a saved report contract. */
 export interface PlainReadingSummary {
@@ -30,39 +30,103 @@ type RouteCopy = { label: string; meaning: string; career: string; wealth: strin
 // Original editorial explanations selected ONLY by an already recorded producer
 // choice, never by fuzzy prose matching, a different domain, or a new chart rule.
 const routes: Record<string, RouteCopy> = {
-  "resource-output": { label: "印格泄秀", meaning: "这份解释关注积累怎样转成表达和成果：已有支持，需要有实际发挥的出口。", career: "本报告把专业积累与实际产出连在一起理解。掌握了知识和方法，与它们已经在工作中发挥作用，仍是两件事。", wealth: "本报告把收入线索放在专业能力的实际使用上；有能力或投入较多，并不表示已经有相应回报。" },
-  "peer-output-wealth": { label: "禄劫用食伤生财", meaning: "这份解释把自主发挥、产出与现实需求连成一条线；共同参与时，还要分别看贡献和承接条件。", career: "本报告关注自主判断怎样形成可使用的成果，以及个人发挥与协作怎样连接。", wealth: "本报告将成果、实际需求和共同参与分开看；参与的人多或产出增加，都不能直接换算成个人收入。" },
-  "food-wealth": { label: "食神生财", meaning: "这份解释关注稳定产出如何接上实际用途；能持续完成与能获得回报之间，还有承接条件。", career: "本报告关注把熟悉的方法持续做成成果；一次完成与长期保持质量，是不同的环节。", wealth: "本报告把成果与回报联系起来，同时保留制作、维护和后续承担的成本。" },
-  "hurting-wealth": { label: "伤官取财", meaning: "这份解释关注表达和改进怎样进入实际应用；提出不同办法不等于它已经被采用。", career: "本报告关注发现问题、提出改法与实际使用之间的连接；看见问题不等于已经完成改进。", wealth: "本报告把改进和实际采用连在一起理解；得到关注与取得收入之间仍有距离。" },
-  "wealth-food": { label: "财格用食伤生财", meaning: "这份解释从现实需求看完成方法；有明确目标，还需要实际产出与它相接。", career: "本报告关注实际需要怎样带动方法和完成过程；需求明确不等于完成条件已经具备。", wealth: "本报告同时看需要、投入和完成方法；投入增加不能单独说明回报增加。" },
-  "official-resource": { label: "官印相生", meaning: "这份解释关注要求、学习支持与执行如何相接；责任明确，还需要能完成它的支持。", career: "本报告把职责、专业积累和执行连起来看；承担责任与拥有完成条件需要分别理解。", wealth: "本报告把可用资源看作履行责任的配套；资源与新增承担不能只取其中有利的一面。" },
-  "killings-resource": { label: "杀印相生", meaning: "这份解释关注集中要求如何通过学习和支持得到承接；有压力不等于已经能处理它。", career: "本报告关注较强要求怎样通过指导、学习与实践变成能处理的事情。", wealth: "本报告关注资源能否补上实际承担中的缺口；获得支持并不自动代表收入提高。" },
-  "official-wealth": { label: "财官相生", meaning: "这份解释把可用资源与责任相连；条件增加，也可能伴随更多需要完成的事项。", career: "本报告把资源、完成标准和责任联系起来理解；条件增加时，承担范围也需要一并看。", wealth: "本报告同时保留资源的用途和伴随的责任，不能只把资源增加理解为净回报增加。" },
-  "food-killings": { label: "食神制杀", meaning: "这份解释关注已有方法怎样承接压力；方法本身能否保持，是这条作用的重要条件。", career: "本报告关注用已有方法处理集中要求；方法受限制时，不能只看它能缓解压力的一面。", wealth: "本报告关注投入是否支持了实际处理步骤；支持与新增要求分别保留。" },
-  "hurting-resource": { label: "伤官配印", meaning: "这份解释关注表达与依据怎样互相配合；有自己的看法，也需要支持它的知识与条件。", career: "本报告把表达、学习和核实连在一起理解；提出主张与主张能被采用之间仍有条件。", wealth: "本报告关注投入能否帮助已有想法得到实际验证，不能把准备越多理解为收益越高。" },
-  "resource-preservation": { label: "印食配合", meaning: "这份解释分别保留支持与产出的作用；两者如何配合，不能简单理解为都越多越好。", career: "本报告关注积累与实践的配合；补充支持与已有能力的发挥需要分别理解。", wealth: "本报告保留支持和产出的不同作用，增加支持不能直接等同于增加收入。" },
-  "resource-wealth": { label: "印旺用财", meaning: "这份解释关注过多准备与现实应用的取舍；这里的“财”先承担调节作用。", career: "本报告关注怎样让已有积累进入实际应用，保留必要支持与减少过度准备的条件。", wealth: "本报告中的财先承担调节支持的作用；这个结构分类本身不说明已经获得收入。" },
-  "resource_first": { label: "伤官财重，以印护身制伤", meaning: "这份解释将保住支持放在继续扩展产出与投入之前，两种作用有明确先后。", career: "本报告把稳住支持放在扩大表达与投入之前；已有产出线索仍需相应的承接条件。", wealth: "本报告先看承担能力与必要支持；投入或机会增加，不能直接理解为收入更好。" },
-  "wealth_first": { label: "伤官印重，以财调印", meaning: "这份解释先看怎样调节过多支持，让已有表达发挥；仍保留必要支持的基础。", career: "本报告关注已有表达怎样从过多准备中发挥出来；作为调节支点的条件仍须保留。", wealth: "本报告把财的作用定位为调节支持；这不是已经发财的判断，回报还取决于实际承接。" },
-  "official_joint": { label: "官格财印分用", meaning: "这份解释让资源与支持各司其职：一部分配合要求，一部分支持执行，不能合成单一利好。", career: "本报告分别看承担要求与支持执行的条件；资源和学习支持不能相互替代。", wealth: "本报告区分资源对责任与支持的不同作用，不能把两种配合都算作收入增加。" },
-  "rooted_peer_mixed_authority": { label: "禄劫背景，财生官兼带七杀", meaning: "这份解释同时保留资源连接与不同要求带来的压力，尚不能合成一种纯粹优势。", career: "本报告同时保留发展与不同要求并行的压力，不能只挑其中有利的一条理解。", wealth: "本报告把资源与责任压力连在一起；已有承接线索不能等同于净回报增加。" }
+  "resource-output": {
+    label: "印格泄秀", meaning: "学到的东西，要有机会用出来。比如学会一个办法，能讲给别人听，也能自己动手做一遍。",
+    career: "工作里，有没有机会用上学过的本事，比单看学了多少更有意义。",
+    wealth: "这份解读看重的是靠本事做事。至于能挣到多少，还得看这门本事有没有人需要。"
+  },
+  "peer-output-wealth": {
+    label: "禄劫用食伤生财", meaning: "做事时往往有自己的主意，也愿意动手，把想法做成别人用得上的东西。",
+    career: "和别人一起做事，可以先商量好各自负责哪一部分。比如一个人先做个样子，另一个人试用，再一起改。",
+    wealth: "东西做出来以后，还要看有没有人愿意买。如果是几个人一起做，最后拿到多少，也跟怎么分钱有关。"
+  },
+  "food-wealth": {
+    label: "食神生财", meaning: "用熟悉的办法，把一件事一回回做好。做出来的东西有人需要，才有机会换来回报。",
+    career: "一次做得好是个开头。往后遇到同样的活儿，还能不能保持这个水准，也很要紧。",
+    wealth: "算一算一件东西能挣多少，要扣掉做它的钱，也要算上以后维修、照看的花费。"
+  },
+  "hurting-wealth": {
+    label: "伤官取财", meaning: "遇到不顺手的地方，可能会想换个办法。改过以后有没有用，得让真正用它的人试一试。",
+    career: "工作上值得留意的是改办法。比如发现一道手续很费时间，提出改法，再看看同事用起来是否方便。",
+    wealth: "新点子有人夸是一回事，有人愿意为它付钱是另一回事。"
+  },
+  "wealth-food": {
+    label: "财格用食伤生财", meaning: "先弄明白别人需要什么，再想怎么把东西做出来。有了目标，手头还得有合适的办法。",
+    career: "接下任务时，可以先问清最后要交什么，再看眼下的人手和时间够不够。",
+    wealth: "做之前要花多少、做完有没有人要，都影响最后拿到的钱。"
+  },
+  "official-resource": {
+    label: "官印相生", meaning: "事情交到手上，先弄清楚要求。如果有学过的方法，或有人带一带，会更容易知道怎么做。",
+    career: "接了一项新职责，还要看有没有人交接、原来学过的东西用不用得上。",
+    wealth: "为完成一件事拿到的钱，可能得花在这件事上。能留下多少，要等该付的花费算清。"
+  },
+  "killings-resource": {
+    label: "杀印相生", meaning: "碰上要求特别高的事，有人教、也有机会练，会比一下子全靠自己摸索容易些。",
+    career: "难做的活儿，先跟熟手学一遍，再自己试。手上能做到哪一步，要在实际做时才知道。",
+    wealth: "得到帮助，有时只是补上原本不够用的钱或人手。收入会不会变，还要另看。"
+  },
+  "official-wealth": {
+    label: "财官相生", meaning: "手头多了人手或经费，也可能多几件要负责的事。两边要放在一起看。",
+    career: "接手更大的项目时，除了能用多少人和钱，也要问清最后由谁交差、要做到什么样。",
+    wealth: "手里经手的钱多了，可能是要付的费用也多了。自己能留下多少，得扣掉这些花费。"
+  },
+  "food-killings": {
+    label: "食神制杀", meaning: "事情一多，以前用顺手的办法可能帮得上忙。要是这次用不了老办法，就得重新估量难处。",
+    career: "赶进度时，可以先看看熟悉的做法这次还能不能用。时间太紧、工具不齐，都会影响结果。",
+    wealth: "花出去的钱能不能帮上忙，要看它有没有解决眼前的难处，也要看后面还有哪些费用。"
+  },
+  "hurting-resource": {
+    label: "伤官配印", meaning: "有了不同的想法，会需要把理由讲清楚。先查一查、试一试，再开口，会更有根据。",
+    career: "提出新办法时，可以带上例子或试过的结果。别人是否采纳，还要看它能不能解决眼前的问题。",
+    wealth: "花钱学东西、做试验，能帮忙弄清一个点子行不行。最后有没有收入，要等它真正用起来。"
+  },
+  "resource-preservation": {
+    label: "印食配合", meaning: "有人帮忙、自己能动手，这两件事各有用处。哪些地方还要请教，哪些已经可以自己试，要分开看。",
+    career: "学会的办法，可以先用在一件具体的工作上。碰到自己还不会的部分，再去请教。",
+    wealth: "别人帮忙能省些力气。最后能挣多少，还得看做出的东西值多少钱。"
+  },
+  "resource-wealth": {
+    label: "印旺用财", meaning: "有些事已经准备得够久了。把学过的东西拿来试一回，更容易看出哪些准备还需要留着。",
+    career: "如果一直在找资料、做准备，可以从手头的一件小事开始试。真用起来，再补缺的东西。",
+    wealth: "这里说的是怎样用好手头的东西。实际有没有收入，要看做成了什么、有没有人愿意付钱。"
+  },
+  "resource_first": {
+    label: "伤官财重，以印护身制伤", meaning: "想多做一些事之前，先安顿好已有的事情，看看人手和精力够不够。",
+    career: "想接更多活儿，先看原来的工作有没有人搭手。能把眼前的事做好，再考虑加多少。",
+    wealth: "多一个机会，也可能要先多花一笔钱。手头能不能负担，值得先算一算。"
+  },
+  "wealth_first": {
+    label: "伤官印重，以财调印", meaning: "如果准备得多、动手得少，可以先用手头已有的东西试一试。真正用得着的帮助仍要留着。",
+    career: "草稿、想法已经有了，可以选一件先做出来。做的过程里，会看清哪部分还需要帮忙。",
+    wealth: "能把准备好的东西用起来，是这份解读提到的一点。最后能拿到多少钱，还要看实际用处。"
+  },
+  "official_joint": {
+    label: "官格财印分用", meaning: "答应要完成什么，和靠谁、靠什么把它做好，是两件事。手头有经费，也可能还需要有人指点。",
+    career: "比如接下一件新工作，经费能买来工具，有经验的同事能教人怎么用。这两种帮助各有用处。",
+    wealth: "一笔钱可能要用来完成已答应的事，也可能用来学本事、请人帮忙。两种用途都要算清。"
+  },
+  "rooted_peer_mixed_authority": {
+    label: "禄劫背景，财生官兼带七杀", meaning: "手里多了能用的东西，事情可能更好开展，但同时也可能有好几种要求要顾到。",
+    career: "有机会多做一些事时，也要留意有没有几个人同时在提不同的要求。两头都得顾，做起来会辛苦些。",
+    wealth: "经手的钱多了，也可能多几笔要付的费用。扣掉这些，才知道自己能留下多少。"
+  }
 };
 
 const relationshipMeanings: Record<string, string> = {
-  比肩: "本报告从对等与自主空间理解相处，关注双方怎样作决定。",
-  劫财: "本报告从共同参与与利益边界理解相处，区分个人与共同承担。",
-  食神: "本报告从舒适感、交流与持续回应理解相处，关注日常互动。",
-  伤官: "本报告从表达与对关系的要求理解相处，关注意见不同怎样呈现。",
-  正财: "本报告从持续承诺和现实安排理解相处，关注责任与长期稳定。",
-  偏财: "本报告从灵活参与和现实安排理解相处，区分临时联系与长期承诺。",
-  正印: "本报告从理解、照顾与安全感理解相处，保留双方独立性的条件。",
-  偏印: "本报告从精神理解与个人空间理解相处，关注生活方式能否被理解。",
-  正官: "本报告从承诺与责任边界理解相处，关注安排是否清楚。",
-  七杀: "本报告从要求与承受范围理解相处，关注压力进入关系后的回应。"
+  比肩: "相处时，两个人都需要有拿主意的空间。哪些事各自决定，哪些一起商量，可以说开。",
+  劫财: "两个人一起花钱、一起办事时，哪些算自己的，哪些算共同的，值得先讲清楚。",
+  食神: "平常说话舒不舒服，一方开口时另一方有没有回应，是这里看重的地方。",
+  伤官: "两个人有不同意见时，能不能把自己的想法和对彼此的期待说清楚，值得留意。",
+  正财: "说好的事能不能做到、以后的生活怎么安排，比一次表态更值得留意。",
+  偏财: "临时见面和长久的打算是两回事。要看双方有没有为以后做过具体安排。",
+  正印: "相处时会在意彼此能不能体谅、照顾对方。亲近的时候，也要给对方留一点自己作主的空间。",
+  偏印: "除了谈不谈得来，也要看看彼此能不能理解对方的生活习惯，愿不愿意给对方留些独处的时间。",
+  正官: "答应的事由谁来做、做到什么程度，两个人说清楚，相处起来会踏实些。",
+  七杀: "当一方的要求让另一方吃不消时，能不能说出来、对方愿不愿意听，是这里看重的事。"
 };
 const domainTitle: Record<ReadingConclusion["domain"], string> = {
-  natal: "先理解本盘的作用关系", career: "工作与发挥怎样连接", wealth: "投入与回报怎样区分",
-  relationship: "这条怎样理解相处", timing: "看清这一段时间"
+  natal: "平时做事的习惯", career: "工作里的表现", wealth: "收入和开销",
+  relationship: "感情里的相处", timing: "这段时间的变化"
 };
 const domainLimit: Record<ReadingConclusion["domain"], string> = {
   natal: "传统结构分类不表示身体、智力、财富或人生等级，也不证明某件事会发生。",
@@ -164,14 +228,14 @@ export function buildPlainReadingSummary(index: ReadingExplanationIndex, conclus
     throw new Error("白话摘要必须绑定当前索引中的原结论。");
   }
   const key = conclusion.stableId.slice(index.sourceSnapshot.revisionId.length + 1);
-  let explanation = "按原标题查看完整原文、成立条件与依据。";
+  let explanation = "这条还没有白话解读，可以打开原文看。";
   let projectionState: PlainReadingSummary["projectionState"] = "original_required";
   let plainTitle = domainTitle[conclusion.domain];
   const rules = conclusion.evidence.ruleApplications;
   const canExplainConditions = supportsFrozenPlainConditions(conclusion.sourceVersions)
     && supportsFrozenPlainConditions(index.sourceSnapshot.sourceVersions);
   if (conclusion.origin === "personal") {
-    explanation = "这里采用了你保存的个人文字。打开后按原样阅读，不把它改写成自动计算或已证实的结论。";
+    explanation = "这里用的是你保存的个人文字，打开就能读到当时的原话。";
     plainTitle = "你保存的个人理解";
     projectionState = "personal_original";
   } else if (conclusion.scope.level === "natal") {
@@ -184,36 +248,36 @@ export function buildPlainReadingSummary(index: ReadingExplanationIndex, conclus
       explanation = route[conclusion.domain]; projectionState = "mapped";
     } else if (conclusion.domain === "relationship" && relationship && relationshipMeanings[relationship.split("/")[0]!]) {
       explanation = relationshipMeanings[relationship.split("/")[0]!]!;
-      if (relationship.split("/")[1] === "separated") explanation += "已记录分开背景；仍有联系可能只是事务或责任交接，不据此推断复合。";
+      if (relationship.split("/")[1] === "separated") explanation += "资料里写的是已经分开。还有联系，可能只是有事情要办，单凭这一点看不出会不会复合。";
       projectionState = "mapped";
     } else if (key === "natal:pattern") {
       const rule = adoptedRule && routes[adoptedRule.ruleId]?.label === adoptedRule.title ? adoptedRule : undefined;
       const background = adoptedRule && backgroundPaths.has(adoptedRule.ruleId) ? adoptedRule : undefined;
       if (rule) { explanation = routes[rule.ruleId]!.meaning; projectionState = "mapped"; }
       else if (background) {
-        explanation = `本盘目前确定的是“${background.title}”：出生月份的角色背景已有依据，组成完整作用路径的配合尚未齐备，因此不能据此给出固定的人生主线。`;
-        plainTitle = "背景已明确，完整配合仍待确定"; projectionState = "mapped";
+        explanation = "按这份出生资料，暂时说不准平时更习惯哪种做事方式。";
+        plainTitle = "做事习惯还说不准"; projectionState = "mapped";
       }
     } else if ((conclusion.domain === "career" || conclusion.domain === "wealth") && lifeSelection?.[0] === conclusion.domain
       && backgroundPaths.has(lifeSelection[1] ?? "")) {
       explanation = conclusion.domain === "career"
-        ? "这份报告保留了已算出的角色分工，但尚未形成专门的发挥主线；目前不能据月份背景确定擅长的职业或发展路线。"
-        : "这份报告能说明当前采用的资源角色与配合条件，尚不能由此确定经营方式或收入结果。已投入多少与实际回报仍须分开。";
-      plainTitle = conclusion.domain === "career" ? "发挥方式还不能由背景定论" : "有投入线索，收入结果仍未定";
+        ? "单看已有的解读，还说不准哪种工作更适合。"
+        : "单看已有的解读，还说不准靠什么挣钱、最后能挣多少。";
+      plainTitle = conclusion.domain === "career" ? "工作" : "收入";
       projectionState = "mapped";
     } else if (key.startsWith("natal:use:")) {
-      plainTitle = "本盘先考虑哪一种配合";
+      plainTitle = "做事时先顾哪一头";
       if (adoptedRule?.ruleId === "support-first") {
-        explanation = "原结论先考虑补足支持，再看产出与投入的配合；不能把继续增加消耗当作越多越好。";
+        explanation = "先看自己有没有人帮忙、精力够不够，再考虑接更多事、花更多钱。";
         projectionState = "mapped";
       } else if (adoptedRule?.ruleId === "primary-limit") {
-        explanation = "本盘保留了已经计算的作用方向，但具体优先用字仍有条件限制。没有给出的用字不补猜。";
+        explanation = "这份解读还说不准哪一项最要紧，原文里写了原因。";
         projectionState = "mapped";
       } else if (adoptedRule?.ruleId === "primary") {
-        explanation = `本盘记录的优先配合为“${conclusion.label}”。这是当前规则下的先后取舍，具体能否发挥仍取决于原结论中的条件。`;
+        explanation = `原文把“${conclusion.label}”放在前面。它能起什么作用，还要看下面列出的条件。`;
         projectionState = "mapped";
       } else if (adoptedRule?.ruleId === "seasonal") {
-        explanation = "本条补充出生季节下的配合作用；它是辅助条件，不替代格局和其他取舍，也不是健康或天气判断。";
+        explanation = "这一条只说出生季节在解读里起什么作用，要和前面的判断一起看。";
         projectionState = "mapped";
       }
     }

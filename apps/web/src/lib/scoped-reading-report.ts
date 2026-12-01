@@ -20,7 +20,7 @@ const text = z.string().max(30_000);
 const texts = z.array(text).max(500);
 const version = z.string().min(1).max(160).regex(/^[^\s\u0000-\u001f\u007f-\u009f]+$/u);
 const sha = z.string().regex(/^[a-f0-9]{64}$/u);
-const plainPresentationVersion = z.enum(["hakimi.plain-summary/0.1.2", "hakimi.plain-summary/0.1.3", "hakimi.plain-summary/0.1.4"]);
+const plainPresentationVersion = z.enum(["hakimi.plain-summary/0.1.2", "hakimi.plain-summary/0.1.3", "hakimi.plain-summary/0.1.4", PLAIN_READING_CONTENT_VERSION]);
 const domain = z.enum(["natal", "career", "wealth", "relationship", "timing"]);
 const scopeSegment = z.object({ level: z.enum(["natal", "year", "month"]), year: z.number().int().nullable(),
   branchId: text.nullable(), startInstant: text.nullable(), endExclusiveInstant: text.nullable() }).strict();

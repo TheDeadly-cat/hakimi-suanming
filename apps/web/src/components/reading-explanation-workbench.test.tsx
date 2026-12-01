@@ -107,7 +107,7 @@ it("puts directly available topics and year before two initial cards while keepi
   fireEvent.click(within(more).getByText("展开其余 3 条摘要、条件与原文"));
   expect(within(groups as HTMLElement).getAllByRole("button", { name: "查看原文及条件" })).toHaveLength(5);
   expect(groups.querySelectorAll("[data-reading-conclusion]")).toHaveLength(index.conclusions.filter(item => item.scope.level === "natal").length);
-  fireEvent.click(screen.getByText("展开这份报告的完整限制"));
+  fireEvent.click(screen.getByText("这些话是根据什么说的？"));
   expect(screen.getByText(index.limitations[0]!, { exact: true })).toBeTruthy();
 });
 

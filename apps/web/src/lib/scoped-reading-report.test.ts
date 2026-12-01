@@ -74,6 +74,25 @@ async function resign(value: any): Promise<string> {
 }
 
 describe("current scoped reading selection and frozen presentation", () => {
+  it("reopens a previous 0.1.4 wording alongside the new reader wording", async () => {
+    const historical = structuredClone(await build());
+    historical.source.presentationVersion = "hakimi.plain-summary/0.1.4";
+    const priorSentence = "按原标题查看完整原文、成立条件与依据。";
+    for (const entry of historical.presentations) {
+      if (entry.kind !== "plain_summary") throw new Error("Expected a natal summary");
+      entry.contentVersion = "hakimi.plain-summary/0.1.4";
+      entry.literal.contentVersion = entry.contentVersion;
+      historical.reading = historical.reading.replace(
+        `${entry.literal.plainTitle}\n${entry.literal.explanation}`, `${entry.literal.plainTitle}\n${priorSentence}`
+      );
+      entry.literal.explanation = priorSentence;
+    }
+    const restored = await decodeScopedReadingReport(await encodeScopedReadingReport(historical));
+    expect(restored?.presentations).toEqual(historical.presentations);
+    const current = await build();
+    expect(current.source.presentationVersion).toBe("hakimi.plain-summary/0.1.5");
+    expect(current.presentations).not.toEqual(historical.presentations);
+  });
   it("preserves an actual synthetic 0.1.2 saved record byte-exactly after the 0.1.3 condition correction", async () => {
     const captured = structuredClone(legacyScopedRecord);
     const stored = captured.record.body as string;
