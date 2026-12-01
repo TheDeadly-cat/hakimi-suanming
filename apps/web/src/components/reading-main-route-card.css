@@ -17,7 +17,7 @@
 .reading-year-picker button:hover:enabled, .reading-year-jump:hover > span { text-decoration: underline; text-underline-offset: 4px; }
 .reading-explanation-workbench .reading-year-picker button:disabled { cursor: default; }
 .reading-main-route-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1.2rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.reading-main-route .reading-main-route-heading h2 { margin: 0; }
+.reading-main-route .reading-main-route-heading h2 { margin: 0; scroll-margin-top: calc(92px + env(safe-area-inset-top)); }
 .reading-main-route .reading-main-route-heading h2.reading-main-route-identity {
   display: block; color: var(--reading-ink); font: 600 clamp(2.1rem, 4vw, 3.25rem)/1.35 var(--reading-serif);
 }

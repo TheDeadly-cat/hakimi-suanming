@@ -170,7 +170,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
   const workbenchRef = useRef<HTMLElement>(null);
   const pendingYearFocus = useRef<{ year: number; control: string } | null>(null);
   const returnPoint = useRef<{ revisionId: string; conclusionId: string; scrollY: number; trigger: HTMLButtonElement; topic: ReadingExplanationTopic } | null>(null);
-  const pendingFocus = useRef<"open" | "return" | "topic" | null>(null);
+  const pendingFocus = useRef<"open" | "return" | "topic" | "chapter" | null>(null);
   const [oldId, setOldId] = useState("");
   const [oldResult, setOldResult] = useState<{ key: string; index: ReadingExplanationIndex | null; reading: string } | null>(null);
   const [oldError, setOldError] = useState("");
@@ -273,10 +273,17 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
   const selected = selectedId ? index.conclusions.find(item => item.stableId === selectedId) : null;
   useLayoutEffect(() => {
     if (loading || !pendingFocus.current) return;
-    if (pendingFocus.current === "topic") {
-      const annualResult = query.year && answer.status === "answered" && ["career", "wealth", "relationship"].includes(answer.topic)
-        ? workbenchRef.current?.querySelector<HTMLElement>(".reading-primary-selectors") : null;
-      const target = annualResult ?? workbenchRef.current?.querySelector<HTMLElement>(".reading-navigation-heading") ?? workbenchRef.current;
+    if (pendingFocus.current === "topic" || pendingFocus.current === "chapter") {
+      const reader = workbenchRef.current;
+      const annualDetail = query.year && answer.status === "answered" && ["career", "wealth", "relationship"].includes(answer.topic);
+      let target: HTMLElement | null | undefined;
+      if (pendingFocus.current === "chapter") {
+        target = reader?.querySelector<HTMLElement>(".reading-main-route-heading h2, [role='alert']");
+      } else if (!mainVisible && answer.topic === "summary") {
+        target = reader?.querySelector<HTMLElement>(".reading-summary-group > h3");
+      } else {
+        target = reader?.querySelector<HTMLElement>(annualDetail ? ".reading-primary-selectors" : ".reading-navigation-heading") ?? reader;
+      }
       if (!target) return;
       pendingFocus.current = null;
       if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
@@ -301,7 +308,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
         window.scrollTo({ top: point.scrollY, behavior: "instant" });
       }
     }
-  }, [selected, loading, revision.id, query, answer.status, answer.topic]);
+  }, [selected, loading, revision.id, query, answer.status, answer.topic, mainVisible, mainRoute]);
   const shown = selected ? [selected] : summaryItems;
   const compact = !selected && (answer.topic === "summary" || (answer.topic === "month" && !query.monthId));
   const openConclusion = (conclusion: ReadingConclusion, trigger: HTMLButtonElement) => {
@@ -410,6 +417,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       <button type="button" disabled={!mainRouteSource.annual} aria-pressed={mainVisible && overview.range === "year" && (query.year ?? currentYear) === currentYear}
         onClick={() => {
           const year = currentYear;
+          pendingFocus.current = "chapter";
           if (overview.range !== "year") previousStageWindow.current = { range: overview.range, year: query.year };
           setSelectedId(null); setRouteDetail(null);
           setOverview({ view: "main", range: "year" });
@@ -418,6 +426,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       <button type="button" aria-pressed={!mainVisible && answer.topic === "summary"} onClick={() => choose("summary")}>看懂自己</button>
       <button type="button" aria-pressed={mainVisible && overview.range !== "year"} onClick={() => {
         const last = previousStageWindow.current;
+        pendingFocus.current = "chapter";
         setSelectedId(null); setRouteDetail(null);
         setQuery({ topic: "summary", year: overview.range === "year" ? last?.year ?? query.year : query.year, branchId: query.branchId });
         setOverview({ view: "main", range: overview.range === "year" ? last?.range ?? "three_years" : overview.range });

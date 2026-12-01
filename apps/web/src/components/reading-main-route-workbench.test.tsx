@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { calculateChart } from "@hakimi/bazi-core";
 import { caseRecordSchema, storedRevisionRecordSchema, type RevisionRecord } from "@hakimi/contracts";
 import { WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
@@ -107,6 +108,20 @@ const detailIds = () => [...detail().querySelectorAll<HTMLElement>("[data-route-
 const localTime = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
 describe("main-route integration in the reading workbench", () => {
+  it("focuses the reading when a keyboard reader switches chapters from the end of the year", async () => {
+    const user = userEvent.setup();
+    render(<ReadingExplanationWorkbench {...propsFor(scenario())} />);
+    const selectChapter = async (name: string) => {
+      within(screen.getByRole("navigation", { name: "人物解读" })).getByRole("button", { name }).focus();
+      await user.keyboard("{Enter}");
+    };
+    await selectChapter("看阶段变化");
+    expect(document.activeElement).toBe(main().getByRole("heading", { level: 2 }));
+    await selectChapter("看今年");
+    expect(document.activeElement).toBe(main().getByRole("heading", { name: "合成当前人物的2026年" }));
+    await selectChapter("看懂自己");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "当前解释 · 先看本盘的配合" }));
+  });
   it("U18 retains the explicitly selected range when changing the main route's start year", () => {
     render(<ReadingExplanationWorkbench {...propsFor(scenario())} />);
     viewStages();
