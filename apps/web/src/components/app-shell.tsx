@@ -11,7 +11,7 @@ import {
   WifiOff
 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef } from "react";
-import { CANDIDATE_SET_ROUTE, CASE_PROFILE_ROUTE, CASE_REVISE_ROUTE, CASE_REVISION_ROUTE } from "../lib/app-route-patterns";
+import { CANDIDATE_SET_ROUTE, CASE_PROFILE_ROUTE, CASE_REVISE_ROUTE, CASE_REVISION_ROUTE, isCandidateReading } from "../lib/app-route-patterns";
 import { CURRENT_RELEASE_ENGINEERING_IDENTITY } from "../lib/current-release";
 import { useLocalAppSettings } from "../lib/local-app-settings";
 import { AppLink } from "../lib/router";
@@ -152,7 +152,7 @@ function routeContextForLocation(pathname: string, search: string): RouteContext
   if (pathname === "/cases") return { group: "案例工作流", label: "案例库" };
   if (CASE_PROFILE_ROUTE.test(pathname)) return { group: "个人档案", label: "资料与保存报告" };
   if (pathname === "/reports") return { group: "命盘解读", label: "我的报告" };
-  if (CANDIDATE_SET_ROUTE.test(pathname)) return { group: "案例工作流", label: "未知时辰候选组" };
+  if (CANDIDATE_SET_ROUTE.test(pathname)) return isCandidateReading(search) ? { group: "档案", label: "出生时段资料" } : { group: "案例工作流", label: "未知时辰候选组" };
   if (CASE_REVISE_ROUTE.test(pathname)) return { group: "案例工作流", label: "由历史修订派生新版" };
   if (CASE_REVISION_ROUTE.test(pathname)) {
     if (parseChartRoute(search).view === "reading") return { group: "命盘解读", label: "本盘判断" };
@@ -433,6 +433,7 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
   const routeContext = useMemo(() => routeContextForLocation(pathname, search), [pathname, search]);
   const readingMode = routeContext.group === "路径恢复" || Boolean(personalPageTitles[pathname]) || pathname === "/" || pathname === "/new" || pathname === "/example" || pathname === "/cases" || pathname === "/reports"
     || CASE_PROFILE_ROUTE.test(pathname)
+    || (CANDIDATE_SET_ROUTE.test(pathname) && isCandidateReading(search))
     || (pathname === "/knowledge" && (!search || search === "?"))
     || CASE_REVISE_ROUTE.test(pathname)
     || (CASE_REVISION_ROUTE.test(pathname) && parseChartRoute(search).view === "reading");

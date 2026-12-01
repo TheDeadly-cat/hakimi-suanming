@@ -1,4 +1,4 @@
-import { candidatesInReportedWindow, formatReportedWindow, verifyTimeObservation, observationRecordParts } from "../lib/reported-time-window";
+import { candidatesInReportedWindow, formatReportedWindow, verifyTimeObservation, observationRecordParts, partialPaperChartMessage } from "../lib/reported-time-window";
 import { ArrowLeft, ArrowRight, CheckCircle2, Download, Info, Microscope, RefreshCw, TriangleAlert } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -14,6 +14,7 @@ import { classifyStoredTimeZoneDatabaseForReplay, RUNTIME_TZDB_VERSION } from "@
 import { BUNDLED_TZDB_ARTIFACT_REGISTRY } from "@hakimi/tzdb-core";
 import { PageHeading } from "../components/page-heading";
 import { CandidateMainRoutePanel } from "../components/candidate-main-route-panel";
+import { CandidateBirthReading } from "../components/candidate-birth-reading";
 import {
   PreparedFileDeliveryDialog,
   type PreparedFileArtifact
@@ -29,6 +30,7 @@ import "./birth-input-guidance.css";
 
 type CandidateSetPageProps = {
   candidateSetId: string;
+  reading?: boolean;
 };
 
 const EVENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -681,7 +683,7 @@ const CandidateProbe = memo(function CandidateProbe({ candidate }: { candidate: 
   );
 });
 
-export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
+export function CandidateSetPage({ candidateSetId, reading = false }: CandidateSetPageProps) {
   const location = useAppLocation();
   const selectedEvent = parseCandidateSetEventSelection(location.search);
   const routeIdentifierIssue = candidateSetIdentifierIssue(candidateSetId, "地址中的候选组 ID");
@@ -846,7 +848,7 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
         data-page-state="loading"
         {...CANDIDATE_SET_SAFETY_ATTRIBUTES}
       >
-        <PageHeading eyebrow="Unknown hour candidate set" title="正在读取候选组" />
+        <PageHeading eyebrow={reading ? undefined : "Unknown hour candidate set"} title={reading ? "正在读取出生资料" : "正在读取候选组"} />
         <div className="table-skeleton" role="status" aria-label="正在读取未知时辰候选组" />
       </div>
     );
@@ -860,7 +862,7 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
         {...CANDIDATE_SET_SAFETY_ATTRIBUTES}
       >
         <div className="error-panel" role="alert">
-          <strong>找不到未知时辰候选组</strong>
+          <strong>{reading ? "找不到这份出生资料" : "找不到未知时辰候选组"}</strong>
           <p>它可能已被删除，或当前链接中的候选组编号不正确。</p>
           <div className="button-row">
             <button type="button" className="primary-action" onClick={retryCandidateSet}><RefreshCw aria-hidden="true" />重新读取</button>
@@ -879,7 +881,7 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
         {...CANDIDATE_SET_SAFETY_ATTRIBUTES}
       >
         <div className="error-panel" role="alert">
-          <strong>候选组暂不可用</strong>
+          <strong>{reading ? "这份出生资料暂时打不开" : "候选组暂不可用"}</strong>
           <p>{safeVisibleText(state.message, "候选组返回了不可显示的错误。", 900)}</p>
           <div className="button-row">
             <button type="button" className="primary-action" onClick={retryCandidateSet}><RefreshCw aria-hidden="true" />重新读取</button>
@@ -1080,6 +1082,8 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
       data-readonly={isTrashed ? "true" : "false"}
       data-result="null"
     >
+      {reading ? <CandidateBirthReading record={record} /> : <>
+      <AppLink href={`/candidate-sets/${encodeURIComponent(record.id)}?view=reading`}>← 返回出生资料</AppLink>
       <PageHeading
         eyebrow="Unknown hour candidate set"
         title={safeVisibleText(record.alias, "未命名候选组", 160)}
@@ -1097,6 +1101,7 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
       {!isTrashed ? <aside className="candidate-set-export-boundary" aria-label="未知时辰资料已保存">
         <Info aria-hidden="true" />
         <div><strong>{range ? "这份出生时段资料已保存在本机" : "这份未知时辰资料已保存在本机"}</strong>
+          {observed?.observation.paperChart && <p>纸盘上的四柱为「{observed.observation.paperChart.pillars}」。{observed.observation.paperChart.partial && partialPaperChartMessage}</p>}
           <p>尚未确定唯一命盘，暂未生成唯一的完整解读。下次从“档案”按名称重新打开这份资料。</p>
           <dl className="birth-uncertainty-guide">
             <div><dt>已经知道</dt><dd>{candidateSet.input.calendarType === "lunar" ? "农历" : "公历"} {safeVisibleText(candidateSet.input.date, "未识别日期", 40)}，{range ? "记得的时段为 " + formatReportedWindow(range) : "出生时间保持未知"}。</dd></div>
@@ -1570,6 +1575,7 @@ export function CandidateSetPage({ candidateSetId }: CandidateSetPageProps) {
           }}
         />
       </section>
+      </>}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import type { RevisionRecord } from "@hakimi/contracts";
 import type { NatalUsefulGuidance } from "../../../../packages/bazi-interpretation/src/natal-useful-guidance";
 import { strengthElementForStem, strengthElementLabel, strengthElementRelation } from "../../../../packages/bazi-interpretation/src/strength-assessment-core";
 import { tenGodRoleWords } from "./ten-god-role-words";
+import { readPillarNayin } from "./pillar-nayin";
 
 const positions = ["year", "month", "day", "hour"] as const;
 const stems = "甲乙丙丁戊己庚辛壬癸";
@@ -20,6 +21,26 @@ export function natalPillarLine(revision: RevisionRecord) {
 
 function polarity(index: number) {
   return index % 2 === 0 ? "阳" : "阴";
+}
+
+// Beginning of each solar-term month, starting with the month of 寅.
+const monthOpenings = ["立春", "惊蛰", "清明", "立夏", "芒种", "小暑", "立秋", "白露", "寒露", "立冬", "大雪", "小寒"];
+
+function monthFromBirthday(revision: RevisionRecord) {
+  const { calendar, pillars } = revision.facts;
+  const monthIndex = "寅卯辰巳午未申酉戌亥子丑".indexOf(pillars.month.branch);
+  const yearStem = stems.indexOf(pillars.year.stem);
+  if (yearStem < 0 || monthIndex < 0) return;
+  const first = (yearStem % 5 * 2 + 2) % 10;
+  const opening = monthOpenings[monthIndex];
+  const next = monthOpenings[(monthIndex + 1) % 12];
+  if (!calendar.previousJie?.startsWith(opening + " · ") || !calendar.nextJie?.startsWith(next + " · ")
+    || stems[(first + monthIndex) % 10] !== pillars.month.stem) return;
+  const birthday = calendar.solarText.split(/[ T]/)[0];
+  if (!["exact_minute", "exact_second"].includes(revision.input.timePrecision)) {
+    return `从${opening}起到${next}前是${pillars.month.branch}月。这份资料只记到日期或时段，如果出生在交节附近，月柱还要用更准确的钟点核对。`;
+  }
+  return `按这张盘的公历日期 ${birthday} 排，出生时已到${opening}，还没到${next}，这一段叫${pillars.month.branch}月。${pillars.year.stem}年从${stems[first]}寅月起，${monthIndex === 0 ? "当月就是寅月" : `顺着数到${pillars.month.branch}月，月干轮到${pillars.month.stem}`}，所以月柱写作${pillars.month.ganZhi}。`;
 }
 
 export function readNatalPillars(revision: RevisionRecord, guidance?: NatalUsefulGuidance | null) {
@@ -45,7 +66,7 @@ export function readNatalPillars(revision: RevisionRecord, guidance?: NatalUsefu
     day_master_self: "两个字同属" + strengthElementLabel(dayElement)
   };
   const rows = pillars.map(pillar => ({
-    label: pillar.label, ganZhi: pillar.ganZhi,
+    label: pillar.label, ganZhi: pillar.ganZhi, nayin: pillar.nayin,
     stem: pillar.stem + "属" + polarity(stems.indexOf(pillar.stem)) + pillar.wuXing[0],
     branch: pillar.branch + "属" + polarity(branches.indexOf(pillar.branch)) + pillar.wuXing[1],
     hidden: pillar.hiddenStems.join("、")
@@ -75,7 +96,7 @@ export function readNatalPillars(revision: RevisionRecord, guidance?: NatalUsefu
     day: `日柱是${day.ganZhi}，第一个字“${day.stem}”就是日主，五行属${strengthElementLabel(dayElement)}，属${dayPolarity}。读十神时，其他字都和它比较。`,
     month: `出生月的月柱是${month.ganZhi}。“${month.branch}”是月支，读盘时也叫月令。看日主在这个季节得不得力，要参考这个字。`,
     example: `拿月柱的“${month.stem}”来比：${verbs[relation]}，${dayPolarity === monthPolarity ? "两字阴阳相同" : "两字一阴一阳"}，所以月干在这张盘里叫“${month.stemTenGod}”。`,
-    scene: monthRole?.scenes.month, season, useful, guidance: bound,
+    scene: monthRole?.scenes.month, monthFromBirthday: monthFromBirthday(revision), season, useful, guidance: bound,
     counts: `只数${pillars.length === 4 ? "四柱表面的八个字" : "已知三柱表面的六个字"}，${counts.join("、")}。藏干另列。看五行强弱，还要看出生的月份和藏干。`,
     rows
   };
@@ -87,7 +108,12 @@ export function natalPillarsMarkdown(revision: RevisionRecord, guidance?: NatalU
   const reading = readNatalPillars(revision, guidance);
   const heading = `## ${natalPillarsChapter}`;
   if (!reading) return heading + "\n\n这份资料的四柱与五行暂时无法核对。";
-  return [heading, natalPillarLine(revision), reading.day, reading.example, reading.scene, reading.month, reading.season, reading.counts,
-    ...reading.rows.map(row => `${row.label}${row.ganZhi}：${row.stem}，${row.branch}，藏干${row.hidden}。`),
+  const pillarLines = reading.rows.map(row => {
+    const nayin = readPillarNayin(row.ganZhi, row.nayin);
+    const meaning = nayin ? `纳音“${nayin.name}”说的是${nayin.image}。` : "";
+    return `${row.label}${row.ganZhi}：${row.stem}，${row.branch}，藏干${row.hidden}。${meaning}`;
+  });
+  return [heading, natalPillarLine(revision), reading.day, reading.example, reading.scene, reading.monthFromBirthday, reading.month, reading.season, reading.counts,
+    ...pillarLines,
     reading.useful, reading.guidance?.answer.summary, reading.guidance?.balanceText, reading.guidance?.seasonalText].filter(Boolean).join("\n\n");
 }

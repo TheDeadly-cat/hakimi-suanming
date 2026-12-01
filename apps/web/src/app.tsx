@@ -3,7 +3,7 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo,
 import { personalPageTitles } from "./lib/personal-page-titles";
 import { AppShell } from "./components/app-shell";
 import type { AppBootFailure } from "./lib/app-boot-failure";
-import { CANDIDATE_SET_ROUTE, CASE_PROFILE_ROUTE, CASE_REVISE_ROUTE, CASE_REVISION_ROUTE } from "./lib/app-route-patterns";
+import { CANDIDATE_SET_ROUTE, CASE_PROFILE_ROUTE, CASE_REVISE_ROUTE, CASE_REVISION_ROUTE, isCandidateReading } from "./lib/app-route-patterns";
 import { CURRENT_RELEASE_ENGINEERING_IDENTITY } from "./lib/current-release";
 import { LocalAppSettingsProvider } from "./lib/local-app-settings";
 import { useAppLocation } from "./lib/router";
@@ -92,7 +92,7 @@ export async function preloadAppRoute(pathname: string): Promise<void> {
   await loaderForPath(pathname)();
 }
 
-function resolvePage(pathname: string, bootPending: boolean) {
+function resolvePage(pathname: string, bootPending: boolean, search: string) {
   if (pathname === "/") return <DashboardPage />;
   if (pathname === "/new") return <NewChartPage bootPending={bootPending} presentation="simple" />;
   if (pathname === "/example") return <ExampleReadingPage />;
@@ -115,7 +115,7 @@ function resolvePage(pathname: string, bootPending: boolean) {
   if (pathname === "/settings/diagnostics") return <SettingsPage />;
 
   const candidateSetMatch = pathname.match(CANDIDATE_SET_ROUTE);
-  if (candidateSetMatch) return <CandidateSetPage candidateSetId={candidateSetMatch[1].toLowerCase()} />;
+  if (candidateSetMatch) return <CandidateSetPage candidateSetId={candidateSetMatch[1].toLowerCase()} reading={isCandidateReading(search)} />;
 
   const reviseMatch = pathname.match(CASE_REVISE_ROUTE);
   if (reviseMatch) return <NewChartPage bootPending={bootPending} presentation="simple" caseId={reviseMatch[1].toLowerCase()} revisionId={reviseMatch[2].toLowerCase()} />;
@@ -127,7 +127,7 @@ function resolvePage(pathname: string, bootPending: boolean) {
   return <NotFoundPage />;
 }
 
-const readerTitles = new Set(["首页", "填出生资料", "示例解读", "我的报告", "我的解读"]);
+const readerTitles = new Set(["首页", "填出生资料", "示例解读", "我的报告", "我的解读", "出生时段资料"]);
 
 function resolvePageTitle(pathname: string, search: string): string {
   if (pathname === "/") return "首页";
@@ -151,7 +151,7 @@ function resolvePageTitle(pathname: string, search: string): string {
     if (view === "coverage") return "依据覆盖审计";
     return "个人典籍与引用";
   }
-  if (CANDIDATE_SET_ROUTE.test(pathname)) return "未知时辰候选组";
+  if (CANDIDATE_SET_ROUTE.test(pathname)) return isCandidateReading(search) ? "出生时段资料" : "未知时辰候选组";
   if (CASE_REVISE_ROUTE.test(pathname)) return "由历史修订派生新版";
   if (CASE_PROFILE_ROUTE.test(pathname)) return "个人档案";
   if (CASE_REVISION_ROUTE.test(pathname)) {
@@ -378,7 +378,7 @@ export function App({
               }
             }}>
               <Suspense fallback={<RouteLoadingNotice />}>
-                {resolvePage(location.pathname, bootPending)}
+                {resolvePage(location.pathname, bootPending, location.search)}
                 <RouteReadySignal onReady={onRouteReady} routeKey={`${location.pathname}${location.search}`} />
               </Suspense>
             </RouteIntegrityBoundary>

@@ -1,0 +1,9 @@
+.classical-texts { margin: 18px 0 8px; }
+.classical-texts__books { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.classical-texts button { min-width: 44px; min-height: 44px; padding: 4px; font: inherit; cursor: pointer; }
+.classical-texts__books button { border: 0; background: transparent; color: var(--reading-jade, #216b61); }
+.classical-texts__books button[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 4px; }
+.classical-texts__exercise { margin: 10px 0; padding: 8px 0 0; border: 0; }
+.classical-texts__exercise button { border: 1px solid var(--reading-line); background: transparent; color: var(--reading-ink); margin-right: 8px; font-family: var(--reading-serif); }
+.classical-texts__exercise button[aria-pressed="true"] { color: var(--reading-jade, #216b61); border-color: currentColor; }
+.classical-texts__exercise [role="status"]:empty { margin: 0; }

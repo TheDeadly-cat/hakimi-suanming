@@ -33,8 +33,11 @@ import {
 } from "../lib/active-rule-pack";
 import { useLocalAppSettings, type LocalAppSettings } from "../lib/local-app-settings";
 import { BirthCityPicker, regionalTimeZones, findStoredBirthCity } from "../components/birth-city-picker";
+import { BirthDaylightNote } from "../components/birth-daylight-note";
+import { ReverseBirthLookup } from "../components/reverse-birth-lookup";
+import type { ReverseBirthCandidate } from "../lib/reverse-birth-lookup";
 import { saveObservedTimeRange } from "../lib/save-observed-time-range";
-import { type ReportedTimeWindow, createTimeObservation, candidatesInReportedWindow, formatReportedWindow, timeWindowChoices } from "../lib/reported-time-window";
+import { type PaperChartSource, type ReportedTimeWindow, createTimeObservation, candidatesInReportedWindow, formatReportedWindow, partialPaperChartMessage, timeWindowChoices } from "../lib/reported-time-window";
 import "./new-chart-page.css";
 import "./birth-input-guidance.css";
 
@@ -76,6 +79,7 @@ type FormState = {
   customTimeZone?: boolean;
   manuallySelectedZone?: boolean;
   reportedTimeWindow?: ReportedTimeWindow;
+  paperChart?: PaperChartSource;
   locationLabel: string;
   latitude: string;
   longitude: string;
@@ -725,6 +729,9 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     if (key === "dayBoundary" || key === "dstPolicy") ruleChoiceEditedRef.current = true;
     setForm((current) => {
       const next = { ...current, [key]: value };
+      if (current[key] !== value && ["date", "time", "timeZone", "lunarLeapMonth", "reportedTimeWindow", "dayBoundary"].includes(key)) {
+        next.paperChart = undefined;
+      }
       if (key === "date" || key === "time" || key === "timeZone" || key === "lunarLeapMonth") {
         next.dstPolicy = rulePackContext?.source === "installed" && rulePackContext.profile.calendar.dstAmbiguity !== "require_user"
           ? rulePackContext.profile.calendar.dstAmbiguity
@@ -758,7 +765,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         time = time.endsWith(":00") ? time.slice(0, 5) : "";
       }
 
-      return { ...current, timePrecision, time, reportedTimeWindow: undefined, dstPolicy: "reject" };
+      return { ...current, timePrecision, time, reportedTimeWindow: undefined, paperChart: undefined, dstPolicy: "reject" };
     });
     setCalculated(null);
     setCandidateResult(null);
@@ -774,6 +781,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       ...current,
       calendarType,
       date: "",
+      paperChart: undefined,
       lunarLeapMonth: false,
       dstPolicy: "reject"
     }));
@@ -781,6 +789,21 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     setCandidateResult(null);
     setError(null);
     setValidationField(null);
+  };
+
+  const applyReverseBirthDate = (match: ReverseBirthCandidate) => {
+    if (operationInFlightRef.current) return;
+    const dayBoundary = activeRule.calendar.dayBoundary;
+    if (dayBoundary === "split_zi") return;
+    formEditedRef.current = true;
+    setForm(current => ({ ...current, calendarType: "gregorian", lunarLeapMonth: false,
+      date: match.date, time: "", timePrecision: "hour_range", reportedTimeWindow: match.window,
+      paperChart: { partial: match.partial, pillars: match.pillars, dayBoundary }, dstPolicy: "reject" }));
+    setCalculated(null);
+    setCandidateResult(null);
+    setError(null);
+    setValidationField(null);
+    requestAnimationFrame(() => dateInputRef.current?.focus());
   };
 
   const focusValidationField = (field: ValidationField) => {
@@ -985,10 +1008,13 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         ? resolvedRulePackContext.binding
         : revisionRulePackBinding;
       const input = buildBirthInput(calculationForm);
+      if (calculationForm.paperChart && calculationForm.paperChart.dayBoundary !== calculationRule.calendar.dayBoundary) {
+        throw new Error("换日规则已经变了。请返回出生资料，按现在的规则重新查找纸盘上的四柱。");
+      }
       if (input.timePrecision === "unknown_hour") {
         if (revisionMode) throw new Error("正式案例修订不能生成未知时辰候选组。");
         const reported = calculationForm.timePrecision === "hour_range" && calculationForm.reportedTimeWindow
-          ? await createTimeObservation(input, calculationForm.alias.trim() || `我的命盘 · ${input.date}`, calculationForm.reportedTimeWindow) : null;
+          ? await createTimeObservation(input, calculationForm.alias.trim() || `我的命盘 · ${input.date}`, calculationForm.reportedTimeWindow, calculationForm.paperChart) : null;
         const nextCandidateResult = await calculateUnknownHourCandidates(reported?.input ?? input, calculationRule, {
           rulePackBinding
         });
@@ -1133,14 +1159,14 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       setWriteCommitted(true);
       committedReceipt = {
         kind: "candidate_set",
-        href: `/candidate-sets/${encodeURIComponent(record.id)}`,
+        href: `/candidate-sets/${encodeURIComponent(record.id)}${simple ? "?view=reading" : ""}`,
         linkLabel: "打开返回的候选组",
         reference: `CandidateSet ${record.id}`
       };
       if (record.candidateSet.resultHash !== candidateResult.resultHash || record.candidateSet.ruleProfileDigest !== candidateResult.ruleProfileDigest) {
         throw new Error("候选组写入调用已经返回，但返回记录摘要与本次结果不一致。");
       }
-      navigate(`/candidate-sets/${encodeURIComponent(record.id)}`);
+      navigate(`/candidate-sets/${encodeURIComponent(record.id)}${simple ? "?view=reading" : ""}`);
     } catch (reason) {
       const message = safeVisibleErrorMessage(reason, "候选组保存失败。");
       if (mutationInvoked) {
@@ -1449,6 +1475,10 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                   : <><p className="eyebrow">步骤 2 / 4</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>录入出生资料</h2></>}
                 <p>{simple ? "填好生日和出生地，就可以看自己的解读。" : "时间按出生地当时的钟表填。记不清几点，可以选大概时段，也可以选“不知道”。"}</p>
               </div>
+              {!revisionMode && <ReverseBirthLookup timeZone={form.timeZone}
+                zoneLabel={timeZones.get(form.timeZone) ?? form.timeZone} profile={activeRule}
+                onChoose={applyReverseBirthDate} />}
+              {form.paperChart && <p className="reverse-birth-source">从纸盘上的「{form.paperChart.pillars}」查到这个日期。{form.paperChart.partial ? partialPaperChartMessage : "只填入时段，具体几点留空。"}</p>}
               <div className="field-grid">
                 <label className="field"><span>{simple ? "生日按公历还是农历？" : "输入历法"}</span><select value={form.calendarType} onChange={(event) => updateCalendarType(event.target.value as FormState["calendarType"])}><option value="gregorian">公历</option><option value="lunar">农历</option></select><small className={simple && (!calendarChanged || form.date) ? "sr-only" : undefined}>切换公历和农历后，请重新填写日期。</small></label>
                 <label className="field"><span>{form.calendarType === "lunar" ? "农历日期" : "出生日期"} <em>必填</em></span>{form.calendarType === "gregorian" ? <input ref={dateInputRef} type="date" min="1900-01-01" max="2100-12-31" value={form.date} onChange={(event) => update("date", event.target.value)} autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} /> : <input ref={dateInputRef} type="text" inputMode="numeric" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} value={form.date} onChange={(event) => update("date", event.target.value)} placeholder="例如 1995-07-23" autoComplete="off" required aria-invalid={validationField === "date" || undefined} aria-describedby={describedBy("birth-date-help", "date")} />}<small id="birth-date-help" className={simple && form.calendarType === "gregorian" ? "sr-only" : undefined}>{form.calendarType === "lunar" ? "例如农历七月二十三，月份和日期填 07-23。" : "填写公历生日。"}</small></label>
@@ -1462,7 +1492,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 </fieldset> : <label className="field"><span>时间精度</span><select value={form.timePrecision} onChange={event => updateTimePrecision(event.target.value as FormState["timePrecision"])}>
                   {birthTimeChoices.map(([value, label]) => <option key={value} value={value} disabled={revisionMode && (value === "hour_range" || value === "unknown_hour")}>{label}</option>)}
                 </select><small>{revisionMode ? "正式 Revision 只能保留精确时间；未知时辰请单独新建候选组。" : "选大概时段或不知道，都可以继续。"}</small></label>}
-                {form.timePrecision === "hour_range" ? <label className="field"><span>记得的出生时段</span><select ref={rangeRef} value={rangeLabel} onChange={event => update("reportedTimeWindow", timeWindowChoices.find(choice => formatReportedWindow(choice.window) === event.target.value)?.window)}>
+                {form.timePrecision === "hour_range" ? <label className="field"><span>记得的出生时段</span><select aria-label="记得的出生时段" ref={rangeRef} value={rangeLabel} onChange={event => update("reportedTimeWindow", timeWindowChoices.find(choice => formatReportedWindow(choice.window) === event.target.value)?.window)}>
                   <option value="">请选择时段</option>
                   {timeWindowChoices.map(choice => <option key={formatReportedWindow(choice.window)} value={formatReportedWindow(choice.window)}>{choice.label} · {formatReportedWindow(choice.window)}</option>)}
                 </select><small>以所填日期的当地钟表时间为准。范围含开始、不含结束，午夜前后分别列出。</small></label> : null}
@@ -1480,6 +1510,8 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                   update("region", cityRegion); update("manuallySelectedZone", false); update("customTimeZone", false); update("cityId", id); update("locationLabel", name); update("timeZone", zone);
                   update("latitude", ""); update("longitude", "");
                 }} /> : null}
+                {simple && <BirthDaylightNote zone={form.timeZone.trim()} locationConfirmed={Boolean(form.cityId || form.manuallySelectedZone)}
+                  date={calendarPreview?.resolvedGregorianDate} preview={timePreview} dateOnly={candidateTime} />}
                 {!simple && ianaField}
                 <label className="field"><span>出生性别</span><select ref={sexRef} value={form.sex} onChange={(event) => update("sex", event.target.value as FormState["sex"])}><option value="unspecified">{simple ? "暂时不填" : "未指定"}</option><option value="male">男</option><option value="female">女</option></select>{!simple && <small>帮助确定阶段变化的先后。暂时不填也能建档，之后可再补充。</small>}</label>
                 {simple && (
@@ -1599,6 +1631,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
               <div className="section-intro">
                 {simple ? <><h1 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>核对出生资料</h1>
                   <p className="birth-review-summary">{birthSummary}</p>
+                  {form.paperChart && <p>纸盘上的四柱为「{form.paperChart.pillars}」。{form.paperChart.partial && partialPaperChartMessage}</p>}
                   {form.manuallySelectedZone && form.locationLabel && <p>采用的当地时间：{timeZones.get(form.timeZone) || form.timeZone}。</p>}
                   {ambiguousClock && timePreview?.timeZoneResolution.selectedCandidate && <p>按你选定的当地时间 {timePreview.timeZoneResolution.selectedCandidate.resolvedWallTime.replace("T", " ")}（UTC{timePreview.utcOffset}）计算。</p>}
                   <p>资料会保存在这台电脑的当前浏览器。</p></>

@@ -1402,3 +1402,15 @@
     overflow: visible;
   }
 }
+.candidate-birth-reading { max-width: 46rem; margin: 1.75rem auto; padding: 0 1rem; line-height: 1.75; }
+.candidate-birth-reading h1 { margin: .75rem 0 .25rem; }
+.candidate-birth-reading .candidate-birth-date { margin: 0 0 1.25rem; font-size: 1.1rem; }
+.candidate-birth-reading > a { display: inline-block; padding: .45rem 0; }
+.candidate-birth-possibilities { margin: 1.4rem 0 .6rem; border-block: 1px solid var(--line-200); padding: .8rem 0; }
+.candidate-birth-possibilities summary { cursor: pointer; font-weight: 600; }
+.candidate-birth-possibilities section { padding: .7rem 0; }
+.candidate-birth-possibilities h2 { font-size: 1.2rem; margin: 0; }
+.candidate-birth-possibilities h2 small { font-size: .9rem; font-weight: 400; }
+.candidate-birth-possibilities dl { margin: .4rem 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.candidate-birth-possibilities dt { font-size: .87rem; }
+.candidate-birth-possibilities dd { margin: 0; font-size: 1.2rem; }

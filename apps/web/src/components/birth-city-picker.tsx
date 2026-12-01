@@ -1,18 +1,7 @@
 import { useId, useMemo, useRef, type ReactNode, type Ref } from "react";
-import cityRows from "../lib/birth-cities.json";
+import { birthCities as cities } from "../lib/birth-city-catalog";
+export { findStoredBirthCity } from "../lib/birth-city-catalog";
 
-// GeoNames cities15000, accessed 2026-11-30. Rows contain place ID, a Chinese name (when
-// available), local name and IANA zone. Coordinates of a city centre are not birth coordinates.
-export function findStoredBirthCity(label: string, timeZone: string) {
-  if (!label) return undefined;
-  for (const [region, rows] of Object.entries(cities)) {
-    const matches = rows.filter(([, name, local, zone]) => (name === label || local === label) && zone === timeZone);
-    if (matches.length === 1) return { region, cityId: matches[0]![0]! };
-  }
-  return undefined;
-}
-
-const cities: Record<string, string[][]> = cityRows;
 const regionNames = new Intl.DisplayNames(["zh-CN"], { type: "region" });
 const regions = Object.keys(cities).sort((a, b) => (regionNames.of(a) ?? a).localeCompare(regionNames.of(b) ?? b, "zh-CN"));
 

@@ -31,12 +31,19 @@ export function formatReportedWindow(window: ReportedTimeWindow) {
 
 const anchorPrefix = "hakimi:birth-time-observation:";
 const notesPrefix = "hakimi:birth-time-record:";
+const paperChartSchema = z.strictObject({
+  pillars: z.string().regex(/^(?:[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥] ){3}[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/),
+  partial: z.boolean(), dayBoundary: z.enum(["midnight", "zi_start_23"])
+});
+export type PaperChartSource = z.infer<typeof paperChartSchema>;
+export const partialPaperChartMessage = "这天交节或调钟，只有这个时段的一部分能排出纸盘上的四柱。原盘没有记下具体几点。";
 const observationSchema = z.strictObject({
   format: z.literal("hakimi.birth-time-observation/1"),
   observationId: z.uuid(), personAtEntry: z.string().min(1).max(80),
   precision: z.literal("hour_range"), time: z.null(), range: windowSchema,
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), timeZone: z.string().min(1).max(128),
-  inputDigest: z.string().regex(/^[0-9a-f]{64}$/), originalSourceNote: z.string().max(500)
+  inputDigest: z.string().regex(/^[0-9a-f]{64}$/), originalSourceNote: z.string().max(500),
+  paperChart: paperChartSchema.optional()
 });
 type Observation = z.infer<typeof observationSchema>;
 const headerSchema = z.strictObject({
@@ -44,11 +51,11 @@ const headerSchema = z.strictObject({
   resultHash: z.string().regex(/^[0-9a-f]{64}$/), snapshotDigest: z.string().regex(/^[0-9a-f]{64}$/)
 });
 
-export async function createTimeObservation(input: BirthInput, personAtEntry: string, range: ReportedTimeWindow) {
+export async function createTimeObservation(input: BirthInput, personAtEntry: string, range: ReportedTimeWindow, paperChart?: PaperChartSource) {
   const observation = observationSchema.parse({
     format: "hakimi.birth-time-observation/1", observationId: crypto.randomUUID(), personAtEntry,
     precision: "hour_range", time: null, range, date: input.date, timeZone: input.timeZone,
-    inputDigest: await sha256Hex(input), originalSourceNote: input.sourceNote
+    inputDigest: await sha256Hex(input), originalSourceNote: input.sourceNote, ...(paperChart ? { paperChart } : {})
   });
   const marker = anchorPrefix + "1:" + await sha256Hex(observation) + ":" + formatReportedWindow(range);
   return { observation, input: { ...input, sourceNote: marker } };

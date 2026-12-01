@@ -37,3 +37,6 @@
 .reading-natal-foundations dd { margin: 0; }
 .reading-natal-foundations summary { width: fit-content; padding-block: 8px; min-height: 44px; color: var(--reading-jade); cursor: pointer; }
 .reading-natal-foundations details a { display: flex; width: fit-content; }
+.reading-clock-comparison table { width: 100%; max-width: 35rem; border-collapse: collapse; margin-block: 12px; }
+.reading-clock-comparison :is(td, th) { padding: 6px 2px; text-align: center; border-bottom: 1px solid var(--reading-line); }
+.reading-clock-comparison th:first-child { text-align: left; }

@@ -7,6 +7,7 @@ import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import type { LocalLifeOutlook } from "../lib/local-detailed-outlook";
 import type { LocalReadingTimeline } from "../lib/local-reading-timeline";
 import { ReadingPeriodSummary } from "./reading-period-summary";
+import { ReadingNayin } from "./reading-nayin";
 import type { BaziComprehensiveReading } from "../../../../packages/bazi-interpretation/src/comprehensive-reading";
 import { ComprehensiveReadingPanel } from "./comprehensive-reading-panel";
 import { PersonalReadingScope } from "./personal-reading-note";
@@ -397,7 +398,7 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
           <div className="reading-clue"><span className="reading-clue-icon reading-clue-icon--water"><Waves size={25} aria-hidden="true" /></span><div><h3>{secondary.stem}{ELEMENTS[SYMBOL_ELEMENT[secondary.stem] ?? ""]}透{includeHour ? "时" : "年"}干 · {text(secondary.stemTenGod)}</h3><p>{includeHour ? "时" : "年"}支{secondary.branch}，藏干{secondary.hiddenStems.join("、")}；与日主的关系为{text(secondary.stemTenGod)}。</p></div></div>
         </details>
 
-        <details className="reading-fold reading-pillar-details"><summary><span>更多命盘细节</span><small>藏干、十神与纳音</small><ChevronRight size={18} aria-hidden="true" /></summary><div className="reading-pillar-detail-grid">{PILLARS.filter((position) => includeHour || position !== "hour").map((position) => <div key={position}><h3>{pillars[position].label} · {pillars[position].ganZhi}</h3><dl><div><dt>十神</dt><dd>{text(pillars[position].stemTenGod, "—")}</dd></div><div><dt>藏干</dt><dd>{pillars[position].hiddenStems.join("、")}</dd></div><div><dt>纳音</dt><dd>{text(pillars[position].nayin, "—")}</dd></div><div><dt>长生</dt><dd>{text(pillars[position].twelveGrowth, "—")}</dd></div></dl></div>)}</div>
+        <details className="reading-fold reading-pillar-details"><summary><span>更多命盘细节</span><small>藏干、十神与纳音</small><ChevronRight size={18} aria-hidden="true" /></summary><div className="reading-pillar-detail-grid">{PILLARS.filter((position) => includeHour || position !== "hour").map((position) => <div key={position}><h3>{pillars[position].label} · {pillars[position].ganZhi}</h3><dl><div><dt>十神</dt><dd>{text(pillars[position].stemTenGod, "—")}</dd></div><div><dt>藏干</dt><dd>{pillars[position].hiddenStems.join("、")}</dd></div><div><dt>纳音</dt><dd><ReadingNayin label={pillars[position].label} ganZhi={pillars[position].ganZhi} name={pillars[position].nayin} /></dd></div><div><dt>长生</dt><dd>{text(pillars[position].twelveGrowth, "—")}</dd></div></dl></div>)}</div>
           {onOpenDetails ? <button className="reading-text-button" type="button" onClick={onOpenDetails}>查看完整命盘 <ArrowRight size={15} aria-hidden="true" /></button> : null}
         </details>
 

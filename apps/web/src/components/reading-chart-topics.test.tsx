@@ -10,6 +10,8 @@ import { natalPillarStarsMarkdown, readNatalPillarStars } from "../lib/natal-pil
 import { natalRelationsMarkdown, readNatalRelations } from "../lib/natal-chart-relations";
 import { ReadingChartTopics } from "./reading-chart-topics";
 import { ReadingReportText } from "./reading-report-text";
+import { LunarUtil } from "lunar-typescript";
+import { readPillarNayin } from "../lib/pillar-nayin";
 
 async function fixture(date: string, time: string = exampleBirthInput.time) {
   const result = await calculateChart({ ...exampleBirthInput, date, time }, WORKING_DEFAULT_RULE_PROFILE);
@@ -18,6 +20,16 @@ async function fixture(date: string, time: string = exampleBirthInput.time) {
 }
 
 describe("出生时的命盘", () => {
+  it("六十柱各自对应一段纳音讲解", () => {
+    for (const ganZhi of LunarUtil.JIA_ZI) expect(readPillarNayin(ganZhi, LunarUtil.NAYIN[ganZhi]!)?.text).toContain(ganZhi);
+    expect(readPillarNayin("辛巳", "海中金")).toBeNull();
+  });
+  it("直接翻到原书小节，保留转录标题的异体字", () => {
+    for (const [pillar, heading] of [
+      ["癸卯", "壬寅癸卯金泊金"], ["乙酉", "甲申乙酉井泉水"], ["乙未", "甲午乙未砂中金"],
+      ["丁巳", "丙辰丁巳砂中土"], ["乙巳", "甲辰乙已覆灯火"], ["己卯", "戊寅已卯城头土"]
+    ] as const) expect(readPillarNayin(pillar, LunarUtil.NAYIN[pillar]!)?.sourceUrl).toContain("#" + heading);
+  });
   it("reads the actual four pillars and shows how the same two stems yield a ten-god name", async () => {
     render(<ReadingChartTopics revision={await fixture("1995-08-18")} sample="intro" />);
     const pillars = screen.getByLabelText("四柱与神煞");
@@ -37,8 +49,12 @@ describe("出生时的命盘", () => {
     expect(screen.getByText(/辛金克甲木，两字一阴一阳.*正财/)).toBeTruthy();
     expect(screen.getByText(/谁负责交付，什么时候结账/)).toBeTruthy();
     expect(screen.getByText(/申.*月支.*月令/)).toBeTruthy();
+    expect(screen.getByText(/已到立秋，.*白露.*乙年从戊寅月起.*月干轮到甲/)).toBeTruthy();
     expect(screen.getByText(/“申”里排在首位的藏干是庚，属金.*同类支持/)).toBeTruthy();
     expect(screen.getByText(/四柱表面的八个字，木2、火1、土1、金2、水2/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "日柱辛巳的纳音白蜡金" }));
+    expect(screen.getByText(/庚辰和辛巳的纳音都叫“白蜡金”/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "读《三命通会》卷一的纳音取象" }).getAttribute("href")).toContain("#庚辰辛巳白蜡金");
     fireEvent.click(screen.getByRole("button", { name: "干支的合冲刑害" }));
     const pairs = within(await screen.findByRole("list", { name: "已成的干支组合" }));
     expect(pairs.getByText("年支亥、日支巳：地支六冲。")).toBeTruthy();
@@ -99,6 +115,8 @@ describe("出生时的命盘", () => {
   it("lists both chapters in new saved text and displays only the chapters actually in older text", async () => {
     const chart = await fixture("1995-08-25");
     const newText = [natalPillarsMarkdown(chart), natalPillarStarsMarkdown(chart), natalRelationsMarkdown(chart)].join("\n\n");
+    expect(newText).toContain("纳音“山头火”说的是山上燃起的火");
+    expect(newText).toContain("出生时已到立秋，还没到白露");
     const view = render(<ReadingReportText text={newText} />);
     const navigation = within(screen.getByRole("navigation", { name: "通读报告章节" }));
     fireEvent.click(navigation.getByRole("link", { name: "出生盘里的干支关系" }));

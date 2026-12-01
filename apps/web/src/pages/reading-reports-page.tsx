@@ -4,6 +4,7 @@ import type { CaseRecord, ResearchNoteRecord } from "@hakimi/contracts";
 import { caseRepository, researchRepository } from "@hakimi/storage";
 import { listedScopedReadingTitle } from "../lib/scoped-reading-record";
 import { ReadingSavedRecord } from "../components/reading-saved-record";
+import { SavedBirthTimes } from "../components/saved-birth-times";
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
 import { formatDateTime } from "../lib/format";
 import { mainRouteLibraryTitle, readMainRouteReadingRecordSummary } from "../lib/main-route-reading-record";
@@ -16,6 +17,7 @@ type ReportGroup = { chart: CaseRecord; reports: ResearchNoteRecord[]; error: st
 export function ReadingReportsPage() {
   const params = new URLSearchParams(useAppLocation().search);
   const requestedCase = params.get("case"), reportId = params.get("report");
+  if (!reportId && !requestedCase && params.get("view") === "birth-times") return <SavedBirthTimes />;
   return reportId ? <SavedReportPage key={JSON.stringify([requestedCase, reportId])} requestedCase={requestedCase} reportId={reportId} />
     : <ReportList key={requestedCase} requestedCase={requestedCase} />;
 }
@@ -121,6 +123,7 @@ function ReportList({ requestedCase }: { requestedCase: string | null }) {
         <span className="sr-only">按名字找报告</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="输入名字或昵称" />
       </label>}
     </header>
+    {!requestedCase && <AppLink href="/reports?view=birth-times" className="text-link">出生时段资料</AppLink>}
     {requestedCase && <AppLink href="/reports" className="text-link">查看全部报告</AppLink>}
     {(state.error || state.groups.some(group => group.error)) && <button className="secondary-action" type="button" onClick={() => setRetry(value => value + 1)}><RefreshCw aria-hidden="true" />重新读取</button>}
     {newestGroup && newest && <section className="report-library-recent" aria-label="最近保存">

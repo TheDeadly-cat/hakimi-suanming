@@ -1,0 +1,54 @@
+import { expect, test } from "@playwright/test";
+
+test("在小林的一张盘上试时辰、读纳音、查古例，再回到原来的时间", async ({ page }, info) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
+  await page.getByRole("link", { name: /看四柱和神煞/ }).click();
+  const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  const chart = natal.getByLabel("四柱与神煞");
+  const original = await chart.innerText();
+  const trial = natal.getByRole("button", { name: "试另一个时辰" });
+  await trial.click();
+  await natal.getByRole("button", { name: "后一个时辰" }).click();
+  const comparison = natal.getByRole("table", { name: "原盘和试排的四柱" });
+  await expect(comparison.getByRole("row").nth(1)).toContainText("壬辰");
+  await expect(comparison.getByRole("row").nth(2)).toContainText("癸巳");
+  await comparison.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("hour-trial.png") });
+  await natal.getByRole("button", { name: "回到原盘" }).click();
+  await expect(trial).toBeFocused();
+  expect(await chart.innerText()).toBe(original);
+  await natal.getByRole("button", { name: "钟表与真太阳时" }).click();
+  await expect(natal.getByRole("heading", { name: "两种时间排出的四柱相同" })).toBeVisible();
+  await natal.getByRole("button", { name: "找个相似古例" }).click();
+  await expect(natal.getByRole("table", { name: "这张盘与姜应熊的四柱对照" })).toBeVisible();
+  await expect(natal.getByText("月柱甲申、日柱辛巳相同。", { exact: true })).toBeVisible();
+  await natal.getByLabel("日柱辛巳的纳音白蜡金").click();
+  await expect(natal.getByText(/庚辰和辛巳的纳音都叫“白蜡金”/)).toBeVisible();
+  await natal.getByRole("button", { name: "四柱、阴阳与五行" }).click();
+  await expect(natal.getByText(/已到立秋，.*还没到白露/)).toBeVisible();
+  await natal.getByRole("button", { name: "《穷通宝鉴》" }).click();
+  await expect(natal.getByRole("link", { name: /读〈.*〉.*维基文库/ })).toBeVisible();
+  await natal.getByRole("button", { name: "《滴天髓阐微》" }).click();
+  await expect(natal.getByText(/第二个字“申”就是这张盘的月令/)).toBeVisible();
+});
+
+test("自己填北京早上七点零五，换真太阳时跨过时辰，原盘仍可打开", async ({ page }, info) => {
+  await page.goto("/new");
+  await page.getByLabel(/出生日期/).fill("1995-08-18");
+  await page.getByRole("searchbox", { name: "出生城市" }).fill("北京");
+  await page.getByRole("button", { name: /北京 · Beijing/ }).first().click();
+  await page.locator('input[type="time"]').fill("07:05");
+  await page.getByRole("combobox", { name: /出生性别/ }).selectOption("male");
+  await page.getByRole("button", { name: "核对出生资料", exact: true }).click();
+  await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
+  const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  await natal.getByRole("button", { name: "钟表与真太阳时" }).click();
+  const compared = natal.getByRole("region", { name: "钟表与真太阳时" });
+  await expect(compared).toContainText("时柱从壬辰变成辛卯");
+  await expect(compared).toContainText("按市区中心的位置估算，当地的真太阳时约为 06:46");
+  await compared.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("solar-comparison.png") });
+  await page.reload();
+  await expect(natal.getByLabel("四柱与神煞")).toContainText("壬辰");
+});

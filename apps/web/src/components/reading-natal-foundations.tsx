@@ -3,6 +3,7 @@ import type { RevisionRecord } from "@hakimi/contracts";
 import type { NatalUsefulGuidance } from "../../../../packages/bazi-interpretation/src/natal-useful-guidance";
 import { readNatalPillars } from "../lib/natal-chart-pillars";
 import { natalRelationExample, natalRelationScope, readNatalRelations } from "../lib/natal-chart-relations";
+import { ReadingClassicalTexts } from "./reading-classical-texts";
 
 export function ReadingNatalPillars({ revision, guidance }: { revision: RevisionRecord; guidance?: NatalUsefulGuidance }) {
   const reading = readNatalPillars(revision, guidance);
@@ -11,7 +12,10 @@ export function ReadingNatalPillars({ revision, guidance }: { revision: Revision
   return <div className="reading-natal-foundations">
     <h4>先找日主</h4><p>{reading.day}</p><p>{reading.example}</p>
     {reading.scene && <p>{reading.scene}</p>}
-    <h4>出生的月份为什么重要？</h4><p>{reading.month}</p>{reading.season && <p>{reading.season}</p>}
+    <h4>生日是怎么排出月柱的？</h4>
+    {reading.monthFromBirthday && <><p>{reading.monthFromBirthday}</p><details><summary>看两次交节的具体时间</summary>
+      <p>{revision.facts.calendar.previousJie}<br />{revision.facts.calendar.nextJie}</p></details></>}
+    <p>{reading.month}</p>{reading.season && <p>{reading.season}</p>}
     <h4>每个字属什么五行？</h4><p>{reading.counts}</p>
     <dl>{reading.rows.map(row => <div key={row.label}>
       <dt>{row.label} · {row.ganZhi}</dt>
@@ -22,6 +26,7 @@ export function ReadingNatalPillars({ revision, guidance }: { revision: Revision
       <h4>日主强弱</h4><p>{bound.balanceText}</p>
       <h4>出生季节的影响（调候）</h4><p>{bound.seasonalText}</p>
     </details>}
+    <ReadingClassicalTexts revision={revision} />
     <a className="reading-chart-example-link" href="https://www.hko.gov.hk/sc/gts/time/stemsandbranches.htm" target="_blank" rel="noreferrer">查天干、地支和六十甲子对照表（香港天文台）</a>
   </div>;
 }
