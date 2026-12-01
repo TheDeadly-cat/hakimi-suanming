@@ -55,6 +55,10 @@ it("shows the saved month literals, original Unicode and own evidence without in
   index.sourceSnapshot.sourceVersions = ["future-unmatched-producer/99"];
   const view = render(<ReadingSavedRecord record={record} defaultOpen />);
   const saved = await screen.findByRole("region", { name: "保存时的范围报告" });
+  const more = within(saved).getByText("更多", { exact: true }).closest("details")!;
+  expect(more.open).toBe(false);
+  expect(more.contains(saved.querySelector(".reading-summary-explanation"))).toBe(false);
+  fireEvent.click(more.querySelector("summary")!);
   expect(saved.textContent).toContain(report.scope.title);
   expect(saved.textContent).toContain("保存时白话：先核对已有款项");
   expect(saved.textContent).toContain("只在实际有约定款项时适用。");
@@ -96,6 +100,7 @@ it("distinguishes scoped reports from legacy full reports without relabeling or 
   expect(summaries[0]).toContain("2030立春月");
   expect(summaries[1]).toContain("旧完整报告");
   expect(summaries[1]).not.toContain("专题解读");
+  for (const more of screen.getAllByText("更多", { exact: true })) fireEvent.click(more);
   expect(screen.getByRole("button", { name: "导出这个范围的全部内容" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "导出这份完整档案" })).toBeTruthy();
   expect(screen.getByText(/这份报告当时没有保存逐条结论与依据索引/)).toBeTruthy();

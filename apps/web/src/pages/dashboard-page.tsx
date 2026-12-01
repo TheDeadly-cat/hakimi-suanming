@@ -12,7 +12,7 @@ import {
   MoveHorizontal,
   RefreshCw
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AppLink } from "../lib/router";
 import { useResearchSubjectPage } from "../lib/use-cases";
 import { useDashboardReadingContext } from "../lib/use-dashboard-reading-context";
@@ -32,6 +32,7 @@ import { PageHeading } from "../components/page-heading";
 import { DashboardMainRoute } from "../components/dashboard-main-route";
 import "./dashboard-page.css";
 
+const DashboardRecentReport = lazy(() => import("../components/dashboard-recent-report").then(module => ({ default: module.DashboardRecentReport })));
 const DASHBOARD_RECENT_SUBJECT_LIMIT = 4;
 const DASHBOARD_RECENT_SAVED_VIEW_DISPLAY_LIMIT = 6;
 const DASHBOARD_SUBJECT_TAG_LIMIT = 256;
@@ -440,9 +441,22 @@ export function DashboardPage() {
             };
   const DashboardNextActionIcon = dashboardNextAction.icon;
 
+  const chooseReport = <>
+    <div>
+      <h1 id="dashboard-reading-person-title">{readingContext.status === "checking" ? "正在打开上次的阅读" : "继续上次的阅读"}</h1>
+      <p role="status">{readingContext.status === "checking" ? "正在读取出生资料…"
+        : readingContext.status === "unavailable" ? "上次阅读的资料已不可用或暂时无法核对，请重新选择。"
+          : "到「我的报告」里按名字找人，继续看解读。"}</p>
+    </div>
+    {readingContext.status !== "checking" && <div className="dashboard-reading-context__actions">
+      <AppLink href="/reports" className="primary-action">打开我的报告 <ArrowRight aria-hidden="true" /></AppLink>
+      <AppLink href="/example" className="text-link">先看一个例子</AppLink>
+    </div>}
+  </>;
   const currentReadingPanel = <section className="dashboard-reading-context" aria-labelledby="dashboard-reading-person-title" data-reading-context-state={readingContext.status}>
         {readingContext.status === "ready" ? <>
           <h1 className="sr-only" id="dashboard-reading-person-title">{dashboardRecordAlias(readingContext.caseRecord.alias)}</h1>
+          <Suspense fallback={null}><DashboardRecentReport key={readingContext.caseRecord.id} caseId={readingContext.caseRecord.id} /></Suspense>
           <div className="dashboard-reading-context__actions">
             <AppLink href={`/reports?case=${encodeURIComponent(readingContext.caseRecord.id)}`} className="text-link">查看此人已保存的报告</AppLink>
             <AppLink href="/example" className="text-link">先看一个例子</AppLink>
@@ -454,18 +468,7 @@ export function DashboardPage() {
             <AppLink href={readingContext.href} className="secondary-action">继续阅读这份解读 <ArrowRight aria-hidden="true" /></AppLink>
             <AppLink href="/reports" className="text-link">换一个人</AppLink>
           </div>
-        </> : <>
-          <div>
-            <h1 id="dashboard-reading-person-title">{readingContext.status === "checking" ? "正在核对上次阅读" : "继续上次的阅读"}</h1>
-            <p role="status">{readingContext.status === "checking" ? "核对完成后可继续上次的解读。"
-              : readingContext.status === "unavailable" ? "上次阅读的资料已不可用或暂时无法核对，请重新选择。"
-                : "在「我的报告」里可以打开保存的原文，也可以按名字找人，继续看当前的解读。"}</p>
-          </div>
-          {readingContext.status !== "checking" ? <div className="dashboard-reading-context__actions">
-            <AppLink href="/reports" className="primary-action">打开我的报告 <ArrowRight aria-hidden="true" /></AppLink>
-            <AppLink href="/example" className="text-link">先看一个例子</AppLink>
-          </div> : null}
-        </>}
+        </> : readingContext.status === "none" ? <Suspense fallback={chooseReport}><DashboardRecentReport>{chooseReport}</DashboardRecentReport></Suspense> : chooseReport}
       </section>;
 
   const availabilityPanel = loading ? (
@@ -506,7 +509,6 @@ export function DashboardPage() {
         <section className="empty-workspace" aria-labelledby="empty-title">
           <div className="empty-mark" aria-hidden="true"><Layers3 /></div>
           <div>
-            <p className="eyebrow">欢迎使用免费初解试用版</p>
             <h1 id="empty-title">八字能看些什么？</h1>
             <p>可以先看看一份解读怎么讲工作、收入和感情，也可以填自己的出生资料。</p>
             <div className="button-row">
@@ -533,6 +535,7 @@ export function DashboardPage() {
       {loading || subjectError ? availabilityPanel
         : readingContext.status === "ready" ? currentReadingPanel
           : total === 0 && readingContext.status !== "checking" ? availabilityPanel : currentReadingPanel}
+      <details className="dashboard-more-tools"><summary>更多工具</summary>
       <details className="dashboard-overview-tools"><summary>工作台概览与资料统计</summary>
       <div className="dashboard-masthead">
         <PageHeading
@@ -569,7 +572,6 @@ export function DashboardPage() {
       </div>
       </details>
 
-      <details className="dashboard-more-tools"><summary>资料管理与专业工具</summary>
       <div className="dashboard-route-guide">
         <p id="dashboard-route-guide-copy">
           <strong>研究路径</strong>
@@ -624,8 +626,6 @@ export function DashboardPage() {
               <AppLink href="/settings/data" className="dashboard-quick-row"><HardDriveDownload aria-hidden="true" /><span><strong>完整备份与恢复</strong><small>十六分区、摘要和恢复前安全快照</small></span><ArrowRight aria-hidden="true" /></AppLink>
             </nav>
           </section>
-      </details>
-
       <div className="dashboard-grid">
         <section className="flat-section dashboard-recent" aria-labelledby="dashboard-recent-title">
           <div className="section-heading-row">
@@ -724,6 +724,7 @@ export function DashboardPage() {
 
         </aside>
       </div>
+      </details>
     </div>
   );
 }

@@ -2,8 +2,6 @@
 .reading-saved-main-route :is(p, li, summary, cite) { overflow-wrap: anywhere; white-space: pre-wrap; }
 .reading-saved-main-route h3 { margin: 16px 0; font-size: clamp(1.25rem, 3vw, 1.6rem); line-height: 1.6; }
 .reading-saved-main-route :is(h4, h5) { margin: 18px 0 8px; font-size: 1rem; }
-.reading-saved-main-route-identity { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.reading-saved-main-route-identity span { color: #68756d; }
 .reading-saved-main-route summary { min-height: 44px; box-sizing: border-box; padding: 10px 0; cursor: pointer; }
 .reading-saved-main-route summary:focus-visible { outline: 2px solid #216b61; outline-offset: 3px; }
 .reading-saved-main-route details { min-width: 0; }

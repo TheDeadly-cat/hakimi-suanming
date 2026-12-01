@@ -27,6 +27,7 @@
 .reading-explanation-evidence cite { font-style: normal; color: var(--reading-muted); }
 .reading-explanation-workbench dl { margin: 12px 0; }
 .reading-explanation-workbench dt { font-weight: 600; }
+.reading-more-methods > summary { display: list-item; width: fit-content; min-height: 44px; padding: 8px 0; cursor: pointer; color: var(--reading-jade); }
 .reading-explanation-workbench dd { margin: 0 0 12px; }
 @media (max-width: 680px) {
   .reading-explanation-summary { grid-template-columns: minmax(0, 1fr); }
@@ -35,7 +36,7 @@
   .reading-explanation-selectors > label { width: 100%; }
 }
 
-.reading-person-navigation { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; margin-bottom: 12px; }
+.reading-person-navigation { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 12px; }
 .reading-person-navigation :is(a,button) { display: grid; place-items: center; min-height: 44px; padding: 6px 2px; text-align: center; border: 0; border-radius: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-800, #29443c); font: inherit; font-size: .9rem; text-decoration: none; cursor: pointer; }
 .reading-person-navigation [aria-pressed="true"] { font-weight: 700; border-bottom-color: var(--jade-600, #216b61); }
 .reading-person-navigation :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

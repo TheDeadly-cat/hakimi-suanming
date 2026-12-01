@@ -26,7 +26,7 @@ describe("AppShell candidate-set navigation", () => {
     );
 
     const desktopCreate = within(screen.getByRole("complementary", { name: "命盘侧栏" }))
-      .getByRole("link", { name: "新建排盘" });
+      .getByRole("link", { name: "填出生资料" });
     const mobileCreate = within(screen.getByRole("navigation", { name: "手机主导航" }))
       .getByRole("link", { name: "首页" });
     expect(desktopCreate.getAttribute("aria-current")).toBe("page");
@@ -146,25 +146,25 @@ describe("AppShell candidate-set navigation", () => {
         <h1>工作台</h1>
       </AppShell>
     );
-    const getDesktopCasesLink = () => within(screen.getByRole("navigation", { name: "主导航" }))
-      .getByRole("link", { name: "我的命盘" });
+    const getDesktopReportsLink = () => within(screen.getByRole("navigation", { name: "主导航" }))
+      .getByRole("link", { name: "我的报告" });
 
-    fireEvent.pointerOver(getDesktopCasesLink());
+    fireEvent.pointerOver(getDesktopReportsLink());
     expect(firstPreload).toHaveBeenCalledTimes(1);
-    expect(firstPreload).toHaveBeenCalledWith("/cases");
+    expect(firstPreload).toHaveBeenCalledWith("/reports");
 
     rerender(
       <AppShell pathname="/" onPreloadRoute={secondPreload}>
         <h1>工作台</h1>
       </AppShell>
     );
-    fireEvent.pointerOver(getDesktopCasesLink());
+    fireEvent.pointerOver(getDesktopReportsLink());
     expect(secondPreload).toHaveBeenCalledTimes(1);
 
     rejectFirst(new Error("旧预加载端口迟到失败"));
     await Promise.resolve();
     await Promise.resolve();
-    fireEvent.pointerOver(getDesktopCasesLink());
+    fireEvent.pointerOver(getDesktopReportsLink());
     expect(secondPreload).toHaveBeenCalledTimes(1);
   });
 

@@ -7,6 +7,7 @@ import { buildBaziPreliminaryAssessment } from "../../../../packages/bazi-interp
 import { buildLocalAnnualOutlook, type LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import { buildMainRouteReading, type MainRouteReading } from "../lib/main-route-reading";
 import { ReadingMainRouteCard } from "./reading-main-route-card";
+import { matchesReadingStage } from "../lib/reading-stage-groups";
 
 let revision: RevisionRecord, uncertain: RevisionRecord, annual: LocalAnnualOutlook, parallel: LocalAnnualOutlook;
 const keyCondition = "合成展示条件：既有支持必须仍可使用。";
@@ -61,6 +62,37 @@ function mount(model: MainRouteReading) {
 }
 
 describe("ReadingMainRouteCard", () => {
+  it("combines identical adjacent readings into one card, keeping every original interval in order", () => {
+    const model = buildMainRouteReading({ revision, annual: continuousOpportunity() });
+    const stage = model.stages[0]!, firstLink = stage.yearLinks[0]!, secondLink = stage.yearLinks[1]!;
+    model.stages = [firstLink, secondLink].map(link => ({
+      ...stage, id: link.startInstant, startYear: link.year, endYear: link.year, startInstant: link.startInstant,
+      endExclusiveInstant: link.endExclusiveInstant, yearLinks: [link]
+    }));
+    const { onOpenPeriods } = mount(model);
+    const list = within(screen.getByRole("list", { name: "按实际时间排列的阶段与缺口" }));
+    expect(list.getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(list.getByRole("button"));
+    expect(onOpenPeriods.mock.calls[0]![1]).toEqual([firstLink, secondLink]);
+    expect(matchesReadingStage(model, [firstLink, secondLink])).toBe(true);
+    expect(matchesReadingStage(model, [secondLink])).toBe(true);
+    expect(matchesReadingStage(model, [secondLink, firstLink])).toBe(false);
+  });
+
+  it("names the substantive difference when adjacent stages share a caption", () => {
+    const model = buildMainRouteReading({ revision, annual: continuousOpportunity() });
+    const stage = model.stages[0]!;
+    model.stages = stage.yearLinks.slice(0, 2).map((link, n) => ({
+      ...stage, id: link.startInstant, topic: n === 0 ? "已有合作" : "新的任务", startYear: link.year, endYear: link.year,
+      startInstant: link.startInstant, endExclusiveInstant: link.endExclusiveInstant, yearLinks: [link]
+    }));
+    mount(model);
+    const list = within(screen.getByRole("list", { name: "按实际时间排列的阶段与缺口" }));
+    expect(list.getAllByRole("listitem")).toHaveLength(2);
+    expect(list.getByRole("button", { name: /已有合作/ }).textContent).toContain(stage.caption);
+    expect(list.getByRole("button", { name: /新的任务/ }).textContent).toContain(stage.caption);
+  });
+
   it("opens every original year interval of a cross-year stage, not only its first year", () => {
     const model = buildMainRouteReading({ revision, annual: continuousOpportunity() });
     expect(model.stages[0]!.yearLinks.map(link => link.year)).toEqual([2026, 2027, 2028]);
@@ -99,7 +131,7 @@ describe("ReadingMainRouteCard", () => {
     expect(onOpenYear).not.toHaveBeenCalled();
   });
 
-  it("shows the key condition immediately while detailed evidence remains optional", () => {
+  it("keeps the key condition and original sources available together in the evidence disclosure", () => {
     const model = buildMainRouteReading({ revision, annual: continuousOpportunity(), range: "year" });
     expect(model.keyCondition).toBe(keyCondition);
     mount(model);
@@ -107,7 +139,7 @@ describe("ReadingMainRouteCard", () => {
     expect(condition.textContent).toBe(`关键条件：${model.keyConditionPlain}`);
     expect(condition.textContent).not.toContain(keyCondition);
     expect(screen.getByText(keyCondition, {selector:"p"}).closest("details")).toBeTruthy();
-    expect(condition.closest("details")).toBeNull();
+    expect(condition.closest("details")).toHaveProperty("open", false);
     expect(condition.closest("[hidden]")).toBeNull();
     expect(screen.getByText("为什么这样判断 · 条件与依据").closest("details")!.open).toBe(false);
     expect(screen.getByRole("heading", { name: model.summary[0] })).toBeTruthy();
@@ -144,6 +176,7 @@ describe("ReadingMainRouteCard", () => {
   it("leaves the missing middle year visibly between real stages and expands the remaining original intervals", () => {
     const source = continuousOpportunity();
     source.years = source.years.filter(year => year.year !== 2027);
+    source.years.find(year => year.year === 2028)!.judgmentSegments[1]!.judgment.summary = "合成场景：交运后要按新条件判断。";
     const model = buildMainRouteReading({ revision, annual: source });
     const { onOpenPeriods } = mount(model);
     const stageList = screen.getByRole("list", { name: "按实际时间排列的阶段与缺口" });

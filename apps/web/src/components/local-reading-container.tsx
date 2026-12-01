@@ -47,13 +47,13 @@ import { LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-version";
 import { buildReadingExplanationIndex, type ReadingTimeUncertainty, type ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { ReadingExplanationWorkbench, type ReadingNavigationSelection, type MainRouteSaveSelection } from "./reading-explanation-workbench";
 import { readReadingNavigationYearSeed } from "../lib/reading-navigation-context";
-import { buildScopedReadingReport, describeScopedReadingScope, encodeScopedReadingReport, SCOPED_READING_REPORT_TAG, type ScopedReadingScope } from "../lib/scoped-reading-report";
+import { buildScopedReadingReport, describeScopedReadingScope, encodeScopedReadingReport, SCOPED_READING_REPORT_TAG } from "../lib/scoped-reading-report";
 import { ReadingScopedSave } from "./reading-scoped-save";
 import type { MainRouteReading } from "../lib/main-route-reading";
 import { buildMainRouteReadingReport, describeMainRouteReadingScope, encodeMainRouteReadingReport,
-  MAIN_ROUTE_READING_REPORT_TAG, type MainRouteReadingScope } from "../lib/main-route-reading-report";
-import { buildMainRouteReadingRecordSourceRefs } from "../lib/main-route-reading-record";
-import { scopedReadingTitleRefs } from "../lib/scoped-reading-record";
+  MAIN_ROUTE_READING_REPORT_TAG } from "../lib/main-route-reading-report";
+import { buildMainRouteReadingRecordSourceRefs, mainRouteLibraryTitle } from "../lib/main-route-reading-record";
+import { scopedReadingTitle, scopedReadingTitleRefs } from "../lib/scoped-reading-record";
 import { ReadingMainRouteSave } from "./reading-main-route-save";
 import { ReadingCaseReviewPanel } from "./reading-case-review-panel";
 import { createReadingMonthPreparation } from "../lib/reading-month-preparation";
@@ -114,12 +114,12 @@ interface CompleteSaveAttempt {
   verified: boolean;
   reportPrepared: boolean;
   sourceRefs?: string[];
+  savedTitle?: string;
 }
 interface ScopedSaveRequest {
   index: ReadingExplanationIndex;
   selection: ReadingNavigationSelection;
   token: object;
-  scope: ScopedReadingScope;
   reportId: string;
   saveAttemptId: string;
   createdAt: string;
@@ -132,7 +132,6 @@ interface MainRouteSaveRequest {
   timeline: LocalReadingTimeline | null;
   caseName: string;
   token: object;
-  scope: MainRouteReadingScope;
   reportId: string;
   saveAttemptId: string;
   createdAt: string;
@@ -160,11 +159,11 @@ function LocalReadingContent(props: Props) {
   const [scopedFeedback, setScopedFeedback] = useState<ReadingSaveFeedback>({ status: "idle" });
   const [scopedNotice, setScopedNotice] = useState("");
   const [readingSelection, setReadingSelection] = useState<ReadingNavigationSelection>({ topic: "summary", isReady: false });
-  const [scopedRequest, setScopedRequest] = useState<ScopedSaveRequest | null>(null);
+  const scopedRequest = useRef<ScopedSaveRequest | null>(null);
   const [mainRouteSelection, setMainRouteSelection] = useState<MainRouteSaveSelection>({ model: null, isReady: false });
   const [mainRouteFeedback, setMainRouteFeedback] = useState<ReadingSaveFeedback>({ status: "idle" });
   const [mainRouteNotice, setMainRouteNotice] = useState("");
-  const [mainRouteRequest, setMainRouteRequest] = useState<MainRouteSaveRequest | null>(null);
+  const mainRouteRequest = useRef<MainRouteSaveRequest | null>(null);
   const feedbackForSave = useCallback((kind: CompleteSaveAttempt["kind"]) =>
     kind === "main_route" ? setMainRouteFeedback : kind === "scoped" ? setScopedFeedback : setSaveFeedback, []);
   const mutation = useSyncExternalStore(subscribeResearchJournalMutation, getResearchJournalMutationSnapshot, getResearchJournalMutationSnapshot);
@@ -546,7 +545,7 @@ function LocalReadingContent(props: Props) {
           && JSON.stringify(stored.anchor) === JSON.stringify(saved.record.anchor) && stored.body === saved.body && stored.body === saved.record.body
           && stored.editVersion === saved.record.editVersion && stored.lifecycle === "active" && saved.record.lifecycle === "active"
           && stored.tags.includes(saved.tag) && JSON.stringify(stored.tags) === JSON.stringify(saved.record.tags)
-          && (saved.kind !== "main_route" || (JSON.stringify(stored.sourceRefs) === JSON.stringify(saved.sourceRefs)
+          && (!saved.sourceRefs || (JSON.stringify(stored.sourceRefs) === JSON.stringify(saved.sourceRefs)
             && JSON.stringify(saved.record.sourceRefs) === JSON.stringify(saved.sourceRefs)));
         saved.verified = verified;
         saved.timing.end(verified ? "succeeded" : "failed");
@@ -648,7 +647,8 @@ function LocalReadingContent(props: Props) {
     setAnnualWindow((previous) => ({ kind: "stage", decadeId, sequence: previous.sequence + 1 }));
   };
 
-  const saveRecord = async (content: string | (() => Promise<string>), tag: string, additionalTags: string[] = [], attempt?: CompleteSaveAttempt) => {
+  const saveRecord = async (content: string | (() => Promise<string>), tag: string, additionalTags: string[] = [], attempt?: CompleteSaveAttempt,
+    beforeWrite?: () => void) => {
     if (props.readOnly) throw new Error("请先恢复此命盘，再保存记录。");
     const operation = acquireResearchJournalMutation("note-save", revision.caseId);
     if (!operation) throw new Error("另一条记录正在保存或等待核对，请到解读记录中查看后再试。");
@@ -657,6 +657,7 @@ function LocalReadingContent(props: Props) {
       researchNoteRecordSchema.shape.body.parse(body);
       if (attempt) attempt.body = body;
       if (!active.current) throw new Error("当前命盘已切换，请重新打开对应记录后保存。");
+      beforeWrite?.();
       try {
         const write = () => researchRepository.createResearchNote({ caseId: revision.caseId,
           anchor: { kind: "revision" as const, revisionId: revision.id }, body, tags: [tag, ...additionalTags], sourceRefs: attempt?.sourceRefs ?? [], lifecycle: "active" as const });
@@ -839,20 +840,17 @@ function LocalReadingContent(props: Props) {
   const scopeRequestCurrent = (request: ScopedSaveRequest) => !request.cancelled && active.current && currentScopedInput.current.ready
     && currentScopedInput.current.index === request.index && currentScopedInput.current.selection === request.selection
     && currentScopedInput.current.token === request.token;
-  const prepareScopedSave = () => {
-    if (props.readOnly || mutation.status !== "idle" || saveTiming.current || pendingSaveRefresh.current || !scopeDescription.scope || !explanationResult.value) return;
-    setScopedFeedback({ status: "idle" }); setScopedNotice("");
-    setScopedRequest({ index: explanationResult.value, selection: readingSelection, token: reportInputToken, scope: scopeDescription.scope,
-      reportId: crypto.randomUUID(), saveAttemptId: crypto.randomUUID(), createdAt: new Date().toISOString(), cancelled: false });
-  };
   const cancelScopedSave = () => {
     if (saveTiming.current?.kind === "scoped" && saveTiming.current.writeStarted) return;
-    if (scopedRequest) scopedRequest.cancelled = true;
-    setScopedRequest(null); setScopedNotice("已取消，本次未保存。当前阅读和旧报告仍保留。");
+    if (scopedRequest.current) scopedRequest.current.cancelled = true;
+    setScopedNotice("已取消，本次未保存。");
   };
   const saveScopedReport = async () => {
-    const request = scopedRequest;
-    if (!request || saveTiming.current || pendingSaveRefresh.current || !scopeRequestCurrent(request)) return;
+    if (props.readOnly || mutation.status !== "idle" || saveTiming.current || pendingSaveRefresh.current || !scopeDescription.scope || !explanationResult.value) return;
+    setScopedNotice("");
+    const request: ScopedSaveRequest = { index: explanationResult.value, selection: readingSelection, token: reportInputToken,
+      reportId: crypto.randomUUID(), saveAttemptId: crypto.randomUUID(), createdAt: new Date().toISOString(), cancelled: false };
+    scopedRequest.current = request;
     const timing = createReadingSaveTiming(++saveTimingSequence.current, undefined, stage => {
       if (active.current && stage !== "page_refresh") setScopedFeedback({ status: "working", stage });
     });
@@ -860,7 +858,7 @@ function LocalReadingContent(props: Props) {
       timing, record: null, body: null, writeStarted: false, verified: false, reportPrepared: false };
     saveTiming.current = attempt;
     const requireCurrentScope = () => {
-      if (!scopeRequestCurrent(request)) throw new Error(request.cancelled ? "已取消，本次没有写入。" : "准备期间资料、背景或阅读范围已变化，本次没有保存旧请求。请重新确认当前范围。");
+      if (!scopeRequestCurrent(request)) throw new Error(request.cancelled ? "已取消，本次没有写入。" : "准备期间资料、背景或阅读范围已变化，本次没有保存旧请求。请按现在的选择再保存。");
     };
     try {
       await saveRecord(async () => {
@@ -869,14 +867,14 @@ function LocalReadingContent(props: Props) {
           reportId: request.reportId, saveAttemptId: request.saveAttemptId, createdAt: request.createdAt }));
         requireCurrentScope(); attempt.reportPrepared = true;
         attempt.sourceRefs = scopedReadingTitleRefs(report);
+        attempt.savedTitle = scopedReadingTitle(report);
         timing.count({ readingCharacters: report.reading.length, plannedYears: 0, preparedYears: 0 });
         // Old journal editors already preserve packed snapshots as read-only.
         // Their report reader then rejects the scoped subtype explicitly.
         const body = await timing.measureAsync("encoding_compression", async () => packReadingSnapshot(await encodeScopedReadingReport(report), { forceEnvelope: true }));
         requireCurrentScope(); timing.count({ storedCharacters: body.length });
         return body;
-      }, SCOPED_READING_REPORT_TAG, [LOCAL_READING_SNAPSHOT_TAG], attempt);
-      if (active.current) setScopedRequest(null);
+      }, SCOPED_READING_REPORT_TAG, [LOCAL_READING_SNAPSHOT_TAG], attempt, requireCurrentScope);
     } catch (reason) {
       if (saveTiming.current === attempt) finishSaveTiming(request.cancelled ? "cancelled" : "failed");
       if (active.current) setScopedFeedback(attempt.writeStarted || getResearchJournalMutationSnapshot().status === "call_unknown"
@@ -885,6 +883,8 @@ function LocalReadingContent(props: Props) {
           : { status: "not_saved", canExport: false, message: reason instanceof ReadingReportCapacityError
             ? "这个范围仍超过当前可保存的大小。原文没有截断；请选择更小的范围后再保存，已有报告保持不变。"
             : safeVisibleErrorMessage(reason, "所选范围暂未通过保存检查，原报告保持不变。") });
+    } finally {
+      if (scopedRequest.current === request) scopedRequest.current = null;
     }
   };
   const mainRouteDescription = useMemo(() => {
@@ -892,9 +892,6 @@ function LocalReadingContent(props: Props) {
     if (!model || !mainRouteSelection.isReady || !explanationResult.value || reportLoading || !personalReadingReady || !annual) {
       return { scope: null, error: model?.status === "choose_branch" ? "请先明确选择一条假设路径，再保存这条主走势。"
         : model?.status === "unavailable" ? "当前范围没有足够的主走势结果，暂不能保存。" : "请等当前主走势与资料核对完成后再保存。" };
-    }
-    if (model.range.mode === "year" && model.domainNotes.some(note => note.target.year === model.primaryYear)) {
-      return { scope: null, error: "想保存这一年的某个话题，先点上面的专题，再保存那段解读。" };
     }
     try { return { scope: describeMainRouteReadingScope(model), error: "" }; }
     catch (reason) { return { scope: null, error: safeVisibleErrorMessage(reason, "请先选择明确的主走势范围后保存。") }; }
@@ -907,22 +904,19 @@ function LocalReadingContent(props: Props) {
     && currentMainRouteInput.current.index === request.index && currentMainRouteInput.current.model === request.model
     && currentMainRouteInput.current.annual === request.annual && currentMainRouteInput.current.timeline === request.timeline
     && currentMainRouteInput.current.caseName === request.caseName && currentMainRouteInput.current.token === request.token;
-  const prepareMainRouteSave = () => {
-    if (props.readOnly || mutation.status !== "idle" || saveTiming.current || pendingSaveRefresh.current
-      || !mainRouteDescription.scope || !explanationResult.value || !mainRouteSelection.model || !annual) return;
-    setMainRouteFeedback({ status: "idle" }); setMainRouteNotice("");
-    setMainRouteRequest({ index: explanationResult.value, model: mainRouteSelection.model, annual, timeline, caseName: props.caseName,
-      token: reportInputToken, scope: mainRouteDescription.scope, reportId: crypto.randomUUID(), saveAttemptId: crypto.randomUUID(),
-      createdAt: new Date().toISOString(), cancelled: false });
-  };
   const cancelMainRouteSave = () => {
     if (saveTiming.current?.kind === "main_route" && saveTiming.current.writeStarted) return;
-    if (mainRouteRequest) mainRouteRequest.cancelled = true;
-    setMainRouteRequest(null); setMainRouteNotice("已取消，本次未保存。当前主走势和旧报告仍保留。");
+    if (mainRouteRequest.current) mainRouteRequest.current.cancelled = true;
+    setMainRouteNotice("已取消，本次未保存。");
   };
   const saveMainRouteReport = async () => {
-    const request = mainRouteRequest;
-    if (!request || saveTiming.current || pendingSaveRefresh.current || !mainRouteRequestCurrent(request)) return;
+    if (props.readOnly || mutation.status !== "idle" || saveTiming.current || pendingSaveRefresh.current
+      || !mainRouteDescription.scope || !explanationResult.value || !mainRouteSelection.model || !annual) return;
+    setMainRouteNotice("");
+    const request: MainRouteSaveRequest = { index: explanationResult.value, model: mainRouteSelection.model, annual, timeline, caseName: props.caseName,
+      token: reportInputToken, reportId: crypto.randomUUID(), saveAttemptId: crypto.randomUUID(),
+      createdAt: new Date().toISOString(), cancelled: false };
+    mainRouteRequest.current = request;
     const timing = createReadingSaveTiming(++saveTimingSequence.current, undefined, stage => {
       if (active.current && stage !== "page_refresh") setMainRouteFeedback({ status: "working", stage });
     });
@@ -931,7 +925,7 @@ function LocalReadingContent(props: Props) {
     saveTiming.current = attempt;
     const requireCurrentRoute = () => {
       if (!mainRouteRequestCurrent(request)) throw new Error(request.cancelled ? "已取消，本次没有写入。"
-        : "准备期间人物、范围、路径或资料已变化，本次没有保存旧请求。请重新确认当前主走势。");
+        : "准备期间人物、范围、路径或资料已变化，本次没有保存旧请求。请按现在的年份再保存。");
     };
     try {
       await saveRecord(async () => {
@@ -941,6 +935,7 @@ function LocalReadingContent(props: Props) {
           reportId: request.reportId, saveAttemptId: request.saveAttemptId, createdAt: request.createdAt }));
         requireCurrentRoute(); attempt.reportPrepared = true;
         attempt.sourceRefs = buildMainRouteReadingRecordSourceRefs(report);
+        attempt.savedTitle = mainRouteLibraryTitle(report.caseName, report.scope.title);
         // A route snapshot freezes annual evidence only. It never requests all
         // years' months or waits for unrelated monthly detail preparation.
         timing.count({ readingCharacters: report.reading.length, plannedYears: 0, preparedYears: 0 });
@@ -948,8 +943,7 @@ function LocalReadingContent(props: Props) {
           packReadingSnapshot(await encodeMainRouteReadingReport(report), { forceEnvelope: true }));
         requireCurrentRoute(); timing.count({ storedCharacters: body.length });
         return body;
-      }, MAIN_ROUTE_READING_REPORT_TAG, [LOCAL_READING_SNAPSHOT_TAG], attempt);
-      if (active.current) setMainRouteRequest(null);
+      }, MAIN_ROUTE_READING_REPORT_TAG, [LOCAL_READING_SNAPSHOT_TAG], attempt, requireCurrentRoute);
     } catch (reason) {
       if (saveTiming.current === attempt) finishSaveTiming(request.cancelled ? "cancelled" : "failed");
       if (active.current) setMainRouteFeedback(attempt.writeStarted || getResearchJournalMutationSnapshot().status === "call_unknown"
@@ -958,6 +952,8 @@ function LocalReadingContent(props: Props) {
           : { status: "not_saved", canExport: false, message: reason instanceof ReadingReportCapacityError
             ? "这条主走势超过当前可保存的大小。内容没有截断，请选择更小范围后再保存；已有报告保持不变。"
             : safeVisibleErrorMessage(reason, "这条主走势暂未通过保存检查，原报告保持不变。") });
+    } finally {
+      if (mainRouteRequest.current === request) mainRouteRequest.current = null;
     }
   };
   const prepareCompleteReport = async (timing?: ReadingSaveTiming, publishPreparedMonths = true) => {
@@ -1105,20 +1101,17 @@ function LocalReadingContent(props: Props) {
         records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear} monthsLoading={keyMonthLoading}
         onSelectionChange={setReadingSelection}
         onMainRouteSelectionChange={setMainRouteSelection}
-        saveMainRouteAction={props.readOnly ? undefined : <ReadingMainRouteSave caseId={revision.caseId} caseName={props.caseName} scope={mainRouteDescription.scope}
+        saveMainRouteAction={props.readOnly ? undefined : <ReadingMainRouteSave caseId={revision.caseId} scope={mainRouteDescription.scope}
           unavailable={mutation.status !== "idle" && mainRouteFeedback.status !== "working" ? "另一项保存正在进行或等待核对，请先核对记录。" : mainRouteDescription.error}
-          confirmation={mainRouteRequest} confirmationStale={!!mainRouteRequest && !mainRouteRequestCurrent(mainRouteRequest)}
           feedback={mutation.status === "call_unknown" ? { status: "unconfirmed", message: "有一笔写入结果尚未确认，请先核对已有报告。" } : mainRouteFeedback}
-          notice={mainRouteNotice} onPrepare={prepareMainRouteSave} onConfirm={() => { void saveMainRouteReport(); }} onCancel={cancelMainRouteSave}
-          onRetryRefresh={() => retrySavedRefresh("main_route")} canCancel={!saveTiming.current?.writeStarted} />}
-        saveScopeAction={props.readOnly ? undefined : <ReadingScopedSave caseId={revision.caseId} caseName={props.caseName} scope={scopeDescription.scope}
+          notice={mainRouteNotice} savedTitle={verifiedSaves.current.main_route?.savedTitle} onSave={() => { void saveMainRouteReport(); }}
+          onCancel={!saveTiming.current?.writeStarted ? cancelMainRouteSave : undefined} onRetryRefresh={() => retrySavedRefresh("main_route")} />}
+        saveScopeAction={props.readOnly ? undefined : <ReadingScopedSave caseId={revision.caseId} scope={scopeDescription.scope}
           unavailable={mutation.status !== "idle" && scopedFeedback.status !== "working" ? "另一项保存正在进行或等待核对，请先核对记录。" : scopeDescription.error}
-          confirmation={scopedRequest?.scope ?? null} confirmationStale={!!scopedRequest && !scopeRequestCurrent(scopedRequest)}
           feedback={mutation.status === "call_unknown" ? { status: "unconfirmed", message: "有一笔写入结果尚未确认，请先核对已有记录。" } : scopedFeedback}
-          notice={scopedNotice} onPrepare={prepareScopedSave} onConfirm={() => { void saveScopedReport(); }} onCancel={cancelScopedSave}
-          onRetryRefresh={() => retrySavedRefresh("scoped")}
-          canCancel={!saveTiming.current?.writeStarted} />}
-        loading={!explanationResult.value || reportLoading} /> : undefined}
+          notice={scopedNotice} savedTitle={verifiedSaves.current.scoped?.savedTitle} onSave={() => { void saveScopedReport(); }}
+          onCancel={!saveTiming.current?.writeStarted ? cancelScopedSave : undefined} onRetryRefresh={() => retrySavedRefresh("scoped")} />}
+        loading={!explanationResult.value || reportLoading} /> : reportLoading ? <p role="status">正在打开你的解读…</p> : undefined}
       onPrepareCompleteReading={() => { void prepareCompleteReport().catch(reason => setExportError(safeVisibleErrorMessage(reason, "完整年月暂未准备好，已保留当前专题。"))); }}
       annualLifeStories={navigationStories} annualLifeStoryPersonalSources={annualLifePersonalResult.value}
       extraFeedbackChoices={feedbackChoices} feedbackTarget={feedbackTarget} reportLoading={reportLoading || completePreparing}

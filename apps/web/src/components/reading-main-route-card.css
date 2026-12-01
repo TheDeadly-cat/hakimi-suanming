@@ -3,6 +3,21 @@
 .reading-main-route-identity span { color: var(--reading-muted); }
 .reading-main-route h2 { margin: 0 0 16px; max-inline-size: 31em; font: 650 clamp(1.5rem, 3vw, 2rem)/1.45 var(--reading-serif); text-wrap: balance; }
 .reading-main-route-summary p { margin: 8px 0; font-size: 1rem; line-height: 1.8; }
+.reading-year-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.reading-explanation-workbench .reading-year-picker button:disabled { cursor: default; }
+.reading-main-route-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1.2rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.reading-main-route .reading-main-route-heading h2 { margin: 0; }
+.reading-annual-domains { margin: 0 0 18px; }
+.reading-explanation-workbench .reading-annual-domains > :is(button,p) {
+  width: 100%; display: grid; grid-template-columns: minmax(3em, auto) 1fr auto; align-items: baseline;
+  gap: .85em; padding: 14px 4px; margin: 0; border: 0; border-bottom: 1px solid var(--reading-line);
+  border-radius: 0; background: transparent; text-align: left; line-height: 1.65;
+}
+.reading-annual-domains > button:hover { background: var(--reading-paper); }
+.reading-annual-domains strong { color: var(--reading-jade); }
+.reading-annual-domains span { white-space: pre-line; overflow-wrap: anywhere; }
+.reading-annual-domains [aria-hidden] { color: var(--reading-muted); }
+.reading-main-route[data-range="year"] .reading-main-route-controls { max-width: 28rem; }
 .reading-main-route-stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 8px; padding: 0; margin: 20px 0 10px; list-style: none; }
 .reading-main-route-stages li { min-width: 0; border-top: 3px solid var(--reading-jade); background: #eef3ed; }
 .reading-main-route-stages li[data-state="caution"] { border-color: #8a4c3d; background: #f6eee7; }

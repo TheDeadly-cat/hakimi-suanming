@@ -180,6 +180,7 @@ describe("known H08: exact age boundary and declared context, not holdout rescor
       ({ status: "download_requested", filename, method: "browser_download" }));
     const view = render(<ReadingSavedRecord record={record}/>);
     fireEvent.click(view.container.querySelector("summary")!);
+    fireEvent.click(await screen.findByText("更多", { exact: true }));
     fireEvent.click(await screen.findByRole("button", { name: "导出这份通读报告" }));
     fireEvent.click(screen.getByRole("button", { name: /^下载$/u }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));

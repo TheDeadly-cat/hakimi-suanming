@@ -5,12 +5,14 @@ async function createPerson(page: Page, alias: string, date: string, fromHome = 
   await page.goto(fromHome ? "/" : "/new");
   if (fromHome) await page.getByRole("link", { name: "用我的出生资料", exact: true }).click();
   await page.getByLabel(/出生日期/).fill(date, { timeout: 60_000 });
-  await page.getByRole("combobox", { name: /出生国家或地区/ }).selectOption("CN");
-  await page.getByRole("combobox", { name: /选择出生城市/ }).selectOption({ label: "上海 · Shanghai" });
+  await page.getByRole("searchbox", { name: "出生城市" }).fill("上海");
+  await page.getByRole("button", { name: /上海 · Shanghai（中国）/ }).click();
   await page.locator('input[type="time"]').fill("08:26");
   await page.getByRole("combobox", { name: /出生性别/ }).selectOption("male");
   await page.getByLabel(/怎么称呼你（可选）/).fill(alias);
   await page.getByRole("button", { name: "核对出生资料", exact: true }).click();
+  const [year, month, day] = date.split("-").map(Number);
+  await expect(page.getByText(`${alias}，${year}年${month}月${day}日上午8:26，上海，男`, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   await expect(page.locator(".reading-main-route-identity")).toContainText(alias, { timeout: 30_000 });
 }
@@ -25,12 +27,19 @@ test("电脑端从首页建档，重开后找回刚保存的年度专题原文",
     await createPerson(page, "叶青", "1995-08-18", true);
     const card = page.locator(".reading-main-route");
     const year = await card.getByLabel("起始年份").inputValue();
+    await expect(card.getByRole("heading", { name: year + "年的解读", exact: true })).toBeInViewport();
+    for (const name of ["工作", "收入", "感情"]) await expect(card.getByRole("button", { name, exact: true })).toBeInViewport();
+    await expect(page.getByRole("heading", { name: "四柱命盘" })).toBeHidden();
+    await page.screenshot({ path: info.outputPath("desktop-first-reading.png") });
     await card.getByRole("button", { name: "感情", exact: true }).click();
     const live = page.locator(".reading-explanation-results article .reading-summary-explanation");
     await expect(live.first()).toBeVisible();
     const opening = await live.allTextContents();
+    await page.getByRole("button", { name: "下一年" }).click();
+    await expect(page.getByRole("heading", { name: `${Number(year) + 1}年 · 感情`, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "上一年" }).click();
+    await expect(live).toHaveText(opening);
     await page.getByRole("button", { name: `保存${year}年感情解读`, exact: true }).click();
-    await page.getByRole("button", { name: "确认保存这段解读", exact: true }).click();
     const receipt = page.getByRole("link", { name: "打开刚保存的原文", exact: true });
     await expect(receipt).toBeVisible();
     const savedUrl = await receipt.getAttribute("href");
@@ -39,13 +48,14 @@ test("电脑端从首页建档，重开后找回刚保存的年度专题原文",
     context = await open();
     page = context.pages()[0]!;
     await page.goto("/");
-    await page.getByRole("link", { name: "打开我的报告", exact: true }).click();
     const latest = page.getByRole("region", { name: "最近保存" });
     await expect(latest).toContainText(`叶青 · ${year}年感情解读`);
-    const resume = latest.getByRole("link", { name: "打开这份原文" });
+    const resume = latest.getByRole("link", { name: "打开这份报告" });
     await expect(resume).toHaveAttribute("href", savedUrl!);
     await resume.click();
     await expect(page.locator(".reading-saved-record[open] .reading-summary-explanation")).toHaveText(opening);
+    await expect(page.getByRole("button", { name: "导出这份范围阅读稿" })).toBeHidden();
+    await page.screenshot({ path: info.outputPath("desktop-saved-reading.png") });
   } finally {
     await context.close();
   }
@@ -82,9 +92,34 @@ test("从首页示例看日柱带桃花，点开十神看它在这张盘里的�
   await expect(stars).toHaveAttribute("aria-expanded", "false");
 });
 
+test("当年报告一次保存，重新打开仍有当时的工作、收入和感情原句", async ({ page }) => {
+  await createPerson(page, "小禾", "1995-08-25", true);
+  const overview = page.locator(".reading-main-route");
+  const year = await overview.getByLabel("起始年份").inputValue();
+  const topics = ["工作", "收入", "感情"];
+  const reading: string[] = [];
+  for (const name of topics) {
+    const row = overview.getByRole("button", { name, exact: true });
+    const sentence = await row.locator("span").first().innerText();
+    await expect(row).toHaveAccessibleDescription(sentence);
+    reading.push(sentence);
+  }
+  await overview.getByRole("button", { name: `保存 ${year}年的解读`, exact: true }).click();
+  await page.getByRole("link", { name: "打开刚保存的原文" }).click();
+  await page.reload();
+  const saved = page.getByRole("region", { name: "保存时的主走势快照" });
+  await expect(page.locator("details[data-report-id] > summary")).toContainText("小禾");
+  for (const [i, line] of reading.entries()) await expect(saved.getByText(`${topics[i]}：${line}`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /导出/ })).toHaveCount(0);
+  await expect(page.locator("details[data-report-id]")).toHaveCount(1);
+});
+
 test("保存自己的完整报告，重新打开后从目录找到当时的桃花和十神", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   await createPerson(page, "小满", "1995-08-25", true);
+  await page.getByText("看我的八字盘", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "四柱命盘" })).toBeVisible();
+  await page.getByText("看我的八字盘", { exact: true }).click();
   await page.getByRole("button", { name: "桃花与红艳煞", exact: true }).click();
   const original = await page.getByRole("region", { name: "出生盘里的桃花", exact: true }).getByRole("listitem").innerText();
   await page.getByRole("link", { name: "去保存完整报告", exact: true }).click();
@@ -125,9 +160,7 @@ test("新手在小屏建档、看今年事业、返回多年范围，重开后�
     listen(page);
     await createPerson(page, "林安", "1995-08-18");
     const card = page.locator(".reading-main-route");
-    const period = await card.locator(".reading-main-route-identity span").innerText();
     const year = await card.getByLabel("起始年份").inputValue();
-    const conclusion = await card.getByRole("heading", { level: 2 }).innerText();
     const sections = page.getByRole("navigation", { name: "人物解读" });
     await sections.getByRole("button", { name: "看懂自己" }).click();
     await expect(page.getByRole("button", { name: "本命理解" })).toHaveAttribute("aria-pressed", "true");
@@ -135,6 +168,8 @@ test("新手在小屏建档、看今年事业、返回多年范围，重开后�
     await expect(card.getByLabel("查看范围")).toHaveValue("year");
     await sections.getByRole("button", { name: "看阶段变化" }).click();
     await expect(card.getByLabel("查看范围")).toHaveValue("three_years");
+    const period = await card.locator(".reading-main-route-identity span").innerText();
+    const conclusion = await card.getByRole("heading", { level: 2 }).innerText();
     await sections.getByRole("link", { name: "看命盘依据" }).click();
     await expect(page.getByRole("heading", { name: "四柱结构矩阵" })).toBeVisible();
     await page.goBack();
@@ -154,8 +189,6 @@ test("新手在小屏建档、看今年事业、返回多年范围，重开后�
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
     await page.screenshot({ path: info.outputPath("main-reading.png") });
     await page.getByRole("button", { name: `保存 ${period}的解读`, exact: true }).click();
-    await expect(page.locator(".reading-main-route-confirmation")).toContainText(period);
-    await page.getByRole("button", { name: "确认保存这份解读", exact: true }).click();
     await expect(page.getByRole("link", { name: "打开刚保存的原文" })).toBeVisible();
     await createPerson(page, "周宁", "1997-05-14");
     await context.close();
@@ -169,7 +202,6 @@ test("新手在小屏建档、看今年事业、返回多年范围，重开后�
     await page.getByRole("link", { name: "返回档案列表" }).click();
     await page.getByRole("link", { name: "林安的个人档案" }).click();
     await page.locator("summary").filter({ hasText: /林安.*年的解读/ }).click();
-    await expect(page.getByRole("button", { name: "导出这份主走势阅读稿" })).toBeVisible();
     await expect(page.locator(".reading-saved-record[open]")).toContainText(conclusion);
     await expect(page.locator(".reading-saved-record[open]")).toContainText(period);
     await page.addStyleTag({ content: "html { font-size: 24px !important; }" });
@@ -189,6 +221,7 @@ test("新手在小屏建档、看今年事业、返回多年范围，重开后�
 test("温哥华回拨日只记得时段，保存后重读原时段", async ({ page }) => {
   await page.goto("/new");
   await page.getByLabel(/出生日期/).fill("2024-11-03", { timeout: 60_000 });
+  await page.getByText("按地区选择或手动填时区", { exact: true }).click();
   await page.getByRole("combobox", { name: /出生国家或地区/ }).selectOption("CA");
   const city = page.getByRole("combobox", { name: /选择出生城市/ });
   const vancouver = await city.getByRole("option", { name: /^温哥华 · Vancouver$/ }).first().getAttribute("value");

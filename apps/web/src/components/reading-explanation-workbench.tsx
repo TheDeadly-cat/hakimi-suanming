@@ -16,6 +16,8 @@ import { buildMainRouteReading, type MainRouteReading } from "../lib/main-route-
 import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import type { LocalReadingTimeline } from "../lib/local-reading-timeline";
 import { ReadingMainRouteCard } from "./reading-main-route-card";
+import { ReadingYearPicker } from "./reading-year-picker";
+import { matchesReadingStage } from "../lib/reading-stage-groups";
 import { AppLink } from "../lib/router";
 import { ReadingBranchGuide } from "./reading-branch-guide";
 import { ReadingPlainSummaryCard } from "./reading-plain-summary-card";
@@ -128,7 +130,8 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
   const componentId = useId();
   const [query, setQuery] = useState<ReadingExplanationQuery>(() => loading || example ? { topic: "summary" } : readReadingNavigation(index, revision));
   const [navigationRestored, setNavigationRestored] = useState(example || !loading);
-  const [overview, setOverview] = useState<ReadingOverviewNavigation>(() => example ? { view: "main", range: "three_years" } : readReadingOverviewNavigation(index, revision));
+  const [overview, setOverview] = useState<ReadingOverviewNavigation>(() => example ? { view: "main", range: "year" } : readReadingOverviewNavigation(index, revision));
+  const currentYear = new Date().getFullYear();
   const previousStageWindow = useRef<{ range: "three_years" | "ten_years"; year?: number } | null>(null);
   const [routeDetail, setRouteDetail] = useState<RouteDetail | null>(() => restoredRouteDetail(overview.detail));
   const routeDetailRef = useRef<HTMLElement>(null);
@@ -164,6 +167,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const workbenchRef = useRef<HTMLElement>(null);
+  const pendingYearFocus = useRef<{ year: number; control: string } | null>(null);
   const returnPoint = useRef<{ revisionId: string; conclusionId: string; scrollY: number; trigger: HTMLButtonElement; topic: ReadingExplanationTopic } | null>(null);
   const pendingFocus = useRef<"open" | "return" | "topic" | null>(null);
   const [oldId, setOldId] = useState("");
@@ -205,10 +209,10 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       && item.scope.year === origin.domainYear && item.scope.branchId === origin.branchId) ? origin : null;
   const mainRouteResult = useMemo(() => { try { return { value: mainRouteSource ? buildMainRouteReading({ revision, annual: mainRouteSource.annual,
     timeline: mainRouteSource.timeline, includeHour: mainRouteSource.includeHour, explanationIndex: index,
-    selectedYear: query.year, range: overview.range,
+    selectedYear: query.year ?? (overview.range === "year" ? currentYear : undefined), range: overview.range,
     branchId: query.branchId === "locked" || query.branchId === "forward" || query.branchId === "backward" ? query.branchId : undefined }) : null, error: null };
     } catch (reason) { return { value: null, error: safeVisibleErrorMessage(reason, "当前人物与走势来源未能对应，请重新打开这份资料。") }; } },
-  [revision, mainRouteSource?.annual, mainRouteSource?.timeline, mainRouteSource?.includeHour, index, query.year, query.branchId, overview.range]);
+  [revision, mainRouteSource?.annual, mainRouteSource?.timeline, mainRouteSource?.includeHour, index, query.year, query.branchId, overview.range, currentYear]);
   const mainRoute = mainRouteResult.value;
   useLayoutEffect(() => {
     // Invalidate a confirmation before the changed selection becomes interactive.
@@ -222,15 +226,14 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       ? mainRoute.turningPoints.some(point => routeDetail.periods?.length === 2
         && [point.before, point.after].every((link, n) => link.year === routeDetail.periods![n]!.year
           && link.startInstant === routeDetail.periods![n]!.startInstant && link.endExclusiveInstant === routeDetail.periods![n]!.endExclusiveInstant))
-      : mainRoute.stages.some(stage => routeDetail.periods?.length && routeDetail.periods.every(period => stage.yearLinks.some(link =>
-        link.year === period.year && link.startInstant === period.startInstant && link.endExclusiveInstant === period.endExclusiveInstant)))))
+      : matchesReadingStage(mainRoute, routeDetail.periods)))
     ? routeDetail : null;
   useLayoutEffect(() => {
     if (!mainVisible || loading || !restoreMainPosition.current || !mainReturn.current) return;
     const previous = mainReturn.current;
     restoreMainPosition.current = false;
     const target = previous.trigger?.isConnected ? previous.trigger
-      : workbenchRef.current?.querySelector<HTMLElement>(".reading-route-detail, .reading-main-route-primary");
+      : workbenchRef.current?.querySelector<HTMLElement>(".reading-annual-domains button, .reading-route-detail, .reading-main-route-primary");
     target?.focus({ preventScroll: true });
     window.scrollTo({ top: previous.scrollY, behavior: "instant" });
   }, [mainVisible, loading, routeDetail]);
@@ -248,6 +251,22 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       { ...overview, detail: routeDetail ? { kind: routeDetail.kind, year: routeDetail.year, periods: routeDetail.periods } : undefined });
   }, [index, revision, overview, routeDetail, loading, navigationRestored, Boolean(mainRouteSource), example]);
   const years = [...new Set(index.conclusions.flatMap(item => item.scope.year === null ? [] : [item.scope.year]))].sort((a, b) => a - b);
+  function requestYear(year: number) {
+    const trigger = document.activeElement;
+    if (onRequestYear && !years.includes(year) && trigger?.closest(".reading-year-picker")) {
+      pendingYearFocus.current = { year, control: trigger.getAttribute("aria-label") ?? "select" };
+    }
+    onRequestYear?.(year);
+  }
+  useLayoutEffect(() => {
+    const pending = pendingYearFocus.current;
+    if (loading || !pending || pending.year !== query.year || !index.conclusions.some(item => item.scope.year === pending.year)) return;
+    pendingYearFocus.current = null;
+    if (document.activeElement !== document.body) return;
+    const control = [...(workbenchRef.current?.querySelectorAll<HTMLElement>(".reading-year-picker :is(select,button)") ?? [])]
+      .find(item => (item.getAttribute("aria-label") ?? "select") === pending.control);
+    control?.focus({ preventScroll: true });
+  }, [loading, query.year, index]);
   const branches = [...new Set(index.conclusions.flatMap(item => item.scope.branchId ? [item.scope.branchId] : []))];
   const summaryItems = answer.conclusions;
   const selected = selectedId ? index.conclusions.find(item => item.stableId === selectedId) : null;
@@ -255,7 +274,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
     if (loading || !pendingFocus.current) return;
     if (pendingFocus.current === "topic") {
       const annualResult = query.year && answer.status === "answered" && ["career", "wealth", "relationship"].includes(answer.topic)
-        ? resultRef.current?.querySelector<HTMLHeadingElement>("article h3") : null;
+        ? workbenchRef.current?.querySelector<HTMLElement>(".reading-primary-selectors") : null;
       const target = annualResult ?? workbenchRef.current?.querySelector<HTMLElement>(".reading-navigation-heading") ?? workbenchRef.current;
       if (!target) return;
       pendingFocus.current = null;
@@ -339,7 +358,8 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
           && link.startInstant === period.startInstant && link.endExclusiveInstant === period.endExclusiveInstant));
         return <div key={period.startInstant}>
           <p>{validRouteDetail.kind === "turn" ? (n === 0 ? "变化前" : "变化后") : `${period.year} 年`} · {stage?.caption} · {stage?.topic}</p>
-          <details><summary>排盘依据 · 规则切换时间</summary><p>{formatTime(period.startInstant)}起至{formatTime(period.endExclusiveInstant)}前（北京时间）</p></details>
+          <details><summary>排盘依据 · 规则切换时间</summary><p>{formatTime(period.startInstant)}起至{formatTime(period.endExclusiveInstant)}前（北京时间）</p>
+            {stage && <><p>{stage.headline}</p><p>{stage.summary}</p></>}</details>
         </div>;
       })}
       {index.conclusions.filter(item => item.scope.level === "year"
@@ -362,18 +382,39 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
   if (loading) return <section className="reading-explanation-workbench" aria-label="按问题阅读与查看依据" aria-busy="true">
     <p role="status">正在核对所选年份与当前资料，完成后继续显示你刚才选择的专题。</p>
   </section>;
+  const annualOverview = mainVisible && overview.range === "year" && Boolean(mainRoute);
+  const annualTopic = Boolean(mainRouteSource && query.year && ["career", "wealth", "relationship"].includes(answer.topic));
+  const topicMenu = <div className="reading-explanation-topics reading-primary-topics" aria-label="解读专题">
+      {mainRouteSource ? <button type="button" aria-pressed={mainVisible} onClick={() => { setQuery({ ...query, topic: "summary", question: undefined });
+        setOverview(previous => ({ ...previous, view: "main" })); setSelectedId(null); setRouteDetail(null); }}>综合走势</button> : null}
+      {topics.slice(0, 6).map(topic => <button type="button" key={topic.id}
+      aria-pressed={!mainVisible && answer.topic === topic.id && !selected} onClick={() => choose(topic.id)}>{mainRouteSource && topic.id === "summary" ? "本命理解" : topic.label}</button>)}</div>;
+  const searchTools = <><form className="reading-explanation-question" onSubmit={event => {
+      event.preventDefault(); returnPoint.current = null; pendingFocus.current = "topic"; setSelectedId(null);
+      const next = readingExplanationSearchQuery(question, query.branchId); setQuery(next);
+      if (next.year && queryReadingExplanation(index, next).topic === "month") onRequestYear?.(next.year);
+    }}>
+      <label htmlFor={`${componentId}-question`}>在这份报告中查找</label><div><input id={`${componentId}-question`} value={question} maxLength={500}
+        onChange={event => setQuestion(event.target.value)} aria-describedby={`${componentId}-search-help`}
+        placeholder={`例如：${years[0] ?? "某"}年收入、对照两个年份、关键月份`} /><button type="submit">查找报告</button></div>
+      <p id={`${componentId}-search-help`}>输入年份或想看的事，比如“收入”。</p>
+    </form>
+    <details open={topics.slice(6).some(topic => topic.id === answer.topic) || undefined}>
+      <summary>出生时间与旧报告</summary>
+      <div className="reading-explanation-topics" aria-label="更多解读专题">{topics.slice(6).map(topic => <button type="button" key={topic.id}
+        aria-pressed={answer.topic === topic.id && !selected} onClick={() => choose(topic.id)}>{topic.label}</button>)}</div>
+    </details></>;
   return <section className="reading-explanation-workbench" ref={workbenchRef} tabIndex={-1} aria-label="按问题阅读与查看依据">
     {mainRouteSource && <nav className="reading-person-navigation" aria-label="人物解读">
-      <button type="button" aria-pressed={!mainVisible && answer.topic === "summary"} onClick={() => choose("summary")}>看懂自己</button>
-      <button type="button" disabled={!mainRouteSource.annual} aria-pressed={mainVisible && overview.range === "year" && query.year === mainRouteSource.annual?.startYear}
+      <button type="button" disabled={!mainRouteSource.annual} aria-pressed={mainVisible && overview.range === "year" && (query.year ?? currentYear) === currentYear}
         onClick={() => {
-          const year = mainRouteSource.annual?.startYear;
-          if (year === undefined) return;
+          const year = currentYear;
           if (overview.range !== "year") previousStageWindow.current = { range: overview.range, year: query.year };
           setSelectedId(null); setRouteDetail(null);
           setOverview({ view: "main", range: "year" });
           setQuery({ topic: "summary", year, branchId: query.branchId }); onRequestYear?.(year);
         }}>看今年</button>
+      <button type="button" aria-pressed={!mainVisible && answer.topic === "summary"} onClick={() => choose("summary")}>看懂自己</button>
       <button type="button" aria-pressed={mainVisible && overview.range !== "year"} onClick={() => {
         const last = previousStageWindow.current;
         setSelectedId(null); setRouteDetail(null);
@@ -383,11 +424,15 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       {!example && <AppLink href={`/cases/${encodeURIComponent(revision.caseId)}/revisions/${encodeURIComponent(revision.id)}?view=structure`}>看命盘依据</AppLink>}
     </nav>}
     {mainVisible && mainRouteResult.error ? <p role="alert">{mainRouteResult.error}</p> : null}
-    {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} caseName={mainRouteSource!.caseName} range={overview.range}
+    {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} index={index} caseName={mainRouteSource!.caseName} range={overview.range}
       editHref={mainRouteSource!.canEdit ? `/cases/${encodeURIComponent(revision.caseId)}/revisions/${encodeURIComponent(revision.id)}/revise` : undefined}
+      canLoadYear={Boolean(onRequestYear)} moreReadings={annualOverview ? <>{topicMenu}{searchTools}</> : undefined}
       years={mainRouteSource!.annual?.years.map(year => year.year) ?? []}
       onRangeChange={range => { setOverview(previous => ({ ...previous, range })); setRouteDetail(null); }}
-      onYearChange={year => { setQuery({ topic: "summary", year, branchId: query.branchId }); setRouteDetail(null); }}
+      onYearChange={year => {
+        setQuery({ topic: "summary", year, branchId: query.branchId }); setRouteDetail(null);
+        if (!mainRouteSource!.annual?.years.some(item => item.year === year)) requestYear(year);
+      }}
       onBranchChange={branchId => { setQuery({ ...query, branchId }); setRouteDetail(null); }}
       onOpenDomain={choose}
       onOpenYear={(year, interval) => {
@@ -409,7 +454,7 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       {chartTopics}
     </ReadingMainRouteCard> : null}
     {mainVisible && !mainRoute ? saveMainRouteAction : null}
-    <h3 className="reading-navigation-heading" tabIndex={-1}>想先看什么</h3>
+    {!annualOverview && !annualTopic && <h3 className="reading-navigation-heading" tabIndex={-1}>想先看什么</h3>}
     {!mainVisible && (mainReturn.current || dashboardReturn) ? <button type="button" className="reading-return-button" onClick={() => {
       const previous = mainReturn.current ?? (dashboardReturn ? {
         query: { topic: "summary" as const, year: dashboardReturn.startYear, branchId: dashboardReturn.branchId },
@@ -419,16 +464,18 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       mainReturn.current = previous;
       pendingFocus.current = null; returnPoint.current = null; restoreMainPosition.current = true;
       setQuery(previous.query); setOverview(previous.overview); setRouteDetail(previous.detail); setSelectedId(null);
+      if (previous.query.year && !years.includes(previous.query.year)) onRequestYear?.(previous.query.year);
     }}>返回刚才的综合走势</button> : null}
-    <div className="reading-explanation-topics reading-primary-topics" aria-label="解读专题">
-      {mainRouteSource ? <button type="button" aria-pressed={mainVisible} onClick={() => { setQuery({ ...query, topic: "summary", question: undefined });
-        setOverview(previous => ({ ...previous, view: "main" })); setSelectedId(null); setRouteDetail(null); }}>综合走势</button> : null}
-      {topics.slice(0, 6).map(topic => <button type="button" key={topic.id}
-      aria-pressed={!mainVisible && answer.topic === topic.id && !selected} onClick={() => choose(topic.id)}>{mainRouteSource && topic.id === "summary" ? "本命理解" : topic.label}</button>)}</div>
+    {!annualOverview && !annualTopic && topicMenu}
     {!mainVisible && !["uncertainty", "report_comparison"].includes(answer.topic) ? <div className="reading-explanation-selectors reading-primary-selectors">
-      <label>年份<select value={query.year ?? ""} onChange={event => { const year = event.target.value ? Number(event.target.value) : undefined;
-        setSelectedId(null); setQuery({ ...query, question: undefined, topic: answer.topic, year, monthId: undefined }); if (year && answer.topic === "month") onRequestYear?.(year); }}>
-        <option value="">本命整体</option>{years.map(year => <option key={year} value={year}>{year}年</option>)}</select></label>
+      <ReadingYearPicker year={query.year} years={years} label="年份" includeNatal canLoadYear={Boolean(onRequestYear)} onChange={year => {
+        if (!mainReturn.current && dashboardReturn) mainReturn.current = {
+          query: { topic: "summary", year: dashboardReturn.startYear, branchId: dashboardReturn.branchId },
+          overview: { view: "main", range: overview.range }, detail: null, scrollY: 0, trigger: null
+        };
+        setSelectedId(null); setQuery({ ...query, question: undefined, topic: answer.topic, year, monthId: undefined });
+        if (year && (answer.topic === "month" || !years.includes(year))) requestYear(year);
+      }}/>
       {answer.topic === "year_comparison" ? <label>对照年份<select value={query.comparisonYear ?? ""} onChange={event => setQuery({ ...query, question: undefined, topic: answer.topic, comparisonYear: event.target.value ? Number(event.target.value) : undefined })}>
         <option value="">选择年份</option>{years.map(year => <option key={year} value={year}>{year}年</option>)}</select></label> : null}
       {answer.topic === "month" ? <label>月份与领域<select value={query.monthId ?? ""} onChange={event => { setSelectedId(null); setQuery({ ...query, topic: "month", year: query.year ?? years[0], monthId: event.target.value || undefined }); }}>
@@ -481,20 +528,6 @@ function ReadingExplanationContent({ index, revision, records, example = false, 
       </article>)}
     </div> : null}
     {!mainVisible ? saveScopeAction : null}
-    <form className="reading-explanation-question" onSubmit={event => {
-      event.preventDefault(); returnPoint.current = null; pendingFocus.current = "topic"; setSelectedId(null);
-      const next = readingExplanationSearchQuery(question, query.branchId); setQuery(next);
-      if (next.year && queryReadingExplanation(index, next).topic === "month") onRequestYear?.(next.year);
-    }}>
-      <label htmlFor={`${componentId}-question`}>在这份报告中查找</label><div><input id={`${componentId}-question`} value={question} maxLength={500}
-        onChange={event => setQuestion(event.target.value)} aria-describedby={`${componentId}-search-help`}
-        placeholder={`例如：${years[0] ?? "某"}年收入、对照两个年份、关键月份`} /><button type="submit">查找报告</button></div>
-      <p id={`${componentId}-search-help`}>输入年份或想看的事，比如“收入”。</p>
-    </form>
-    <details open={topics.slice(6).some(topic => topic.id === answer.topic) || undefined}>
-      <summary>出生时间与旧报告</summary>
-      <div className="reading-explanation-topics" aria-label="更多解读专题">{topics.slice(6).map(topic => <button type="button" key={topic.id}
-        aria-pressed={answer.topic === topic.id && !selected} onClick={() => choose(topic.id)}>{topic.label}</button>)}</div>
-    </details>
+    {!annualOverview && (annualTopic ? <details className="reading-more-methods"><summary>更多读法</summary>{topicMenu}{searchTools}</details> : searchTools)}
   </section>;
 }

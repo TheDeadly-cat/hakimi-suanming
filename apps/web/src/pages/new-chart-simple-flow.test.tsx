@@ -49,8 +49,9 @@ describe("新建命盘的简化主流程", () => {
     const create = vi.spyOn(caseRepository, "createCase");
     await openSimple();
 
-    expect(within(screen.getByRole("list", { name: "排盘步骤" })).getAllByRole("listitem")).toHaveLength(2);
-    expect(screen.getByRole("heading", { name: "先填写你的出生资料" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "你的出生资料", level: 1 })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "排盘步骤" })).toBeNull();
+    expect(screen.getByText("更多填写选项").parentElement).toHaveProperty("open", false);
     expect(screen.getByLabelText(/怎么称呼你（可选）/)).toHaveProperty("value", "");
     expect(screen.getByLabelText(/怎么称呼你（可选）/)).toHaveProperty("required", false);
     expect(screen.getByLabelText(/怎么称呼你（可选）/).closest("details")).toBeNull();
@@ -123,7 +124,7 @@ describe("新建命盘的简化主流程", () => {
     await openSimple();
     fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
     expect(screen.getByRole("alert").textContent).toContain("还不能继续");
-    expect(screen.getByRole("heading", { name: "先填写你的出生资料" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "你的出生资料" })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText(/出生日期/), { target: { value: "1995-08-18" } });
     fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
@@ -185,8 +186,7 @@ describe("新建命盘的简化主流程", () => {
     expect(view.container.querySelector("form")!.getAttribute("data-commit-certainty")).toBe(certainty);
     expect(screen.getByRole("link", { name: /前往案例库核对/ }).getAttribute("href")).toBe("/cases");
     expect(screen.getByRole("button", { name: "保存出生资料，看解读" })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "上一步" })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "返回步骤 1：出生资料" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "修改资料" })).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("button", { name: "保存出生资料，看解读" }));
     fireEvent.submit(view.container.querySelector("form")!);
 
@@ -257,9 +257,8 @@ describe("新建命盘的简化主流程", () => {
     expect(within(precision).queryByRole("option", { name: /精确到秒/ })).toBeNull();
     expect(screen.getByText("秒级时间设置（边界研究）").closest("details")).toHaveProperty("open", false);
     fireEvent.change(screen.getByRole("combobox", { name: "出生地时区" }), { target: { value: "America/New_York" } });
-    fireEvent.change(screen.getByLabelText(/手填出生地（城市未列出时）/), { target: { value: "北京（合成标签）" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "出生城市" }), { target: { value: "北京（合成标签）" } });
     expect(screen.getByRole("combobox", { name: "出生地时区" })).toHaveProperty("value", "America/New_York");
-    expect(screen.getByText(/手填地名后/)).toBeTruthy();
     enterBirth();
     await generateExact();
     expect(screen.getByText("出生城市").parentElement!.textContent).toContain("北京（合成标签）");
@@ -267,5 +266,21 @@ describe("新建命盘的简化主流程", () => {
     expect(screen.getByText("实际采用的时间").parentElement!.textContent).toContain("-04:00");
     expect(screen.getByText(/太阳时未用于本次排盘/)).toBeTruthy();
     expect(await caseRepository.listCases()).toEqual([]);
+  });
+
+  it("搜索城市采用该地时间，再改地名时须重新选地点或明确时区", async () => {
+    await openSimple();
+    enterBirth();
+    const city = screen.getByRole("searchbox", { name: "出生城市" });
+    fireEvent.change(city, { target: { value: "Vancouver" } });
+    fireEvent.click(screen.getByRole("button", { name: "温哥华 · Vancouver（加拿大）" }));
+    expect(screen.getByLabelText("出生地时区")).toHaveProperty("value", "America/Vancouver");
+    fireEvent.change(city, { target: { value: "北京" } });
+    expect(screen.getByLabelText("出生地时区")).toHaveProperty("value", "");
+    fireEvent.click(screen.getByRole("button", { name: "北京 · Beijing（中国）" }));
+    fireEvent.change(screen.getByLabelText(/怎么称呼你/), { target: { value: "小禾" } });
+    await generateExact();
+    expect(screen.getByText("小禾，1995年8月18日上午8:26，北京")).toBeTruthy();
+    expect(screen.getByText("查看排盘细节").closest("details")).toHaveProperty("open", false);
   });
 });

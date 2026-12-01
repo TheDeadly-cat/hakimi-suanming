@@ -120,7 +120,7 @@ describe("main route navigation identity and detail coordinates", () => {
     if (failure === "version") saved.presentation.mainRouteVersion = "old-presentation";
     else { const identity = JSON.parse(saved.identity); identity[1] = "33333333-3333-4333-8333-333333333333"; saved.identity = JSON.stringify(identity); }
     saveRaw(saved);
-    expect(readReadingOverviewNavigation(index, revision)).toEqual({ view: "main", range: "three_years" });
+    expect(readReadingOverviewNavigation(index, revision)).toEqual({ view: "main", range: "year" });
   });
 
   it.each([2045, 2100])("keeps the exact source-bound %s year before computing that window", year => {

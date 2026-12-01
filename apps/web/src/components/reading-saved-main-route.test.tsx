@@ -89,6 +89,7 @@ describe("saved main-route reader", () => {
     expect(within(saved).getByRole("list", { name: "保存时的全部阶段" }).children).toHaveLength(report.model.stages.length);
     for (const stage of report.model.stages) { expect(saved.textContent).toContain(stage.headline); expect(saved.textContent).toContain(stage.summary); }
     for (const point of report.model.turningPoints) { expect(saved.textContent).toContain(point.headline); expect(saved.textContent).toContain(point.before.reason); expect(saved.textContent).toContain(point.after.reason); }
+    await userEvent.click(within(saved).getByText("更多", { exact: true }));
     await userEvent.click(within(saved).getByText("保存时的原年度与领域依据"));
     await within(saved).findByText("2026年 · 保存时的各段原判断");
     expect(saved.textContent).toContain(`保存时年度原判断。${original}`);
@@ -115,6 +116,7 @@ describe("saved main-route reader", () => {
     const before = JSON.stringify(record);
     const save = vi.spyOn(webReportExportPort, "saveFile").mockImplementation(async (_blob, filename) => ({ status: "download_requested", filename, method: "browser_download" }));
     render(<ReadingSavedRecord record={record} defaultOpen />);
+    fireEvent.click(await screen.findByText("更多", { exact: true }));
     fireEvent.click(await screen.findByRole("button", { name: kind === "reading" ? "导出这份主走势阅读稿" : "导出这条主走势的全部内容" }));
     fireEvent.click(screen.getByRole("button", { name: /^下载$/ }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
@@ -140,6 +142,7 @@ describe("saved main-route reader", () => {
 
   it("drops a prepared export when the same record's saved summary changes", async () => {
     const view = render(<ReadingSavedRecord record={record} defaultOpen />);
+    fireEvent.click(await screen.findByText("更多", { exact: true }));
     fireEvent.click(await screen.findByRole("button", { name: "导出这份主走势阅读稿" }));
     expect(screen.getByRole("dialog")).toBeTruthy();
     view.rerender(<ReadingSavedRecord record={{ ...record, sourceRefs: [] }} defaultOpen />);
@@ -161,14 +164,24 @@ describe("saved main-route reader", () => {
     const chart = { id: revision.caseId, alias: "当前改名后的档案", latestRevisionId: revision.id, updatedAt: createdAt };
     vi.spyOn(caseRepository, "listCases").mockResolvedValue([chart as Awaited<ReturnType<typeof caseRepository.listCases>>[number]]);
     const newer = [0, 1, 2].map(value => ({ ...record, id: crypto.randomUUID(), body: `另一份报告 ${value}`, tags: [LOCAL_READING_SNAPSHOT_TAG], sourceRefs: [], createdAt: "2026-11-16T02:00:00.000Z" }));
-    vi.spyOn(researchRepository, "listResearchNotesByCase").mockResolvedValue([...newer, record]);
+    const list = vi.spyOn(researchRepository, "listResearchNotesByCase").mockResolvedValue([...newer, record]);
+    vi.spyOn(researchRepository, "getResearchNote").mockResolvedValue(record);
     window.history.replaceState({}, "", `/reports?case=${revision.caseId}&report=${record.id}`);
-    render(<ReadingReportsPage />);
+    const single = render(<ReadingReportsPage />);
     const saved = await screen.findByRole("region", { name: "保存时的主走势快照" });
-    expect(saved.closest("details.report-library-older")).toHaveProperty("open", true);
+    expect(saved.closest("details.reading-saved-record")?.querySelector("summary")?.textContent).toContain(caseName);
+    expect(screen.queryByText("另一份报告 0")).toBeNull();
+    expect(list).not.toHaveBeenCalled();
+    expect(researchRepository.getResearchNote).toHaveBeenCalledWith(record.id);
+    single.unmount();
+    window.history.replaceState({}, "", "/reports");
+    render(<ReadingReportsPage />);
+    await screen.findByRole("link", { name: "当前改名后的档案的个人档案" });
     fireEvent.change(screen.getByPlaceholderText("输入名字或昵称"), { target: { value: caseName } });
     expect(screen.getByRole("link", { name: "当前改名后的档案的个人档案" })).toBeTruthy();
-    expect(saved.closest("details.reading-saved-record")?.querySelector("summary")?.textContent).toContain(caseName);
-    expect(screen.getByText("另一份报告 0").closest("details.reading-saved-record")).toHaveProperty("open", false);
+    const older = document.querySelector<HTMLDetailsElement>("details.report-library-older")!;
+    expect(older.open).toBe(false);
+    await userEvent.click(older.querySelector("summary")!);
+    expect(older.textContent).toContain(caseName);
   });
 });

@@ -35,7 +35,7 @@ beforeAll(async () => {
   const first = await fixture("male"), second = await fixture("unspecified");
   ({ revision, annual, index } = first); uncertain = second.revision; parallel = second.annual; parallelIndex = second.index;
 });
-function build(options: { annual?: LocalAnnualOutlook; index?: ReadingExplanationIndex; range?: "three_years" | "ten_years"; selectedYear?: number;
+function build(options: { annual?: LocalAnnualOutlook; index?: ReadingExplanationIndex; range?: "year" | "three_years" | "ten_years"; selectedYear?: number;
   revision?: RevisionRecord; branchId?: "forward" | "backward" } = {}) {
   const r = options.revision ?? revision, a = options.annual ?? annual, i = options.index ?? index;
   const model = mainRoute.buildMainRouteReading({ revision: r, annual: a, explanationIndex: i, selectedYear: options.selectedYear ?? 2026,
@@ -51,6 +51,17 @@ async function rehash(report: MainRouteReadingReport) {
 const clone = (report: MainRouteReadingReport) => structuredClone(report);
 
 describe("frozen multi-year main-route snapshot", () => {
+  it("freezes only the selected year's three displayed topic lines and its actual evidence", async () => {
+    const report = await build({ range: "year", selectedYear: 2027 });
+    const reopened = await decodeMainRouteReadingReport(await encodeMainRouteReadingReport(report));
+    expect(reopened).toEqual(report);
+    expect(reopened!.scope).toMatchObject({ mode: "year", startYear: 2027, endYear: 2027 });
+    expect(reopened!.model.summary).toHaveLength(3);
+    expect(reopened!.evidence.years.map(item => item.year)).toEqual([2027]);
+    for (const line of reopened!.model.summary) expect(reopened!.reading).toContain(line);
+    expect(reopened!.index.conclusions.every(item => item.scope.year === 2027)).toBe(true);
+  });
+
   it.each(["three_years", "ten_years"] as const)("round-trips the actual %s producer, complete intervals and original wording", async range => {
     const report = await build({ range }), encoded = await encodeMainRouteReadingReport(report), packed = await packReadingSnapshot(encoded, { forceEnvelope: true });
     const reopened = await decodeMainRouteReadingReport(await unpackReadingSnapshot(packed));
@@ -81,6 +92,23 @@ describe("frozen multi-year main-route snapshot", () => {
     expect(reopened!.reading).toContain(["## 保存时的主判断", saved.model.headline, saved.model.summary[0]].join("\n"));
   });
 
+  it("keeps 0.2.2 multi-year text byte-for-byte and rejects that version on a one-year report", async () => {
+    for (const range of ["three_years", "year"] as const) {
+      const saved = clone(await build({ range }));
+      const original = saved.reading;
+      saved.source.presentationVersion = saved.model.version = "hakimi.main-route-reading/0.2.2";
+      saved.model.sourceVersions[0] = saved.model.version;
+      await rehash(saved);
+      if (range === "year") {
+        await expect(encodeMainRouteReadingReport(saved)).rejects.toThrow();
+      } else {
+        expect(saved.reading).toBe(original.replaceAll("hakimi.main-route-reading/0.2.3", "hakimi.main-route-reading/0.2.2"));
+        const reopened = await decodeMainRouteReadingReport(await encodeMainRouteReadingReport(saved));
+        expect(reopened?.reading).toBe(saved.reading);
+      }
+    }
+  });
+
   it("preserves same-year segments, a missing interval and a missing year without filling gaps", async () => {
     const source = structuredClone(annual), split = source.years.find(item => item.year === 2028)!;
     expect(split.judgmentSegments).toHaveLength(2); const omitted = split.judgmentSegments.shift()!;
@@ -108,13 +136,11 @@ describe("frozen multi-year main-route snapshot", () => {
     } finally { spy.mockRestore(); }
   });
 
-  it("keeps a clipped request explicit and rejects a missing range, unknown hour, single-year or unselected branch", async () => {
+  it("keeps a clipped request explicit and rejects a missing range, unknown hour or unselected branch", async () => {
     const partial = await build({ selectedYear: 2034 });
     expect(partial.scope).toMatchObject({ requestedStartYear: 2034, requestedEndYear: 2036, startYear: 2034, endYear: 2035 });
     expect(partial.model.range.coverageNote).toContain("未补算");
     await expect(build({ selectedYear: 2045 })).rejects.toThrow();
-    const single = mainRoute.buildMainRouteReading({ revision, annual, range: "year", explanationIndex: index });
-    expect(() => describeMainRouteReadingScope(single)).toThrow();
     await expect(build({ revision: uncertain, annual: parallel, index: parallelIndex })).rejects.toThrow();
     const selected = await build({ revision: uncertain, annual: parallel, index: parallelIndex, branchId: "forward" });
     expect(selected.model.assumption).toContain("顺行"); expect(selected.model.conditions.join(" ")).toContain("另一分支仍然保留");

@@ -152,7 +152,7 @@ test("生产 PWA 通过可安装性检查，区分安装请求与完成，并可
     await page.goto(`${baseURL}/`, { waitUntil: "domcontentloaded" });
     await waitForAppReady(page);
     await waitForServiceWorker(page);
-    await expect(page).toHaveTitle("工作台 · 哈基米八字研究台");
+    await expect(page).toHaveTitle("首页 · 哈基米八字");
     expect(testInfo.project.metadata.releaseIdentity).toEqual(
       DEFAULT_V13_RELEASE_BROWSER_IDENTITY
     );

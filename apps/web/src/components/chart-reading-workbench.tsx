@@ -440,11 +440,10 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
         <div className="reading-section-heading reading-answer-kicker"><h2>{boundBrief ? "主报告" : "本盘判断"}</h2><span>{boundBrief ? "先说结论，再看事业、财运、感情与年月" : "基于四柱结构的本地初步解读"}</span></div>
         <h1 id={`${sectionId}-headline`} className={explanationPanel ? "sr-only" : "reading-main-headline"}>{explanationPanel ? "当前人物的综合阅读" : "先看懂这份命盘"}</h1>
         {!explanationPanel ? <p className="reading-professional-label">本盘专业分类：{text(pillars.day.stem)}{ELEMENTS[SYMBOL_ELEMENT[pillars.day.stem] ?? ""]}日主 · {text(workingBalance.label)}</p> : null}
-        {explanationPanel ? <>{explanationPanel}{boundBrief ? <details className="reading-fold" onToggle={event => setCompleteNatalOpen(event.currentTarget.open)}>
-          <summary>展开完整本命阅读</summary>{completeNatalOpen ? <BriefReadingReportPanel report={boundBrief} variant="summary" onSelectYear={(next) => { setYear(next); onSelectYear?.(next); }} /> : null}</details> : null}</>
+        {explanationPanel ? explanationPanel
           : boundBrief ? <BriefReadingReportPanel report={boundBrief} variant="summary" onSelectYear={(next) => { setYear(next); onSelectYear?.(next); }} /> : boundSynthesis ? <ReadingSynthesisPanel reading={boundSynthesis} variant="summary" plainCards={buildPlainNatalCards(boundSynthesis, boundComprehensive, { revision, referenceInstant: boundLife?.referenceInstant })} />
           : <PersonalReadingScope subjectId={boundComprehensive ? "chapter-overview" : "natal-overview"}><p className="reading-main-summary">{text(boundComprehensive?.chapters.find((chapter) => chapter.id === "overview")?.verdict ?? assessment.pattern.summary)}</p></PersonalReadingScope>}
-        {!boundBrief ? <div className="reading-now-overview" aria-label="当前阶段与所选年份">
+        {!boundBrief && !explanationPanel ? <div className="reading-now-overview" aria-label="当前阶段与所选年份">
           <section><span>当前大运</span>
             {boundLife?.decades.some((decade) => decade.isCurrent) ? boundLife.decades.filter((decade) => decade.isCurrent).map((decade) => <div key={decade.id}>
               <strong>{decade.ganZhi} · {decade.startYear}—{decade.endYear}</strong>
@@ -459,6 +458,14 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
             <a href="#reading-yearly">看全年与月份<ArrowRight size={15} aria-hidden="true" /></a>
           </section>
         </div> : null}
+        {explanationPanel && <details className="reading-fold reading-chart-reference">
+          <summary><span>看我的八字盘</span><ChevronRight size={18} aria-hidden="true" /></summary>
+          {chartColumn}
+          {boundBrief && <details className="reading-fold" onToggle={event => setCompleteNatalOpen(event.currentTarget.open)}>
+            <summary>展开完整本命阅读</summary>
+            {completeNatalOpen && <BriefReadingReportPanel report={boundBrief} variant="summary" onSelectYear={(next) => { setYear(next); onSelectYear?.(next); }} />}
+          </details>}
+        </details>}
         <details className="reading-fold reading-brief-axes"><summary>格局、喜用与判断依据</summary>
         {explanationPanel ? <p className="reading-professional-label">本盘专业分类：{text(pillars.day.stem)}{ELEMENTS[SYMBOL_ELEMENT[pillars.day.stem] ?? ""]}日主 · {text(workingBalance.label)}</p> : null}
         {boundBrief?.natalConclusion ? <p className="reading-small-note">上方已给出本盘采用结论。以下保留原始格局、扶抑与调候条目，供展开对照。</p> : null}
@@ -467,7 +474,6 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
         </details>
         <a className="reading-full-report-link" href="#reading-full-report">{boundBrief ? "展开逐年判断与完整依据" : "继续读命局与重点年份"} <ArrowRight size={16} aria-hidden="true" /></a>
       </section>
-      {explanationPanel ? chartColumn : null}
     </div>
     {explanationPanel ? reportHeader : null}
       <section className="reading-full-report" id="reading-full-report" tabIndex={-1} aria-label="命局详读与重点年份">

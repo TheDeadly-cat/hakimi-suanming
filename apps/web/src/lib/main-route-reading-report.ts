@@ -36,9 +36,9 @@ const sourceStage = z.object({ id, branchId: branch, branchLabel: text, startYea
 const note = z.object({ conclusionId: id, conclusionIds: texts.min(1), domain: z.enum(["career", "wealth", "relationship"]), domainLabel: text,
   direction: text.nullable(), directionLabel: text, text, target, sourceSubjects: texts, sourceVersions: texts, conditions: texts }).strict();
 // Compatibility pins: readers deliberately do not import moving presentation constants.
-const presentationVersion = z.enum(["hakimi.main-route-reading/0.1.1", "hakimi.main-route-reading/0.2.0", "hakimi.main-route-reading/0.2.1", "hakimi.main-route-reading/0.2.2"]);
+const presentationVersion = z.enum(["hakimi.main-route-reading/0.1.1", "hakimi.main-route-reading/0.2.0", "hakimi.main-route-reading/0.2.1", "hakimi.main-route-reading/0.2.2", "hakimi.main-route-reading/0.2.3"]);
 const modelSchema = z.object({ version: presentationVersion, sourceBinding: mainBinding, sourceVersions: texts,
-  status: z.literal("ready"), range: z.object({ mode: z.enum(["three_years", "ten_years"]), startYear: year, endYear: year,
+  status: z.literal("ready"), range: z.object({ mode: z.enum(["year", "three_years", "ten_years"]), startYear: year, endYear: year,
     requestedStartYear: year, requestedEndYear: year, label: text, coverageNote: text.nullable() }).strict(),
   headline: text, summary: texts, keyCondition: text.nullable(), keyConditionPlain: text.nullable(), conditions: texts,
   branches: z.array(z.object({ id: branch, label: text }).strict()).min(1).max(2), selectedBranchId: branch, assumption: text.nullable(),
@@ -62,7 +62,7 @@ const evidenceSchema = z.object({ annualVersion: z.literal("hakimi.local-annual-
   sources: z.array(sourceText).max(500),
   supplementalSources: z.array(z.object({ catalogVersion: z.literal("hakimi.annual-relationship-timing-sources/0.1.0"),
     source: sourceText.extend({ provenance: z.record(z.string(), z.unknown()).optional() }).strict() }).strict()).max(100) }).strict();
-const scopeSchema = z.object({ title: text, mode: z.enum(["three_years", "ten_years"]), requestedStartYear: year, requestedEndYear: year,
+const scopeSchema = z.object({ title: text, mode: z.enum(["year", "three_years", "ten_years"]), requestedStartYear: year, requestedEndYear: year,
   startYear: year, endYear: year, branchId: branch, branchLabel: text }).strict();
 const sourceSchema = mainBinding.extend({ includeHour: z.literal(true), presentationVersion,
   reportVersion: id, explanationIndexVersion: z.literal("hakimi.reading-explanation-index/0.1.0"), sourceSnapshotSha256: sha,
@@ -125,7 +125,7 @@ function frozenHeadline(model: MainRouteReadingReport["model"]): string {
 
 export function describeMainRouteReadingScope(model: Pick<MainRouteReading, "status" | "sourceBinding" | "selectedBranchId" | "range" | "stages" | "branches">): MainRouteReadingScope {
   if (model.status !== "ready" || !model.sourceBinding.includeHour || !model.selectedBranchId || model.selectedBranchId === "unresolved"
-    || model.range.mode === "year" || !model.stages.length) fail("请先明确选择已有的三年或十年主走势及顺逆路径；资料不足时不能保存为唯一主线。");
+    || !model.stages.length) fail("请先选择能查看的年份范围和路径。");
   const branchLabel = model.branches.find(item => item.id === model.selectedBranchId)?.label;
   if (!branchLabel) fail();
   return scopeSchema.parse({ title: `${model.range.label} · ${branchLabel}`, mode: model.range.mode,
@@ -136,10 +136,10 @@ export function describeMainRouteReadingScope(model: Pick<MainRouteReading, "sta
 /** Historical text renderer. Every displayed sentence comes from this snapshot. */
 export function describeMainRouteReadingReport(report: Pick<MainRouteReadingReport, "caseName" | "createdAt" | "source" | "scope" | "model" | "index" | "evidence">): string {
   const { model } = report;
-  const lines = ["# 已保存的多年主走势", "", `人物：${report.caseName}`, `范围：${report.scope.title}`, `保存时间：${report.createdAt}`,
+  const lines = [model.range.mode === "year" ? "# 已保存的年度解读" : "# 已保存的多年主走势", "", `人物：${report.caseName}`, `范围：${report.scope.title}`, `保存时间：${report.createdAt}`,
     `资料修订：${report.source.revisionId}`, `展示版本：${model.version}`, `请求年份：${report.scope.requestedStartYear}—${report.scope.requestedEndYear}`,
     `实际覆盖：${report.scope.startYear}—${report.scope.endYear}`, "", "## 保存时的主判断",
-    ...(model.version === "hakimi.main-route-reading/0.2.2" ? [...model.summary, "", "整个时段的综合判断", model.headline] : [model.headline, ...model.summary]),
+    ...((model.version === "hakimi.main-route-reading/0.2.2" || model.version === "hakimi.main-route-reading/0.2.3") ? [...model.summary, "", "整个时段的综合判断", model.headline] : [model.headline, ...model.summary]),
     ...(model.assumption ? [model.assumption] : []), ...(model.range.coverageNote ? [model.range.coverageNote] : []),
     ...(model.keyCondition ? [`关键条件原文：${model.keyCondition}`] : []), ...(model.keyConditionPlain ? [`关键条件白话：${model.keyConditionPlain}`] : []),
     "", "## 完整阶段"];
@@ -172,7 +172,8 @@ export function validateMainRouteReadingReport(raw: unknown): MainRouteReadingRe
     || snapshot.ruleProfileDigest !== source.ruleProfileDigest || snapshot.reportVersion !== source.reportVersion || index.version !== source.explanationIndexVersion
     || model.version !== source.presentationVersion || Date.parse(report.createdAt) < Date.parse(index.generatedAt) || Date.parse(report.createdAt) < Date.parse(snapshot.inputRecordedAt)
     || ["date_only", "unknown_hour"].includes(String(snapshot.input.timePrecision))) fail();
-  const count = scope.mode === "three_years" ? 3 : 10;
+  if (scope.mode === "year" && model.version !== "hakimi.main-route-reading/0.2.3") fail();
+  const count = { year: 1, three_years: 3, ten_years: 10 }[scope.mode];
   if (scope.requestedEndYear !== scope.requestedStartYear + count - 1 || scope.startYear !== Math.max(scope.requestedStartYear, evidence.annualStartYear)
     || scope.endYear !== Math.min(scope.requestedEndYear, evidence.annualEndYear) || scope.startYear > scope.endYear) fail();
   if (snapshot.input.sex === "unspecified" ? scope.branchId === "locked" || !model.assumption : scope.branchId !== "locked" || model.assumption !== null) fail();

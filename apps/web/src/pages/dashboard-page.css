@@ -23,12 +23,28 @@
   display: block;
   margin-top: 0;
 }
+.dashboard-reading-context:has(.dashboard-saved-reading) { display: block; }
 
 .dashboard-main-route-preview {
   margin-block: 20px;
   padding: 0;
   border: 0;
 }
+
+.dashboard-saved-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 18px;
+  padding: 16px 20px;
+  border: 1px solid var(--line-200);
+  border-radius: 8px;
+  background: var(--paper-raised);
+}
+.dashboard-saved-reading p { margin: 0; color: var(--ink-650); }
+.dashboard-saved-reading h2 { margin: 4px 0 0; font-size: 1.25rem; }
 
 .dashboard-main-route-preview .dashboard-main-route-card {
   margin: 0;
@@ -1008,7 +1024,7 @@
 }
 
 .empty-workspace::after {
-  content: "START";
+  content: none;
   position: absolute;
   top: -18px;
   right: 18px;

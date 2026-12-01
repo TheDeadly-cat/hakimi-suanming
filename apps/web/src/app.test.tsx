@@ -233,8 +233,8 @@ describe("App historical revision route", () => {
 
 describe("App chart title", () => {
   it.each([
-    ["", "本盘判断"],
-    ["?view=reading", "本盘判断"],
+    ["", "我的解读"],
+    ["?view=reading", "我的解读"],
     ["?view=structure", "命盘结构"],
     ["?view=overview", "命盘概览"]
   ])("让 query %s 与 Chart 默认视图标题一致", async (search, title) => {
@@ -245,7 +245,7 @@ describe("App chart title", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: `命盘路由 ${caseId} ${revisionId}` })).toBeTruthy();
-    expect(document.title).toBe(`${title} · 哈基米八字研究台`);
+    expect(document.title).toBe(`${title} · ${title === "我的解读" ? "哈基米八字" : "哈基米八字研究台"}`);
     expect(screen.getByText(`已打开：${title}`)).toBeTruthy();
   });
 });

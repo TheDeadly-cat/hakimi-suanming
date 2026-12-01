@@ -34,8 +34,7 @@ async function ready() {
   while (pendingMonths.size) await act(async () => { await Promise.allSettled([...pendingMonths]); });
   await waitFor(() => expect(button()?.disabled).toBe(false), { timeout: 30_000 });
 }
-async function prepare() { await ready(); fireEvent.click(button()); expect(saveAction().getByRole("heading", { name: "要保存这份多年解读吗？" })).toBeTruthy(); }
-function confirm() { fireEvent.click(saveAction().getByRole("button", { name: "确认保存这份解读" })); }
+function save() { fireEvent.click(button()); }
 function noAllMonths() { expect(preparations.length).toBeGreaterThan(0); for (const item of preparations) expect(item.all).not.toHaveBeenCalled(); }
 
 beforeAll(async () => {
@@ -69,12 +68,12 @@ beforeEach(async () => {
 });
 afterEach(async () => { cleanup(); await Promise.allSettled([...pendingMonths]); vi.restoreAllMocks(); resetResearchJournalMutationCoordinatorForTests(); await db?.delete(); });
 
-it.each(["three_years", "ten_years"] as const)("freezes the complete %s shown by the real reader without preparing every month's details", async mode => {
+it.each(["year", "three_years", "ten_years"] as const)("freezes the complete %s shown by the real reader without preparing every month's details", async mode => {
   const build = vi.spyOn(reportModule, "buildMainRouteReadingReport");
   render(<LocalReadingContainer {...propsFor(revisionA)} />); await ready();
   fireEvent.change(main().getByLabelText("查看范围"), { target: { value: mode } });
   const selectedYear = Number((main().getByLabelText("起始年份") as HTMLSelectElement).value);
-  await prepare(); confirm(); confirm();
+  await ready(); save(); save();
   await waitFor(() => expect(saveAction().queryByRole("link", { name: "打开刚保存的原文" }) || saveAction().queryByRole("alert")).toBeTruthy(), { timeout: 30_000 });
   expect(saveAction().queryByRole("alert")?.textContent ?? "saved").toBe("saved");
   expect(saveAction().getByRole("link", { name: "打开刚保存的原文" })).toBeTruthy();
@@ -82,10 +81,10 @@ it.each(["three_years", "ten_years"] as const)("freezes the complete %s shown by
   const records = await repository.listResearchNotesByCase(revisionA.caseId); expect(records).toHaveLength(1);
   const report = await readMainRouteReadingRecord(records[0]!); expect(report).not.toBeNull();
   expect(report!.caseName).toBe("保存时的合成人物");
-  expect(report!.scope).toMatchObject({ mode, requestedStartYear: selectedYear, requestedEndYear: selectedYear + (mode === "ten_years" ? 9 : 2) });
+  expect(report!.scope).toMatchObject({ mode, requestedStartYear: selectedYear, requestedEndYear: selectedYear + ({ year: 0, three_years: 2, ten_years: 9 }[mode]) });
   expect(report!.model).toEqual(build.mock.calls[0]![0].model);
   const coveredYears = new Set(report!.model.stages.flatMap(stage => stage.yearLinks.map(link => link.year)));
-  expect(coveredYears.size).toBe(mode === "ten_years" ? 10 : 3);
+  expect(coveredYears.size).toBe({ year: 1, three_years: 3, ten_years: 10 }[mode]);
   if (mode === "ten_years") expect(report!.model.stages.length).toBeGreaterThan(3);
   expect(report!.index.conclusions.every(item => item.scope.level === "year")).toBe(true);
   expect(saveAction().getByRole("link", { name: "打开刚保存的原文" }).getAttribute("href"))
@@ -93,14 +92,12 @@ it.each(["three_years", "ten_years"] as const)("freezes the complete %s shown by
   noAllMonths();
 }, 60_000);
 
-it("requires an explicit parallel branch and invalidates a prepared range confirmation", async () => {
+it("requires a branch choice and shows the chosen assumption before the first save", async () => {
   render(<LocalReadingContainer {...propsFor(revisionParallel)} />);
   fireEvent.click(await screen.findByText("专业查看 · 比较两种假设", {}, { timeout: 30_000 }));
   expect(button().disabled).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "若按逆行" })); await prepare();
-  fireEvent.change(main().getByLabelText("查看范围"), { target: { value: "ten_years" } });
-  expect(saveAction().getByRole<HTMLButtonElement>("button", { name: "确认保存这份解读" }).disabled).toBe(true);
-  expect(saveAction().getByRole("alert").textContent).toContain("这次确认已失效");
+  fireEvent.click(screen.getByRole("button", { name: "若按逆行" })); await ready();
+  expect(saveAction().getByText("保存当前所选的逆行假设。")).toBeTruthy();
   expect(researchRepository.createResearchNote).not.toHaveBeenCalled();
 }, 60_000);
 
@@ -109,7 +106,7 @@ it.each(["range", "year", "branch", "topic", "person", "cancel"] as const)("does
   vi.spyOn(reportModule, "encodeMainRouteReadingReport").mockImplementation(async (...args) => { entered.resolve(); await gate.promise; return encode(...args); });
   const view = render(<LocalReadingContainer {...propsFor(revisionParallel)} />);
   fireEvent.click(await screen.findByText("专业查看 · 比较两种假设", {}, { timeout: 30_000 }));
-  fireEvent.click(screen.getByRole("button", { name: "若按逆行" })); await prepare(); confirm();
+  fireEvent.click(screen.getByRole("button", { name: "若按逆行" })); await ready(); save();
   try {
     await act(async () => { await entered.promise; });
     if (change === "range") fireEvent.change(main().getByLabelText("查看范围"), { target: { value: "ten_years" } });
@@ -127,10 +124,10 @@ it.each(["range", "year", "branch", "topic", "person", "cancel"] as const)("does
 }, 60_000);
 
 it("offers the verified snapshot immediately while derived page refresh is pending", async () => {
-  const gate = deferred(); render(<LocalReadingContainer {...propsFor(revisionA)} />); await prepare();
+  const gate = deferred(); render(<LocalReadingContainer {...propsFor(revisionA)} />); await ready();
   beforeMonthPublication = () => gate.promise;
   try {
-    confirm();
+    save();
     await waitFor(() => expect(saveAction().getByRole("link", { name: "打开刚保存的原文" })).toBeTruthy(), { timeout: 30_000 });
     await waitFor(() => expect(pendingMonths.size).toBeGreaterThan(0), { timeout: 30_000 });
     expect(document.querySelector(".reading-main-route-save")?.textContent).toContain("正在更新本页。");
@@ -150,7 +147,7 @@ it.each(["lost-write-reply", "mismatched-metadata"] as const)("locks %s instead 
   if (scenario === "mismatched-metadata") vi.mocked(researchRepository.listResearchNotesByCase).mockImplementation(async (id, options) => {
     const notes = await repository.listResearchNotesByCase(id, options); return wrote ? notes.map(note => ({ ...note, sourceRefs: [] })) : notes;
   });
-  render(<LocalReadingContainer {...propsFor(revisionA)} />); await prepare(); confirm();
+  render(<LocalReadingContainer {...propsFor(revisionA)} />); await ready(); save();
   await waitFor(() => expect(getResearchJournalMutationSnapshot().status).toBe("call_unknown"), { timeout: 30_000 });
   expect(screen.queryByRole("link", { name: "打开刚保存的原文" })).toBeNull();
   // Readback can replace the evidence index while the unknown-write lock stays
@@ -162,9 +159,9 @@ it.each(["lost-write-reply", "mismatched-metadata"] as const)("locks %s instead 
 }, 60_000);
 
 it("retries only page refresh after a verified main-route save", async () => {
-  render(<LocalReadingContainer {...propsFor(revisionA)} />); await prepare();
+  render(<LocalReadingContainer {...propsFor(revisionA)} />); await ready();
   let fail = true; beforeMonthPublication = async () => { if (fail) throw new Error("synthetic derived refresh failure"); };
-  confirm();
+  save();
   await waitFor(() => expect(saveAction().getByRole("button", { name: "只重试本页更新" })).toBeTruthy(), { timeout: 30_000 });
   const notes = await repository.listResearchNotesByCase(revisionA.caseId); expect(notes).toHaveLength(1);
   expect(saveAction().getByRole("link", { name: "打开刚保存的原文" })).toBeTruthy();

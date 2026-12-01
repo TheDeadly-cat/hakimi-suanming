@@ -13,6 +13,7 @@ import { caseRepository, researchRepository } from "@hakimi/storage";
 import { DashboardPage } from "./dashboard-page";
 import { READING_NAVIGATION_STORAGE_KEY } from "../lib/reading-navigation-context";
 import { LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-version";
+import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
 import { readAnnualLifeHeading, READING_EXPLANATION_INDEX_VERSION } from "../lib/reading-explanation-index";
 import { MAIN_ROUTE_READING_VERSION } from "../lib/main-route-reading";
 import * as mainRouteModule from "../lib/main-route-reading";
@@ -65,6 +66,29 @@ afterEach(async () => {
 });
 
 describe("DashboardPage", () => {
+  it("重开首页直达最近保存的原文，选了人则只找这个人的报告", async () => {
+    const birth = await calculateChart(exactInput, WORKING_DEFAULT_RULE_PROFILE);
+    const a = await caseRepository.createCase({ alias: "阿禾", calculated: birth });
+    const b = await caseRepository.createCase({ alias: "阿平", calculated: birth });
+    const save = (person: CaseBundle) => researchRepository.createResearchNote({
+      caseId: person.caseRecord.id, anchor: { kind: "revision", revisionId: person.revisions[0]!.id },
+      lifecycle: "active", tags: [LOCAL_READING_SNAPSHOT_TAG], body: "当时保存的原文。", sourceRefs: []
+    });
+    const one = await save(a), two = await save(b);
+    await caseRepository.database.researchNotes.update(one.id, { createdAt: "2025-01-01T00:00:00.000Z" });
+    const route = (note: typeof one) => `/reports?case=${note.caseId}&report=${note.id}`;
+    const view = render(<DashboardPage />);
+    expect(await screen.findByRole("link", { name: "打开这份报告" }, { timeout: 8_000 })).toHaveProperty("pathname", "/reports");
+    expect(screen.getByRole("link", { name: "打开这份报告" }).getAttribute("href")).toBe(route(two));
+    view.unmount();
+    rememberReading(a);
+    render(<DashboardPage />);
+    await waitFor(() => expect(screen.getByRole("link", { name: "打开这份报告" }).getAttribute("href")).toBe(route(one)), { timeout: 8_000 });
+    await caseRepository.trashCase(a.caseRecord.id);
+    fireEvent(window, new Event("focus"));
+    await screen.findByText(/上次阅读的资料已不可用/, {}, { timeout: 8_000 });
+    expect(screen.queryByRole("link", { name: "打开这份报告" })).toBeNull();
+  }, 20_000);
   it("最近更新的候选组保留独立入口，但不冒充已选阅读人物", async () => {
     const chart = await calculateChart(exactInput, WORKING_DEFAULT_RULE_PROFILE);
     const formal = await caseRepository.createCase({ alias: "正式首页盘", calculated: chart });
@@ -93,7 +117,7 @@ describe("DashboardPage", () => {
     expect(chooser.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("link", { name: "打开我的报告" }).classList.contains("primary-action")).toBe(true);
     expect(screen.getAllByRole("link").filter(link => link.classList.contains("primary-action"))).toHaveLength(1);
-    fireEvent.click(screen.getByText("资料管理与专业工具"));
+    fireEvent.click(screen.getByText("更多工具"));
     expect(screen.getByRole("link", { name: /CSV 批量导入/ }).getAttribute("href")).toBe("/cases?import=csv");
     expect(screen.getByRole("link", { name: /完整备份与恢复/ }).getAttribute("href")).toBe("/settings/data");
     expect(screen.queryByRole("img", { name: /72/ })).toBeNull();
@@ -143,6 +167,7 @@ describe("DashboardPage", () => {
     rememberReading(original);
     const saved = JSON.parse(window.sessionStorage.getItem(READING_NAVIGATION_STORAGE_KEY)!);
     saved.selection = { topic: "summary", year: selectedYear, branchId: "locked" };
+    saved.presentation.range = "year";
     window.sessionStorage.setItem(READING_NAVIGATION_STORAGE_KEY, JSON.stringify(saved));
     const build = vi.spyOn(mainRouteModule, "buildMainRouteReading");
     const navigate = vi.spyOn(routerModule, "navigate").mockImplementation(() => {});
@@ -155,6 +180,10 @@ describe("DashboardPage", () => {
       return { ...preparation, all };
     });
     render(<DashboardPage />);
+    await screen.findByRole("heading", { name: `${selectedYear}年的解读` }, { timeout: 45_000 });
+    const topics = document.querySelector(".reading-annual-domains")!;
+    expect([...topics.querySelectorAll("strong")].map(item => item.textContent)).toEqual(["工作", "收入", "感情"]);
+    fireEvent.change(screen.getByLabelText("查看范围"), { target: { value: "three_years" } });
     const action = await screen.findByRole("button", { name: new RegExp(`看 ${selectedYear} 年重点`) }, { timeout: 45_000 });
     const input = build.mock.calls.at(-1)![0];
     const result = build.mock.results.at(-1)!.value as mainRouteModule.MainRouteReading;
@@ -176,9 +205,10 @@ describe("DashboardPage", () => {
         && item.scope.startInstant === first.startInstant && item.scope.endExclusiveInstant === first.endExclusiveInstant
         && item.scope.branchId === first.branchId && item.origin === "calculated").map(readAnnualLifeHeading).filter(Boolean);
       expect(actualHeadings.length).toBeGreaterThan(0);
+      const overview = (card.querySelector("h2")?.textContent ?? "") + card.querySelector(".reading-main-route-summary")!.textContent;
       for (const heading of actualHeadings) {
         const originalOrDated = heading!.replace(/^工作上，这段时间/u, "工作上");
-        expect(card.querySelector(".reading-main-route-summary")!.textContent).toContain(originalOrDated);
+        expect(overview).toContain(originalOrDated);
       }
       expect(result.summary[0]).not.toMatch(/月起，工作上，这段时间/u);
       expect(result.summary.join(" ")).not.toMatch(/收入(?:阻力|压力)|感情(?:看不清|信息不足)/);
@@ -241,7 +271,7 @@ describe("DashboardPage", () => {
     if (reason === "malformed") window.sessionStorage.setItem(READING_NAVIGATION_STORAGE_KEY, "not-json");
     render(<DashboardPage />);
 
-    const selected = await screen.findByRole("region", { name: "继续上次的阅读" });
+    const selected = await screen.findByRole("region", { name: "继续上次的阅读" }, { timeout: 8_000 });
     expect(within(selected).getByText(/上次阅读的资料已不可用/)).toBeTruthy();
     expect(within(selected).getByRole("link", { name: "打开我的报告" }).getAttribute("href")).toBe("/reports");
     expect(screen.queryByRole("link", { name: "继续阅读这份解读" })).toBeNull();
@@ -294,7 +324,8 @@ describe("DashboardPage", () => {
     expect(screen.getByRole("link", { name: "用我的出生资料" }).getAttribute("href")).toBe("/new");
     expect(screen.getByRole("link", { name: /CSV/ }).closest("details")!.open).toBe(false);
     expect(start.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(screen.getByText("资料管理与专业工具"));
+    expect(screen.getByText("保存的研究筛选条件").closest("details")).toHaveProperty("open", false);
+    fireEvent.click(screen.getByText("更多工具"));
     expect(screen.getByRole("link", { name: /CSV 批量导入/ }).getAttribute("href")).toBe("/cases?import=csv");
     expect(screen.getByRole("link", { name: /CSV/ }).closest("details")!.open).toBe(true);
     expect(await screen.findByText("在专业研究检索中保存常用条件后，会出现在这里。")).toBeTruthy();

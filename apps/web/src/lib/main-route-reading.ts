@@ -6,7 +6,8 @@ import { buildReadingTimeline, type LocalReadingTimeline, type ReadingTimelineBr
 import { plainYearPeriods, plainYearTopic } from "./plain-year-overview";
 import { readingDirectionLabel, readAnnualLifeHeading, validateReadingExplanationIndex, type ReadingExplanationIndex } from "./reading-explanation-index";
 
-export const MAIN_ROUTE_READING_VERSION = "hakimi.main-route-reading/0.2.2" as const;
+export const MAIN_ROUTE_READING_VERSION = "hakimi.main-route-reading/0.2.3" as const;
+export const annualDomains = ["career", "wealth", "relationship"] as const;
 export type MainRouteRange = "year" | "three_years" | "ten_years";
 export type MainRouteState = "favorable" | "opportunity" | "caution" | "mixed" | "theme" | "unclear";
 export interface MainRouteTarget { year: number; branchId: ReadingTimelineBranchId; startInstant: string; endExclusiveInstant: string }
@@ -234,6 +235,42 @@ function firstPeriodSummary(notes: MainRouteDomainNote[], first: MainRouteStage,
   return lines;
 }
 
+// Freeze what the reader sees. A year can have two different interpretations
+// on either side of a handover, even when its overall direction is unchanged.
+function annualSummary(notes: MainRouteDomainNote[], index: ReadingExplanationIndex, year: LocalAnnualOutlook["years"][number],
+  branch: ReadingTimelineBranchId): string[] {
+  const conclusions = new Map(index.conclusions.map(item => [item.stableId, item]));
+  const periods = year.judgmentSegments.filter(segment => segment.branchId === branch)
+    .sort((a, b) => a.startInstant.localeCompare(b.startInstant));
+  const commonNames: Record<string, string> = { 事业: "工作", 财运: "收入", 感情: "感情" };
+  return annualDomains.map(domain => {
+    const matching = notes.filter(note => note.domain === domain && note.target.year === year.year);
+    const name = matching.length ? conclusions.get(matching[0]!.conclusionId)?.label.split(" · ") : undefined;
+    const label = name?.length === 2 ? commonNames[name[1]!] ?? name[1]!
+      : { career: "工作", wealth: "收入", relationship: "感情" }[domain];
+    const passages = periods.map(period => {
+      const note = matching.find(item => item.target.startInstant === period.startInstant && item.target.endExclusiveInstant === period.endExclusiveInstant);
+      const item = note && conclusions.get(note.conclusionId);
+      let line = item && readAnnualLifeHeading(item);
+      if (!line && item?.domain === "career" && item.label === `${year.year}年 · 事业`) {
+        if (item.direction === "favorable") line = "工作上的事比较好推进。";
+        if (item.direction === "pressured") line = "工作上的事办起来可能比较费劲。";
+      }
+      // Older sources may have only a detailed paragraph. Its full wording
+      // stays available in the topic; a clipped half-sentence can lose a condition.
+      const shortOriginal = item && item.text.length <= 90 && !/[\r\n]|(?:透干|藏干|日主|用神|食伤|格局|收入压力)/u.test(item.text) ? item.text : "";
+      return { start: period.startInstant, text: line || shortOriginal || (item ? "这段的详细解读见原文。" : "这段时间暂无解读。") };
+    });
+    const different = unique(passages.map(item => item.text)).length > 1;
+    const lines = passages.filter((item, i) => i === 0 || item.text !== passages[i - 1]!.text).map(item => {
+      if (!different) return item.text;
+      const start = new Date(Date.parse(item.start) + 8 * 3_600_000);
+      return `${start.getUTCMonth() + 1}月${start.getUTCDate()}日起，${item.text}`;
+    });
+    return label + "：" + (lines.join("\n") || "这年暂无解读。");
+  });
+}
+
 export function buildMainRouteReading(input: MainRouteReadingInput): MainRouteReading {
   const { revision, timeline: supplied } = input;
   const annual = input.annual ? orderedAnnual(input.annual) : null;
@@ -332,7 +369,8 @@ export function buildMainRouteReading(input: MainRouteReadingInput): MainRouteRe
     }
     headline = differenceYear === null ? "资料方向尚未确定，请先选择要查看的假设。" : `从${differenceYear}年起，不同资料假设的主判断出现分歧。`;
   }
-  const summary = first ? firstPeriodSummary(notes, first, firstYear!, input.explanationIndex)
+  const summary = first && mode === "year" && input.explanationIndex ? annualSummary(notes, input.explanationIndex, firstYear!, chosen!)
+    : first ? firstPeriodSummary(notes, first, firstYear!, input.explanationIndex)
     : [chosen === null ? unresolvedDirectionReason(revision) : "请选择已有年度结果的年份。"];
   const conditionPlain = plainKeyCondition(firstSource, keyCondition) ?? (keyCondition && first
     ? firstSource?.conflicts.includes(keyCondition) ? "几种判断给出的方向有出入。这段时间会怎样发展，还要看哪一项条件能落实。"

@@ -48,12 +48,7 @@ async function waitForReady() {
   while (pendingMonths.size) await act(async () => { await Promise.allSettled([...pendingMonths]); });
   await waitFor(() => expect(scopeButton()?.disabled).toBe(false), { timeout: 30_000 });
 }
-async function beginConfirmation() {
-  await waitForReady();
-  fireEvent.click(scopeButton());
-  expect(screen.getByRole("heading", { name: "要保存这段解读吗？" })).toBeTruthy();
-}
-function confirm() { fireEvent.click(screen.getByRole("button", { name: "确认保存这段解读" })); }
+function save() { fireEvent.click(scopeButton()); }
 const expectNoFullPreparation = () => {
   expect(preparations.length).toBeGreaterThan(0);
   for (const preparation of preparations) expect(preparation.all).not.toHaveBeenCalled();
@@ -115,9 +110,9 @@ it("saves the actually selected year/domain through real controls and codec with
   await waitForReady();
   fireEvent.click(screen.getByRole("button", { name: "收入与开支" }));
   fireEvent.change(screen.getByLabelText("年份"), { target: { value: "2030" } });
-  await beginConfirmation();
-  expect(document.querySelector(".reading-scope-confirmation")?.textContent).toContain("2030");
-  confirm();
+  await waitForReady();
+  expect(scopeButton().textContent).toContain("2030");
+  save();
   await waitFor(() => expect(getResearchJournalMutationSnapshot().status).not.toBe("writing"), { timeout: 30_000 });
   expect(document.querySelector(".reading-scoped-save")?.textContent ?? "").not.toContain("本次没有保存");
   await screen.findByRole("link", { name: "打开刚保存的原文" }, { timeout: 30_000 });
@@ -132,13 +127,10 @@ it("saves the actually selected year/domain through real controls and codec with
   expect(getResearchJournalMutationSnapshot().status).toBe("idle");
 }, 60_000);
 
-it("cancels before confirmation without building or writing a report", async () => {
+it("browses without saving until the reader chooses save", async () => {
   const build = vi.spyOn(scopedModule, "buildScopedReadingReport");
   render(<LocalReadingContainer {...propsFor(revisionA)} />);
-  await beginConfirmation();
-  fireEvent.click(screen.getByRole("button", { name: "取消" }));
-  expect(screen.queryByRole("heading", { name: "要保存这段解读吗？" })).toBeNull();
-  expect(screen.getByText(/已取消，本次未保存/)).toBeTruthy();
+  await waitForReady();
   expect(build).not.toHaveBeenCalled();
   expect(researchRepository.createResearchNote).not.toHaveBeenCalled();
   expect(await repository.listResearchNotesByCase(revisionA.caseId)).toHaveLength(0);
@@ -175,14 +167,14 @@ it("saves only the opened month's exact conclusion through the real detail actio
     expect(conclusionId).toContain("/month:locked:2030:");
     fireEvent.click(article.querySelector<HTMLButtonElement>(".reading-text-button")!);
     expect((screen.getByLabelText("月份与领域") as HTMLSelectElement).value).toBe("");
-    await beginConfirmation();
-    const confirmationButton = screen.getByRole<HTMLButtonElement>("button", { name: "确认保存这段解读" });
-    expect(confirmationButton.disabled, document.querySelector(".reading-scoped-save")?.textContent ?? "missing scope action").toBe(false);
+    await waitForReady();
+    const saveButton = scopeButton();
+    expect(saveButton.disabled, document.querySelector(".reading-scoped-save")?.textContent ?? "missing scope action").toBe(false);
     // A verified write refreshes context/personal reading and prepares this year
     // again. Hold only publication of that real result so the two completion
     // phases cannot be confused with an initially idle mutation coordinator.
     beforeMonthPublication = async year => { refreshMonthYears.push(year); await publishMonths.promise; };
-    confirm();
+    save();
     expect(getResearchJournalMutationSnapshot().status).toBe("writing");
     await waitFor(() => {
       expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
@@ -198,7 +190,7 @@ it("saves only the opened month's exact conclusion through the real detail actio
     expect(saveTimings[0]!.snapshot().stages.find(stage => stage.stage === "page_refresh")?.status).toBe("running");
     const savedLink = within(document.querySelector<HTMLElement>(".reading-scoped-save")!).getByRole("link", { name: "打开刚保存的原文" });
     expect(savedLink.getAttribute("href")).toBe(`/reports?case=${revisionA.caseId}&report=${savedRecord!.id}`);
-    expect(document.querySelector(".reading-scoped-save")?.textContent).toContain("正在更新本页，已保存的报告现在就能打开");
+    expect(document.querySelector(".reading-scoped-save")?.textContent).toContain("正在更新本页。");
     expect(build).toHaveBeenCalledTimes(1);
     const request = build.mock.calls[0]![0];
     const original = queryReadingExplanation(request.index, request.query).conclusions;
@@ -234,10 +226,10 @@ it("saves only the opened month's exact conclusion through the real detail actio
 }, 60_000);
 it("keeps a verified report accessible after derived refresh fails and retries only the refresh", async () => {
   render(<LocalReadingContainer {...propsFor(revisionA)} />);
-  await beginConfirmation();
+  await waitForReady();
   let failRefresh = true;
   beforeMonthPublication = async () => { if (failRefresh) throw new Error("synthetic page-only publication failure"); };
-  confirm();
+  save();
   const action = () => within(document.querySelector<HTMLElement>(".reading-scoped-save")!);
   await waitFor(() => expect(action().getByRole("button", { name: "只重试本页更新" })).toBeTruthy(), { timeout: 30_000 });
   const notes = await repository.listResearchNotesByCase(revisionA.caseId);
@@ -272,7 +264,7 @@ it("does not publish an old person's verified save after switching people during
   });
   const view = render(<LocalReadingContainer {...propsFor(revisionA)} />);
   try {
-    await beginConfirmation(); confirm();
+    await waitForReady(); save();
     await act(async () => { await entered.promise; });
     expect(screen.queryByRole("link", { name: "打开刚保存的原文" })).toBeNull();
     view.rerender(<LocalReadingContainer {...propsFor(revisionB)} />);
@@ -280,7 +272,7 @@ it("does not publish an old person's verified save after switching people during
     await waitForReady();
     expect(screen.getByTestId("current-revision").textContent).toBe(revisionB.id);
     expect(screen.queryByRole("link", { name: "打开刚保存的原文" })).toBeNull();
-    expect(document.querySelector(".reading-scoped-save")?.textContent).not.toContain("已存到「我的报告」");
+    expect(document.querySelector(".reading-scoped-save")?.textContent).not.toContain("已保存到「我的报告」");
     expect(await repository.listResearchNotesByCase(revisionA.caseId)).toHaveLength(1);
     expect(await repository.listResearchNotesByCase(revisionB.caseId)).toHaveLength(0);
     expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
@@ -293,7 +285,7 @@ it.each(["year", "topic", "revision", "cancel"] as const)("does not write when %
     entered.resolve(); await gate.promise; return original(...args);
   });
   const view = render(<LocalReadingContainer {...propsFor(revisionA)} />);
-  await beginConfirmation(); confirm();
+  await waitForReady(); save();
   await act(async () => { await entered.promise; });
   if (action === "year") fireEvent.change(screen.getByLabelText("年份"), { target: { value: "2030" } });
   if (action === "topic") fireEvent.click(screen.getByRole("button", { name: "事业发展" }));
@@ -314,7 +306,7 @@ it.each(["year", "topic", "revision", "cancel"] as const)("does not write when %
     entered.resolve(); await gate.promise; return original(...args);
   });
   const view = render(<LocalReadingContainer {...propsFor(revisionA)} />);
-  await beginConfirmation(); confirm();
+  await waitForReady(); save();
   await act(async () => { await entered.promise; });
   if (action === "year") fireEvent.change(screen.getByLabelText("年份"), { target: { value: "2030" } });
   if (action === "topic") fireEvent.click(screen.getByRole("button", { name: "事业发展" }));
@@ -340,13 +332,12 @@ it.each(["write-then-throw", "different-readback"] as const)("locks an uncertain
     return wrote ? notes.map(note => ({ ...note, body: "synthetic different returned body" })) : notes;
   });
   render(<LocalReadingContainer {...propsFor(revisionA)} />);
-  await beginConfirmation(); confirm();
+  await waitForReady(); save();
   await waitFor(() => expect(getResearchJournalMutationSnapshot().status).toBe("call_unknown"), { timeout: 30_000 });
   expect(await repository.listResearchNotesByCase(revisionA.caseId)).toHaveLength(1);
   await waitFor(() => expect(scopeButton()?.disabled).toBe(true), { timeout: 30_000 });
   expect(scopeButton().textContent).toBe("保存结果待核对");
   fireEvent.click(scopeButton());
-  fireEvent.click(screen.getByRole("button", { name: "确认保存这段解读" }));
   expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("link", { name: "打开刚保存的原文" })).toBeNull();
   expect(getResearchJournalMutationSnapshot().issue?.phase).toBe(scenario === "write-then-throw" ? "call_unknown" : "returned_unreconciled");

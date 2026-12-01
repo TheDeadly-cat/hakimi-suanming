@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { MainRouteReadingReport } from "../lib/main-route-reading-report";
 import type { ReadingConclusion, ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { formatDateTime } from "../lib/format";
@@ -52,36 +52,40 @@ function SavedConclusion({ conclusion, index }: { conclusion: ReadingConclusion;
 }
 
 /** This view has no live revision or model-builder dependency. */
-export function ReadingSavedMainRoute({ report }: { report: MainRouteReadingReport }) {
+export function ReadingSavedMainRoute({ report, exportActions }: { report: MainRouteReadingReport; exportActions?: ReactNode }) {
   const model = report.model;
-  const plainFirst = (model.version === "hakimi.main-route-reading/0.2.2" || model.version === "hakimi.main-route-reading/0.2.1") && model.summary.length > 0;
+  const plainFirst = (model.version === "hakimi.main-route-reading/0.2.3" || model.version === "hakimi.main-route-reading/0.2.2" || model.version === "hakimi.main-route-reading/0.2.1") && model.summary.length > 0;
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [rawOpen, setRawOpen] = useState(false);
+  const stages = <ol className="reading-saved-main-route-stages" aria-label="保存时的全部阶段">
+      {model.stages.map(stage => <li key={stage.id} data-state={stage.state}><details>
+        <summary><span>{time(stage.startInstant).slice(0, 10)}—{time(stage.endExclusiveInstant).slice(0, 10)}前</span><strong>{stage.caption}</strong></summary>
+        <p>{stage.headline}</p><p>{stage.summary}</p><p>{stage.topic}</p>
+        {lines(stage.conditions)}
+        <details><summary>这一阶段保存的完整年度范围与依据</summary>
+          <p>{interval(stage.startInstant, stage.endExclusiveInstant)}</p>
+          {stage.yearLinks.map(link => <p key={`${link.year}:${link.startInstant}`}>{link.year}年 · {interval(link.startInstant, link.endExclusiveInstant)}</p>)}
+          {lines(stage.evidence)}<p>来源编号：{stage.sourceIds.join("、")}</p><p>版本：{stage.sourceVersions.join("、")}</p>
+        </details>
+      </details></li>)}
+    </ol>;
   return <section className="reading-saved-main-route" aria-label="保存时的主走势快照" data-main-route-version={model.version}>
-    <p className="reading-saved-main-route-identity"><strong>{report.caseName}</strong><span>{model.range.label}</span><span>{report.scope.branchLabel}</span></p>
-    <h3>{plainFirst ? model.summary[0] : model.headline}</h3>
-    {(plainFirst ? model.summary.slice(1) : model.summary).map((line, index) => <p key={index}>{line}</p>)}
-    <p>{formatDateTime(report.createdAt)} 保存。以下是当时的解读，不会按当前规则重算。</p>
+    {model.range.mode !== "year" && <h3>{plainFirst ? model.summary[0] : model.headline}</h3>}
+    {(model.range.mode !== "year" && plainFirst ? model.summary.slice(1) : model.summary).map((line, index) => <p key={index}>{line}</p>)}
     {model.assumption ? <p>{model.assumption}</p> : null}
     {model.range.coverageNote ? <p>{model.range.coverageNote}</p> : null}
+    {model.gaps.some(gap => gap.kind !== "missing_background") ? <p>有些时段没有可读的解读，具体日期见下方“更多”。</p> : null}
+    {model.range.mode !== "year" ? stages : null}
+    <details className="reading-saved-more"><summary>更多</summary>
+    {exportActions}
+    <p>{formatDateTime(report.createdAt)} 保存。以下是当时的解读，不会按当前规则重算。</p>
     {model.keyCondition ? <div className="reading-saved-main-route-condition"><p><strong>保存时的关键条件：</strong>{model.keyConditionPlain ?? model.keyCondition}</p>
       {model.keyConditionPlain !== null && model.keyConditionPlain !== model.keyCondition
         ? <details><summary>查看保存时的关键条件原句</summary><p>{model.keyCondition}</p></details> : null}
     </div> : null}
 
     {plainFirst ? <details><summary>{model.range.label}的综合判断</summary><p>{model.headline}</p></details> : null}
-    <h4>保存时的全部阶段</h4>
-    <ol className="reading-saved-main-route-stages" aria-label="保存时的全部阶段">
-      {model.stages.map(stage => <li key={stage.id} data-state={stage.state}><details>
-        <summary><span>{interval(stage.startInstant, stage.endExclusiveInstant)}</span><strong>{stage.caption}</strong></summary>
-        <p>{stage.headline}</p><p>{stage.summary}</p><p>{stage.topic}</p>
-        {lines(stage.conditions)}
-        <details><summary>这一阶段保存的完整年度范围与依据</summary>
-          {stage.yearLinks.map(link => <p key={`${link.year}:${link.startInstant}`}>{link.year}年 · {interval(link.startInstant, link.endExclusiveInstant)}</p>)}
-          {lines(stage.evidence)}<p>来源编号：{stage.sourceIds.join("、")}</p><p>版本：{stage.sourceVersions.join("、")}</p>
-        </details>
-      </details></li>)}
-    </ol>
+    {model.range.mode === "year" ? stages : null}
 
     <h4>保存时的转折</h4>
     {model.nextTurningPoint ? <p><strong>下一转折：</strong>{time(model.nextTurningPoint.atInstant)}（北京时间） · {model.nextTurningPoint.headline}</p>
@@ -126,6 +130,6 @@ export function ReadingSavedMainRoute({ report }: { report: MainRouteReadingRepo
       <p>所选范围：{report.scope.requestedStartYear}—{report.scope.requestedEndYear}年；实际覆盖：{report.scope.startYear}—{report.scope.endYear}年。</p>
       <p>分支：{report.scope.branchLabel}；修订：{report.source.revisionId}；快照：{report.reportId}。</p>
       <p>保存成功不改变当时的来源权限或专家审阅状态。</p>
-    </details>
+    </details></details>
   </section>;
 }

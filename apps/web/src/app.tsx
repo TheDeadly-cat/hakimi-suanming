@@ -127,9 +127,11 @@ function resolvePage(pathname: string, bootPending: boolean) {
   return <NotFoundPage />;
 }
 
+const readerTitles = new Set(["首页", "填出生资料", "示例解读", "我的报告", "我的解读"]);
+
 function resolvePageTitle(pathname: string, search: string): string {
-  if (pathname === "/") return "工作台";
-  if (pathname === "/new") return "新建排盘";
+  if (pathname === "/") return "首页";
+  if (pathname === "/new") return "填出生资料";
   if (pathname === "/example") return "示例解读";
   if (pathname === "/cases/research") return "专业研究检索";
   if (pathname === "/cases") return "案例库";
@@ -154,7 +156,7 @@ function resolvePageTitle(pathname: string, search: string): string {
   if (CASE_PROFILE_ROUTE.test(pathname)) return "个人档案";
   if (CASE_REVISION_ROUTE.test(pathname)) {
     const view = new URLSearchParams(search).get("view");
-    if (view === "reading" || !search || search === "?") return "本盘判断";
+    if (view === "reading" || !search || search === "?") return "我的解读";
     if (view === "overview") return "命盘概览";
     if (view === "transit") return "命盘运限";
     if (view === "research") return "命盘研读";
@@ -332,7 +334,7 @@ export function App({
     : resolvePageTitle(location.pathname, location.search);
 
   useEffect(() => {
-    document.title = `${pageTitle} · 哈基米八字研究台`;
+    document.title = `${pageTitle} · ${readerTitles.has(pageTitle) ? "哈基米八字" : "哈基米八字研究台"}`;
   }, [pageTitle]);
 
   if (effectiveBootFailure) {

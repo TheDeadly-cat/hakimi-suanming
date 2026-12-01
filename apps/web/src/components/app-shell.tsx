@@ -193,20 +193,17 @@ function Brand({ reading = false }: { reading?: boolean }) {
 }
 
 function ReadingSidebar({ pathname }: { pathname: string }) {
-  const chartPath = CASE_REVISION_ROUTE.test(pathname);
   return <aside className="reading-sidebar" aria-label="命盘侧栏">
     <AppLink href="/" className="brand" aria-label="哈基米八字首页">
       <img src="/brand-mark.svg" alt="" width="44" height="44" /><span><strong>哈基米</strong><small>八字</small></span>
     </AppLink>
     <nav aria-label="主导航">
       <AppLink href="/" aria-current={pathname === "/" ? "page" : undefined}><LayoutDashboard aria-hidden="true" />首页</AppLink>
-      <AppLink href="/knowledge" aria-current={pathname === "/knowledge" ? "page" : undefined}><BookOpenText aria-hidden="true" />学习</AppLink>
-      <AppLink href="/new" className={pathname === "/new" ? "is-active" : undefined} aria-current={pathname === "/new" ? "page" : undefined}><Plus aria-hidden="true" />新建排盘</AppLink>
-      <AppLink href="/cases" className={chartPath || pathname === "/cases" ? "is-active" : undefined} aria-current={pathname === "/cases" ? "page" : undefined}><Database aria-hidden="true" />我的命盘</AppLink>
+      <AppLink href="/new" className={pathname === "/new" ? "is-active" : undefined} aria-current={pathname === "/new" ? "page" : undefined}><Plus aria-hidden="true" />填出生资料</AppLink>
       <AppLink href="/reports" className={pathname === "/reports" ? "is-active" : undefined} aria-current={pathname === "/reports" ? "page" : undefined}><FileText aria-hidden="true" />我的报告</AppLink>
+      <AppLink href="/knowledge" aria-current={pathname === "/knowledge" ? "page" : undefined}><BookOpenText aria-hidden="true" />学习</AppLink>
     </nav>
     <div className="reading-sidebar-bottom"><img src={readingMountainsUrl} alt="" aria-hidden="true" />
-      <p>知命而行<br />自在生活</p>
       <AppLink href="/settings" aria-current={pathname === "/settings" ? "page" : undefined}><Settings aria-hidden="true" />我的</AppLink>
     </div>
   </aside>;

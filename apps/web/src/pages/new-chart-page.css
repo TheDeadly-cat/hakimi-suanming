@@ -1585,3 +1585,12 @@
 .page--wizard[data-presentation="simple"] .section-intro { padding-bottom: 12px; margin-bottom: 18px; }
 .page--wizard[data-presentation="simple"] .section-intro h2 { font-size: clamp(23px, 2.4vw, 29px); }
 .page--wizard[data-presentation="simple"] .form-section { padding-top: 22px; }
+.page--wizard[data-presentation="simple"] .section-intro h1 { margin: 0 0 10px; font-size: clamp(26px, 3vw, 36px); line-height: 1.3; }
+.page--wizard[data-presentation="simple"] .birth-review-summary { font-size: 1.2rem; color: var(--ink-850); }
+.birth-review-ready { font-size: 1rem; color: var(--jade-700); }
+.page--wizard[data-presentation="simple"] .review-section { min-height: 0; }
+.wizard-extra-options { border-top: 1px solid var(--line-200); margin-block: 16px; }
+.wizard-extra-options > summary, .wizard-city-manual > summary { padding-block: 11px; min-height: 44px; cursor: pointer; color: var(--jade-700); }
+.birth-city-matches { list-style: none; padding: 0; margin: 0; }
+.birth-city-matches button { border: 0; border-bottom: 1px solid var(--line-200); color: var(--jade-700); background: var(--paper-raised); text-align: left; padding: 8px; min-height: 44px; width: 100%; font: inherit; cursor: pointer; }
+.wizard-city-manual .field { margin-block: 10px; }

@@ -84,6 +84,39 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
       .catch((reason) => { if (current) setDecodeError({ body: record.body, recordIdentity, message: reason instanceof Error ? reason.message : "解读暂未打开，原记录仍保留。" }); });
     return () => { current = false; };
   }, [open, packed, requiresDecode, allowBundle, record.body, recordIdentity, record.caseId, record.anchor, record.createdAt, scopedTag, mainRouteTag, text]);
+  const exportActions = !open ? null : mainRoute ? <div className="reading-report-export-actions">
+      <button type="button" className="text-button" onClick={() => setArtifact({
+        blob: new Blob([mainRoute.reading], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-main-route-reading-${mainRoute.reportId}.md`,
+        title: "已保存的主走势阅读稿", description: `${mainRoute.caseName} · ${mainRoute.scope.title}`, sharePolicy: "blocked_sensitive"
+      })}>导出这份主走势阅读稿</button>
+      <button type="button" className="text-button" onClick={() => setArtifact({
+        blob: new Blob([text!], { type: "text/plain;charset=utf-8" }), filename: `hakimi-main-route-report-${mainRoute.reportId}.txt`,
+        title: "已保存主走势的完整内容", description: "逐字保留保存时的主句、全部阶段、转折、条件、缺口、原年度与领域依据和版本。", sharePolicy: "blocked_sensitive"
+      })}>导出这条主走势的全部内容</button>
+    </div> : scoped ? <div className="reading-report-export-actions">
+      <button type="button" className="text-button" onClick={() => setArtifact({
+        blob: new Blob([scoped.reading], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-scoped-reading-${scoped.reportId}.md`,
+        title: "已保存的范围阅读稿", description: scoped.scope.title, sharePolicy: "blocked_sensitive"
+      })}>导出这份范围阅读稿</button>
+      <button type="button" className="text-button" onClick={() => setArtifact({
+        blob: new Blob([text!], { type: "text/plain;charset=utf-8" }), filename: `hakimi-scoped-report-${scoped.reportId}.txt`,
+        title: "已保存范围的完整原文与依据", description: "保留保存时的范围、白话、原结论、条件、来源与版本。", sharePolicy: "blocked_sensitive"
+      })}>导出这个范围的全部内容</button>
+    </div> : bundle ? <div className="reading-report-export-actions">
+      <button type="button" className="text-button" onClick={() => setArtifact({
+        blob: new Blob([bundle.reading], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-saved-report-${record.id}-v${record.editVersion}.md`,
+        title: "已保存的通读报告", description: `${formatDateTime(record.createdAt)}保存的阅读稿，使用当时的结论与版本。`, sharePolicy: "blocked_sensitive"
+      })}>导出这份通读报告</button>
+      <button type="button" className="text-button" onClick={() => setArtifact({
+        blob: new Blob([bundle.archive], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-saved-reading-${record.id}-v${record.editVersion}.md`,
+        title: "已保存的完整档案", description: "包含当时完整原文、条件、来源与版本，按保存时的文字导出。", sharePolicy: "blocked_sensitive"
+      })}>导出这份完整档案</button>
+    </div> : text !== null ? <button type="button" className="text-button" onClick={() => setArtifact({
+      blob: new Blob([text], { type: "text/markdown;charset=utf-8" }),
+      filename: `hakimi-saved-reading-${record.id}-v${record.editVersion}.md`,
+      title: context ? "已保存的阅读背景" : reviewRecord ? "已保存的追加复核" : feedback ? "已保存的用户反馈" : "已保存的原始解读",
+      description: `${formatDateTime(record.createdAt)}保存的原文，使用当时的结论与版本。`, sharePolicy: "blocked_sensitive"
+    })}>导出这份原始记录</button> : null;
   return <><details className="reading-saved-record" data-report-id={record.id} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}><summary>
     <strong>{mainRouteIdentity || mainRoute ? mainRoute
       ? mainRouteLibraryTitle(mainRoute.caseName, mainRoute.scope.title)
@@ -95,54 +128,25 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
     <time dateTime={record.createdAt}>{formatDateTime(record.createdAt)}</time></summary>
     {open && text === null && !error ? <p role="status">正在打开保存的报告…</p> : null}
     {open && error ? <p role="alert">{error}</p> : null}
-    {open && mainRoute ? <div className="reading-report-export-actions">
-      <button type="button" className="text-button" onClick={() => setArtifact({
-        blob: new Blob([mainRoute.reading], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-main-route-reading-${mainRoute.reportId}.md`,
-        title: "已保存的主走势阅读稿", description: `${mainRoute.caseName} · ${mainRoute.scope.title}`, sharePolicy: "blocked_sensitive"
-      })}>导出这份主走势阅读稿</button>
-      <button type="button" className="text-button" onClick={() => setArtifact({
-        blob: new Blob([text!], { type: "text/plain;charset=utf-8" }), filename: `hakimi-main-route-report-${mainRoute.reportId}.txt`,
-        title: "已保存主走势的完整内容", description: "逐字保留保存时的主句、全部阶段、转折、条件、缺口、原年度与领域依据和版本。", sharePolicy: "blocked_sensitive"
-      })}>导出这条主走势的全部内容</button>
-    </div> : open && scoped ? <div className="reading-report-export-actions">
-      <button type="button" className="text-button" onClick={() => setArtifact({
-        blob: new Blob([scoped.reading], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-scoped-reading-${scoped.reportId}.md`,
-        title: "已保存的范围阅读稿", description: scoped.scope.title, sharePolicy: "blocked_sensitive"
-      })}>导出这份范围阅读稿</button>
-      <button type="button" className="text-button" onClick={() => setArtifact({
-        blob: new Blob([text!], { type: "text/plain;charset=utf-8" }), filename: `hakimi-scoped-report-${scoped.reportId}.txt`,
-        title: "已保存范围的完整原文与依据", description: "保留保存时的范围、白话、原结论、条件、来源与版本。", sharePolicy: "blocked_sensitive"
-      })}>导出这个范围的全部内容</button>
-    </div> : open && bundle ? <div className="reading-report-export-actions">
-      <button type="button" className="text-button" onClick={() => setArtifact({
-        blob: new Blob([bundle.reading], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-saved-report-${record.id}-v${record.editVersion}.md`,
-        title: "已保存的通读报告", description: `${formatDateTime(record.createdAt)}保存的阅读稿，使用当时的结论与版本。`, sharePolicy: "blocked_sensitive"
-      })}>导出这份通读报告</button>
-      <button type="button" className="text-button" onClick={() => setArtifact({
-        blob: new Blob([bundle.archive], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-saved-reading-${record.id}-v${record.editVersion}.md`,
-        title: "已保存的完整档案", description: "包含当时完整原文、条件、来源与版本，按保存时的文字导出。", sharePolicy: "blocked_sensitive"
-      })}>导出这份完整档案</button>
-    </div> : open && text !== null ? <button type="button" className="text-button" onClick={() => setArtifact({
-      blob: new Blob([text], { type: "text/markdown;charset=utf-8" }),
-      filename: `hakimi-saved-reading-${record.id}-v${record.editVersion}.md`,
-      title: context ? "已保存的阅读背景" : reviewRecord ? "已保存的追加复核" : feedback ? "已保存的用户反馈" : "已保存的原始解读",
-      description: `${formatDateTime(record.createdAt)}保存的原文，使用当时的结论与版本。`, sharePolicy: "blocked_sensitive"
-    })}>导出这份原始记录</button> : null}
+    {open && !mainRoute && !scoped && !bundle ? exportActions : null}
     {open && reviewRecord && parsedFeedback?.kind !== "review" ? <p role="alert">复核记录格式已变化，关联暂未确认；原始正文仍可查看与导出。</p> : null}
     {open && feedback && !reviewRecord ? <ReadingFeedbackReview record={record} records={relatedRecords} onAppendReview={onAppendReview}
       onExportThread={(body) => setArtifact({ blob: new Blob([body], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-feedback-review-${record.id}.md`,
         title: "反馈与追加复核", description: "包含原反馈及按顺序追加的个人复核原文。", sharePolicy: "blocked_sensitive" })} /> : null}
-    {open && mainRoute ? <ReadingSavedMainRoute report={mainRoute} /> : open && scoped ? <ReadingSavedScope report={scoped} /> : open && bundle ? <>
-      {explanation.error ? <p role="alert">{explanation.error}</p> : explanation.index ? <details className="reading-feedback-original"
+    {open && mainRoute ? <ReadingSavedMainRoute report={mainRoute} exportActions={exportActions} /> : open && scoped ? <ReadingSavedScope report={scoped} exportActions={exportActions} /> : open && bundle ? <>
+      <ReadingReportText text={bundle.reading} />
+      {explanation.error ? <p role="alert">{explanation.error}</p> : null}
+      <details className="reading-saved-more"><summary>更多</summary>
+      {exportActions}
+      {explanation.error ? null : explanation.index ? <details className="reading-feedback-original"
         open={explanationOpen?.body === record.body && explanationOpen.open} onToggle={event => setExplanationOpen({ body: record.body, open: event.currentTarget.open })}>
         <summary>按当时的专题与依据阅读</summary>
         {explanationOpen?.body === record.body && explanationOpen.open ? <ReadingSavedExplanation key={record.body} index={explanation.index}/> : null}
       </details> : <p>这份报告当时没有保存逐条结论与依据索引，以下继续显示当时原文；不使用新版内容倒填。</p>}
-      <ReadingReportText text={bundle.reading} />
       <details open={archiveOpen?.body === record.body && archiveOpen.open} className="reading-feedback-original" onToggle={(event) => setArchiveOpen({ body: record.body, open: event.currentTarget.open })}>
         <summary>查看已保存的完整档案</summary>
         {archiveOpen?.body === record.body && archiveOpen.open ? <pre tabIndex={0} aria-label="已保存完整档案全文">{bundle.archive.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ")}</pre> : null}
-      </details>
+      </details></details>
     </> : text !== null && !bundle && !scoped && !mainRoute ? parsedFeedback?.kind === "feedback" || parsedFeedback?.kind === "review"
       ? <details className="reading-feedback-original"><summary>查看保存原文与来源</summary><pre tabIndex={0} aria-label="已保存记录全文">{text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ")}</pre></details>
       : <pre tabIndex={0} aria-label="已保存记录全文">{text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ")}</pre> : null}

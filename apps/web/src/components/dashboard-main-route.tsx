@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { CaseRecord, RevisionRecord } from "@hakimi/contracts";
 import { buildMainRouteReading } from "../lib/main-route-reading";
 import { readReadingNavigation, readReadingOverviewNavigation, writeReadingNavigation, writeReadingOverviewNavigation,
@@ -16,9 +16,17 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
   const [query, setQuery] = useState(() => readReadingNavigation(index, source.revision));
   const [overview, setOverview] = useState(() => readReadingOverviewNavigation(index, source.revision));
   const [handoffError, setHandoffError] = useState("");
+  const pendingYear = useRef<number | null>(null);
+  useEffect(() => {
+    if (pendingYear.current !== null && pendingYear.current === query.year && index.conclusions.some(item => item.scope.year === query.year)) {
+      writeReadingNavigation(index, source.revision, query);
+      writeReadingOverviewNavigation(index, source.revision, overview);
+      pendingYear.current = null;
+    }
+  }, [index, source.revision, query, overview]);
   const result = useMemo(() => {
     try { return { model: buildMainRouteReading({ revision: source.revision, annual: source.annual, timeline: source.timeline,
-      includeHour: source.includeHour, explanationIndex: index, selectedYear: query.year, range: overview.range,
+      includeHour: source.includeHour, explanationIndex: index, selectedYear: query.year ?? (overview.range === "year" ? new Date().getFullYear() : undefined), range: overview.range,
       branchId: query.branchId === "locked" || query.branchId === "forward" || query.branchId === "backward" ? query.branchId : undefined }), error: null }; }
     catch (reason) { return { model: null, error: safeVisibleErrorMessage(reason, "这份资料的主判断暂时无法核对，请打开原解读。") }; }
   }, [source.revision, source.annual, source.timeline, source.includeHour, index, query.year, query.branchId, overview.range]);
@@ -45,10 +53,19 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
   if (!result.model) return <p role="alert">{result.error}</p>;
   const model = result.model;
   return <div className="reading-explanation-workbench dashboard-main-route-card">
-    <ReadingMainRouteCard model={model} caseName={caseName} range={overview.range} years={source.annual?.years.map(year => year.year) ?? []}
-      editHref={`${href}/revise`}
+    <ReadingMainRouteCard model={model} index={index} caseName={caseName} range={overview.range} years={source.annual?.years.map(year => year.year) ?? []}
+      editHref={`${href}/revise`} canLoadYear
       onRangeChange={range => select({ ...query, topic: "summary" }, { view: "main", range })}
-      onYearChange={year => { select({ topic: "summary", year, branchId: model.selectedBranchId ?? query.branchId }, { view: "main", range: overview.range }); source.onRequestYear(year); }}
+      onYearChange={year => {
+        const next = { topic: "summary" as const, year, branchId: model.selectedBranchId ?? query.branchId };
+        if (source.annual?.years.some(item => item.year === year)) {
+          select(next, { view: "main", range: overview.range });
+        } else {
+          pendingYear.current = year;
+          setQuery(next); setOverview({ view: "main", range: overview.range });
+          source.onRequestYear(year);
+        }
+      }}
       onBranchChange={branchId => select({ ...query, topic: "summary", branchId }, { ...overview, view: "main" })}
       onOpenDomain={(domain, year) => {
         if (!model.selectedBranchId || model.range.requestedStartYear === null) return;
@@ -74,9 +91,19 @@ export function DashboardMainRoute({ caseRecord, revision, href }: { caseRecord:
   return <div className="chart-reading-workbench dashboard-main-route-preview">
     <Suspense fallback={pending}><PreviewSource revision={revision} caseName={caseRecord.alias} readOnly
       onEditBirthData={noAction} onOpenDetails={noAction} onOpenTransit={noAction} onOpenRecords={noAction}
-      renderMainRoutePreview={source => source.error ? <p role="alert">{source.error} 可打开原解读核对。</p>
-        : source.loading || !source.index ? pending
-          : <ReadyMainRoute key={`${revision.caseId}:${revision.id}`} source={source} index={source.index} caseName={caseRecord.alias} href={href} />} />
+      renderMainRoutePreview={source => <DashboardPreview source={source} caseName={caseRecord.alias} href={href} />} />
     </Suspense>
   </div>;
+}
+
+function DashboardPreview({ source, caseName, href }: { source: MainRoutePreviewInput; caseName: string; href: string }) {
+  const previous = useRef<MainRoutePreviewInput | null>(null);
+  const ready = Boolean(source.index && !source.error && !source.loading);
+  useEffect(() => { if (ready) previous.current = source; }, [source, ready]);
+  const shown = ready ? source : previous.current?.revision.id === source.revision.id ? previous.current : null;
+  return <>
+    {source.error ? <p role="alert">{source.error} 可打开原解读核对。</p> : !ready && <p role="status">正在读取{caseName}的解读…</p>}
+    {shown?.index && <div hidden={!ready}><ReadyMainRoute key={`${source.revision.caseId}:${source.revision.id}`}
+      source={shown} index={shown.index} caseName={caseName} href={href} /></div>}
+  </>;
 }

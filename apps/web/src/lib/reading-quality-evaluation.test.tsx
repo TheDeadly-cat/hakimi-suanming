@@ -230,6 +230,7 @@ async function savedExport(fixture: any) {
   page.unmount();
   const saved = render(<ReadingSavedRecord record={record}/>);
   fireEvent.click(saved.container.querySelector("summary")!);
+  fireEvent.click(await screen.findByText("更多", { exact: true }));
   fireEvent.click(await screen.findByRole("button", { name: "导出这份通读报告" }));
   fireEvent.click(screen.getByRole("button", { name: /^下载$/u }));
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));

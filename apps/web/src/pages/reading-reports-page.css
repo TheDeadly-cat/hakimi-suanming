@@ -27,3 +27,11 @@
 .report-library-group a { display: inline-flex; align-items: center; min-height: 44px; gap: 8px; }
 @media(max-width:700px) { .report-library-group { padding: 16px; }.report-library-group header { align-items: start; flex-direction: column; }.report-library-group .reading-saved-record > summary time { display: block; } }
 .report-library-older > summary { cursor: pointer; min-height: 44px; padding: 12px 0; color: #24665b; }
+.report-library-reader { width: min(100%, 960px); margin-inline: auto; }
+.report-library-reader > .reading-saved-record { margin-block: 18px; }
+.report-library-reader > .reading-saved-record > summary { padding-block: 12px; cursor: pointer; }
+.report-library-reader > .reading-saved-record > summary strong { font-size: 1.25rem; margin-right: 1rem; }
+.report-library-reader > .reading-saved-record > summary time { color: #53675d; font-size: .9rem; }
+.report-library-manage { margin-top: 18px; color: #53675d; }
+.report-library-manage summary { width: fit-content; padding-block: 10px; min-height: 44px; cursor: pointer; }
+.report-library-manage button { margin-inline-end: 18px; }

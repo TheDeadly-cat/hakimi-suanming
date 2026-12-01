@@ -8,7 +8,7 @@ import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 // birth input, search questions and selected old reports never enter this store.
 export const READING_NAVIGATION_STORAGE_KEY = "hakimi:reading-navigation:v1";
 // The copy changed in 0.2.0; both editions use the same validated route coordinates.
-export const compatibleReadingPresentation = (value: unknown) => value === MAIN_ROUTE_READING_VERSION || value === "hakimi.main-route-reading/0.2.1" || value === "hakimi.main-route-reading/0.2.0" || value === "hakimi.main-route-reading/0.1.1";
+export const compatibleReadingPresentation = (value: unknown) => value === MAIN_ROUTE_READING_VERSION || value === "hakimi.main-route-reading/0.2.2" || value === "hakimi.main-route-reading/0.2.1" || value === "hakimi.main-route-reading/0.2.0" || value === "hakimi.main-route-reading/0.1.1";
 export interface ReadingOverviewDetail {
   kind: "year" | "stage" | "turn";
   year: number;
@@ -94,7 +94,7 @@ export function writeReadingNavigation(index: ReadingExplanationIndex, revision:
 function validOverview(index: ReadingExplanationIndex, value: unknown, selection: ReadingExplanationQuery): ReadingOverviewNavigation {
   const candidate = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const overview: ReadingOverviewNavigation = { view: candidate.view === "natal" ? "natal" : "main",
-    range: ["year", "three_years", "ten_years"].includes(candidate.range as string) ? candidate.range as ReadingOverviewNavigation["range"] : "three_years" };
+    range: ["year", "three_years", "ten_years"].includes(candidate.range as string) ? candidate.range as ReadingOverviewNavigation["range"] : "year" };
   const from = candidate.fromMain as Partial<NonNullable<ReadingOverviewNavigation["fromMain"]>> | null;
   if (overview.view === "main" && from && (from.domain === "career" || from.domain === "wealth" || from.domain === "relationship")
     && from.domain === selection.topic && typeof from.startYear === "number" && Number.isSafeInteger(from.startYear)
@@ -144,7 +144,7 @@ function validOverview(index: ReadingExplanationIndex, value: unknown, selection
 // Display preferences share the same source identity as the existing reading
 // selection. They contain no report text and never change a saved snapshot.
 export function readReadingOverviewNavigation(index: ReadingExplanationIndex, revision: RevisionRecord): ReadingOverviewNavigation {
-  const fallback: ReadingOverviewNavigation = { view: "main", range: "three_years" };
+  const fallback: ReadingOverviewNavigation = { view: "main", range: "year" };
   try {
     const identity = readingNavigationIdentity(index, revision);
     const raw = window.sessionStorage.getItem(READING_NAVIGATION_STORAGE_KEY);
