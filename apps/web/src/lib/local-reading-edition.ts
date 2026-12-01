@@ -23,6 +23,8 @@ import { buildMonthReadingRhythm, MONTH_READING_RHYTHM_VERSION } from "./local-m
 import { buildBriefReadingReport, type BriefReadingReport } from "./brief-reading-report";
 import { appendReadingExplanationIndex, buildReadingExplanationIndex } from "./reading-explanation-index";
 import { buildReadingRelationshipStarsMarkdown } from "./natal-relationship-stars";
+import { natalPillarsMarkdown } from "./natal-chart-pillars";
+import { natalRelationsMarkdown } from "./natal-chart-relations";
 import { formatTenGodChartReadingMarkdown } from "./ten-god-chart-reading";
 
 import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
@@ -582,6 +584,8 @@ export function buildLocalReadingReport(assessment: BaziPreliminaryAssessment, a
   }));
   if(!brief)return detailed;
   const chartReading = extras.sourceRevision ? [
+    natalPillarsMarkdown(extras.sourceRevision),
+    natalRelationsMarkdown(extras.sourceRevision),
     buildReadingRelationshipStarsMarkdown(extras.sourceRevision),
     formatTenGodChartReadingMarkdown(extras.sourceRevision, extras.comprehensive?.usefulGuidance)
   ].join("\n\n") : "";

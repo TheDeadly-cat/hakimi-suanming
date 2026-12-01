@@ -17,6 +17,7 @@ import { buildMainRouteReading, type MainRouteReading } from "../lib/main-route-
 import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import type { LocalReadingTimeline } from "../lib/local-reading-timeline";
 import { ReadingMainRouteCard } from "./reading-main-route-card";
+import { ReadingAnnualBasis } from "./reading-annual-basis";
 import { ReadingYearPicker } from "./reading-year-picker";
 import { matchesReadingStage } from "../lib/reading-stage-groups";
 import { AppLink } from "../lib/router";
@@ -113,6 +114,7 @@ function AnnualConclusion({ index, item }: { index: ReadingExplanationIndex; ite
     {item.scope.startInstant && Number.isFinite(Date.parse(item.scope.startInstant)) &&
       <p className="reading-explanation-scope">从 {formatTime(item.scope.startInstant).slice(0, 10)} 起的这段时间</p>}
     {condition && <p className="reading-explanation-limit">{condition}</p>}
+    {item.scope.level === "year" && <ReadingAnnualBasis index={index} conclusion={item} />}
     <details><summary>{useOriginalText ? "查看这段的依据" : "读这段的原文与依据"}</summary>
       <p className="reading-explanation-scope">{readingConclusionScopeText(item)}</p>
       {!useOriginalText && <p className="reading-explanation-original">{item.text}</p>}

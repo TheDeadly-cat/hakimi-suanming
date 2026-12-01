@@ -85,6 +85,14 @@ test("从首页示例看日柱带桃花，点开十神看它在这张盘里的�
   await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
   const stars = page.getByRole("button", { name: "桃花与红艳煞", exact: true });
   await expect(stars).toHaveAttribute("aria-expanded", "false");
+  const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  await expect(natal).toContainText("辛巳");
+  await natal.getByRole("button", { name: "四柱、阴阳与五行", exact: true }).click();
+  await expect(natal.getByRole("region", { name: "四柱、阴阳与五行" })).toContainText("日主");
+  await natal.getByRole("button", { name: "干支的合冲刑害", exact: true }).click();
+  const relations = natal.getByRole("region", { name: "干支的合冲刑害" });
+  await expect(relations).toContainText("亥");
+  await expect(relations).toContainText("冲");
   await stars.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("region", { name: "出生盘里的桃花", exact: true })).toContainText("没有见到桃花");
@@ -110,24 +118,57 @@ test("从首页示例看日柱带桃花，点开十神看它在这张盘里的�
   await expect(stars).toHaveAttribute("aria-expanded", "false");
 });
 
-test("当年报告一次保存，重新打开仍有当时的工作、收入和感情原句", async ({ page }) => {
+test("小林三项年度解读各有自己的依据，换年会换到新一年的字", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-15T08:00:00Z"));
+  await page.goto("/example");
+  const reader = page.locator(".reading-main-route");
+  const work = reader.locator("details").filter({ has: page.getByText("看工作依据", { exact: true }) }).first();
+  await work.locator(":scope > summary").click();
+  await expect(work).toContainText(/辛.*阴金/);
+  await expect(work).toContainText(/丙午.*正官/);
+  await reader.getByText("看收入依据", { exact: true }).click();
+  const income = reader.locator("details[open]").filter({ has: page.getByText("看收入依据", { exact: true }) }).first();
+  await expect(income).toContainText(/开销|支出/);
+  await reader.getByText("看感情依据", { exact: true }).click();
+  const relationship = reader.locator("details[open]").filter({ has: page.getByText("看感情依据", { exact: true }) }).first();
+  await expect(relationship).toContainText("夫妻宫");
+  await reader.getByRole("button", { name: "下一年" }).click();
+  await expect(reader.getByRole("heading", { name: "小林的2027年" })).toBeVisible();
+  await reader.getByText("看工作依据", { exact: true }).click();
+  await expect(work).toContainText("丁未");
+  await expect(work).not.toContainText("流年丙午的天干丙");
+});
+
+test("当年报告一次保存，重新打开仍有当时的工作、收入和感情原句及依据", async ({ page }) => {
   await createPerson(page, "小禾", "1995-08-25", true);
   const overview = page.locator(".reading-main-route");
   const year = await overview.getByLabel("起始年份").inputValue();
   const topics = ["工作", "收入", "感情"];
   const reading: string[] = [];
+  const reasons: string[][] = [];
   for (const name of topics) {
     const row = overview.getByRole("button", { name, exact: true });
     const sentence = await row.locator("span").first().innerText();
     await expect(row).toHaveAccessibleDescription(sentence);
     reading.push(sentence);
+    const toggle = overview.getByText(`看${name}依据`, { exact: true });
+    await toggle.click();
+    const paragraphs = toggle.locator("..").locator(":scope > div > p");
+    await expect(paragraphs.first()).toBeVisible();
+    reasons.push(await paragraphs.allTextContents());
+    await toggle.click();
   }
   await overview.getByRole("button", { name: `保存 ${year}年的解读`, exact: true }).click();
   await page.getByRole("link", { name: "打开刚保存的原文" }).click();
   await page.reload();
   const saved = page.getByRole("region", { name: "保存时的主走势快照" });
   await expect(page.locator("article[data-report-id]").getByRole("heading", { level: 1 })).toContainText("小禾");
-  for (const [i, line] of reading.entries()) await expect(saved.getByText(`${topics[i]}：${line}`, { exact: true })).toBeVisible();
+  for (const [i, line] of reading.entries()) {
+    await expect(saved.getByText(`${topics[i]}：${line}`, { exact: true })).toBeVisible();
+    const toggle = saved.getByText(`当时的${topics[i]}依据`, { exact: true });
+    await toggle.click();
+    await expect(toggle.locator("..").locator(":scope > div > p")).toHaveText(reasons[i]!);
+  }
   await expect(page.getByRole("button", { name: /导出/ })).toHaveCount(0);
   await expect(page.locator("article[data-report-id]")).toHaveCount(1);
 });
@@ -157,10 +198,11 @@ test("保存自己的完整报告，重新打开后从目录找到当时的桃�
   await resume.click();
   const nav = next.getByRole("navigation", { name: "通读报告章节" });
   const reader = next.getByRole("article", { name: "已保存的通读报告" });
-  for (const title of ["出生盘里的桃花和红艳", "本盘的十神"]) {
+  for (const title of ["四柱、阴阳与五行", "出生盘里的干支关系", "出生盘里的桃花和红艳", "本盘的十神"]) {
     await nav.getByRole("link", { name: title, exact: true }).click();
     await expect(reader.getByRole("heading", { name: title, exact: true })).toBeFocused();
   }
+  await expect(reader).toContainText("月支申、日支子、时支辰：地支三合");
   for (const line of original.split(/\n+/u).filter(Boolean)) await expect(reader).toContainText(line.trim());
   await expect(reader).toContainText("子中藏癸");
 });

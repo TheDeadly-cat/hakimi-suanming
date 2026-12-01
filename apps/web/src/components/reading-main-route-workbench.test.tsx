@@ -8,12 +8,14 @@ import { WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
 import { buildBaziPreliminaryAssessment } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
 import { buildLocalAnnualOutlook, type LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import { buildReadingTimeline } from "../lib/local-reading-timeline";
+import { buildMainRouteReading } from "../lib/main-route-reading";
 import type { LocalOutlookJudgment } from "../lib/local-outlook-judgment";
 import { READING_EXPLANATION_INDEX_VERSION, unassessedReadingTime, validateReadingExplanationIndex,
   type ReadingConclusion, type ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { READING_NAVIGATION_STORAGE_KEY, writeReadingNavigation, writeReadingOverviewNavigation,
   readReadingOverviewNavigation } from "../lib/reading-navigation-context";
 import { ReadingExplanationWorkbench } from "./reading-explanation-workbench";
+import { ReadingAnnualDomainBasis } from "./reading-annual-basis";
 import { describeScopedReadingScope } from "../lib/scoped-reading-report";
 import { DashboardMainRoute } from "./dashboard-main-route";
 import type { MainRoutePreviewInput } from "./local-reading-container";
@@ -365,6 +367,40 @@ describe("main-route integration in the reading workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: "综合走势" }));
     expect(screen.queryByRole("button", { name: "保存测试范围" })).toBeNull();
     expect(onSelectionChange.mock.lastCall?.[0].isReady).toBe(false);
+  });
+
+  it("keeps annual evidence on the right side of a handover and preserves the older interval's original support", async () => {
+    const source = scenario(parallelAnnual), index = structuredClone(indexFor(source, uncertain));
+    const year = source.years.find(item => item.judgmentSegments.filter(segment => segment.branchId === "backward").length === 2)!;
+    const segments = year.judgmentSegments.filter(segment => segment.branchId === "backward").sort((a, b) => a.startInstant.localeCompare(b.startInstant));
+    for (const item of index.conclusions.filter(item => item.domain === "career" && item.scope.year === year.year)) {
+      const evidence = item.evidence;
+      if (item.scope.branchId !== "backward") evidence.facts = ["另一条假设的依据"];
+      else if (item.scope.startInstant === segments[0]!.startInstant) evidence.facts = ["交运前这一段的依据"];
+      else {
+        evidence.facts = ["同时保留较长期的压力背景，不能只读眼前有利作用。"];
+        evidence.support = ["交运后旧记录的原始依据"];
+      }
+    }
+    expect(index.conclusions.some(item => item.scope.branchId === "forward" && item.evidence.facts.includes("另一条假设的依据"))).toBe(true);
+    const model = buildMainRouteReading({ revision: uncertain, annual: source, selectedYear: year.year,
+      branchId: "backward", range: "year", explanationIndex: index });
+    const view = render(<ReadingAnnualDomainBasis model={model} index={index} domain="career" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByText("看工作依据"));
+    const intervalPanel = (n: number) => within(screen.getByRole("heading", { name: new RegExp(`^${localTime(segments[n]!.startInstant)} 起`) }).parentElement!);
+    expect(intervalPanel(0).getByText("交运前这一段的依据")).toBeTruthy();
+    expect(intervalPanel(1).queryByText("交运前这一段的依据")).toBeNull();
+    expect(intervalPanel(1).getByText("这份报告没有单独记下这句话用到了哪些字。")).toBeTruthy();
+    await user.click(intervalPanel(1).getByText("核对这段原文和出处"));
+    expect(intervalPanel(1).getByText("交运后旧记录的原始依据")).toBeTruthy();
+    expect(intervalPanel(0).queryByText("交运后旧记录的原始依据")).toBeNull();
+    expect(screen.queryByText("另一条假设的依据")).toBeNull();
+    const otherPerson = { ...index, sourceSnapshot: { ...index.sourceSnapshot, caseId: crypto.randomUUID() } };
+    view.rerender(<ReadingAnnualDomainBasis model={model} index={otherPerson} domain="career" />);
+    expect(screen.getAllByText("这份报告没有记下这段的工作依据。")).toHaveLength(2);
+    expect(screen.queryByText("交运前这一段的依据")).toBeNull();
+    expect(screen.queryByText("交运后旧记录的原始依据")).toBeNull();
   });
 
   it("opens both actual intervals of a same-year turn with their independently bound conclusions", () => {

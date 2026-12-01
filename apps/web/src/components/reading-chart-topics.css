@@ -1,5 +1,6 @@
-.reading-chart-topics { display: flex; align-items: center; flex-wrap: wrap; gap: 0 18px; margin-block: 14px 0; }
-.reading-chart-topics > h3 { margin: 0; color: var(--reading-muted); font: 500 .875rem/1.6 var(--font-body, sans-serif); }
+.reading-chart-topics { margin-block: 22px 0; }
+.reading-chart-topics > h3 { margin: 0; color: var(--reading-ink); font: 600 1.1rem/1.6 var(--reading-serif); }
+.reading-chart-topics .reading-chart-topics__pillars { margin: 4px 0 0; }
 .reading-chart-topics__buttons { display: flex; flex-wrap: wrap; gap: 0 18px; }
 .reading-chart-topics .reading-chart-topics__buttons button {
   display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 5px 0; border: 0;
@@ -9,3 +10,11 @@
 .reading-chart-topics__buttons button:is(:hover,[aria-expanded="true"]) { text-decoration: underline; text-underline-offset: 4px; }
 .reading-chart-topics > [role="region"]:not([hidden]) { width: 100%; margin-top: 4px; padding: 4px 0 12px; }
 .reading-chart-example-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--reading-jade, #216b61); text-underline-offset: 3px; }
+.reading-natal-foundations { max-width: 41rem; }
+.reading-natal-foundations :is(ul, dl) { margin: 8px 0 15px; }
+.reading-natal-foundations ul { padding-left: 1.4em; }
+.reading-natal-foundations dl > div { display: flex; flex-wrap: wrap; gap: 0 1.4em; margin-block: 6px; }
+.reading-natal-foundations dt { font-weight: 600; }
+.reading-natal-foundations dd { margin: 0; }
+.reading-natal-foundations summary { width: fit-content; padding-block: 8px; min-height: 44px; color: var(--reading-jade); cursor: pointer; }
+.reading-natal-foundations details a { display: flex; width: fit-content; }

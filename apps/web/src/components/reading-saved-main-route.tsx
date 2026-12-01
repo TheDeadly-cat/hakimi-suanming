@@ -2,12 +2,18 @@ import { useState, type ReactNode } from "react";
 import type { MainRouteReadingReport } from "../lib/main-route-reading-report";
 import type { ReadingConclusion, ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { formatDateTime } from "../lib/format";
+import { ReadingAnnualDomainBasis } from "./reading-annual-basis";
 import "./reading-saved-main-route.css";
 
 const time = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
 const interval = (start: string, end: string) => `${time(start)}起至${time(end)}前（北京时间）`;
 const lines = (values: readonly string[]) => values.length ? <ul>{values.map((value, index) => <li key={index}>{value}</li>)}</ul> : null;
 const axisNames = { balance: "承接与负荷", pattern: "结构作用", seasonal: "寒暖燥湿" } as const;
+const savedAnnualTopics = [
+  { label: "工作", domain: "career" },
+  { label: "收入", domain: "wealth" },
+  { label: "感情", domain: "relationship" }
+] as const;
 
 function SavedAnnualYear({ year }: { year: MainRouteReadingReport["evidence"]["years"][number] }) {
   return <details className="reading-saved-main-route-evidence"><summary>{year.year}年 · 保存时的各段原判断</summary>
@@ -71,7 +77,13 @@ export function ReadingSavedMainRoute({ report, exportActions }: { report: MainR
     </ol>;
   return <section className="reading-saved-main-route" aria-label="保存时的主走势快照" data-main-route-version={model.version}>
     {model.range.mode !== "year" && <h3>{plainFirst ? model.summary[0] : model.headline}</h3>}
-    {(model.range.mode !== "year" && plainFirst ? model.summary.slice(1) : model.summary).map((line, index) => <p key={index}>{line}</p>)}
+    {(model.range.mode !== "year" && plainFirst ? model.summary.slice(1) : model.summary).map((line, index) => {
+      const topic = model.range.mode === "year" && savedAnnualTopics.find(item => line.startsWith(item.label + "："));
+      return topic ? <div key={index}>
+        <p>{line}</p>
+        <ReadingAnnualDomainBasis model={model} index={report.index} domain={topic.domain} label={`当时的${topic.label}依据`} />
+      </div> : <p key={index}>{line}</p>;
+    })}
     {model.assumption ? <p>{model.assumption}</p> : null}
     {model.range.coverageNote ? <p>{model.range.coverageNote}</p> : null}
     {model.gaps.some(gap => gap.kind !== "missing_background") ? <p>有些时段没有可读的解读，具体日期见下方“更多”。</p> : null}

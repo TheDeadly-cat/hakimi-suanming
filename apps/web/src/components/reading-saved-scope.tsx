@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { ScopedReadingReport } from "../lib/scoped-reading-report";
 import { formatDateTime } from "../lib/format";
 import { ReadingGlossaryText } from "./reading-glossary-text";
+import { ReadingAnnualBasis } from "./reading-annual-basis";
 import { ReadingConclusionEvidence, readingConclusionScopeText } from "./reading-explanation-workbench";
 import { frozenPlainConditionText, supportsFrozenPlainConditions } from "../lib/plain-reading-condition";
 
@@ -15,6 +16,7 @@ export function ReadingSavedScope({ report, exportActions }: { report: ScopedRea
       return <article key={presentation.conclusionId} data-saved-scoped-conclusion={presentation.conclusionId}>
         <h3>{presentation.kind === "plain_summary" ? presentation.literal.plainTitle : conclusion.label}</h3>
         <ReadingGlossaryText text={presentation.kind === "plain_summary" ? presentation.literal.explanation : presentation.literal.meaning} className="reading-summary-explanation" />
+        {conclusion.scope.level === "year" && <ReadingAnnualBasis index={report.index} conclusion={conclusion} label="这句话当时的依据" />}
       </article>;
     })}</div>
     <details className="reading-saved-more"><summary>更多</summary>

@@ -144,7 +144,7 @@ const workHeadings: Readonly<Record<string, string>> = {
 function annualWorkHeading(domain: BriefReadingYearDomain): string | undefined {
   if (domain.domain !== "career" || domain.title !== "事业") return undefined;
   if (domain.headline === "职责、考核与职业位置更突出" && domain.verdict.direction === "pressured") {
-    return "工作上，这段时间要担的责任可能更多，做事也更费劲。";
+    return "这段时间要担的责任可能更多，做事也更费劲。";
   }
   return Object.hasOwn(workHeadings, domain.headline) ? workHeadings[domain.headline] : undefined;
 }
@@ -281,7 +281,7 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
       add(key, { label: `${year.year}年 · ${domain.title}`, text: domain.text,
         domain: domain.domain, scope, direction: domain.verdict.direction, origin: domain.origin, sourceSubjects: domain.sourceSubjects,
         evidence: baseEvidence(sourceNotes(sentences), [segment.monthCoverageText, report.plainReading!.outlook.scopeText],
-          [`该领域作用：${domain.verdict.label}；取用依据：${domain.verdict.basis === "relationship_signals" ? "独立关系线索" : "本段结构作用"}。`,
+          [`该领域作用：${domain.verdict.label}；取用依据：${domain.verdict.basis === "relationship_signals" ? "独立关系线索" : "本段结构作用"}。`, ...(producer?.basis ?? []),
             ...(domain.verdict.backgroundPressure ? ["同时保留较长期的压力背景，不能只读眼前有利作用。"] : [])], ruleApplications(producer?.contentRules, sentences)) }, [], "", domain.personalTextIds);
     }
     for (const window of segment.monthWindows) for (const member of window.members) for (const topic of member.topics) {

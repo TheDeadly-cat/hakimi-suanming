@@ -4,6 +4,7 @@ import type { MainRouteDomainNote, MainRouteReading, MainRouteRange, MainRouteSt
 import { AppLink } from "../lib/router";
 import { annualDomains } from "../lib/main-route-reading";
 import { ReadingYearPicker } from "./reading-year-picker";
+import { ReadingAnnualDomainBasis } from "./reading-annual-basis";
 import { groupReadingStages } from "../lib/reading-stage-groups";
 import { readAnnualLifeHeading, type ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import "./reading-main-route-card.css";
@@ -101,8 +102,11 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, chi
       {annualRows ? <div className="reading-annual-domains">{annualRows.map((line, n) => {
         const domain = annualDomains[n]!, separator = line.indexOf("："), label = line.slice(0, separator), meaning = line.slice(separator + 1);
         const meaningText = <span id={`${id}-${domain}-meaning`}>{meaning}</span>;
-        return onOpenDomain && domains.has(domain) ? <button type="button" key={domain} aria-label={label} aria-describedby={`${id}-${domain}-meaning`} onClick={() => onOpenDomain(domain, model.primaryYear!)}>
-          <strong>{label}<ChevronRight size={14} aria-hidden="true" /></strong>{meaningText}</button> : <p key={domain}><strong>{label}</strong>{meaningText}</p>;
+        return <div className="reading-annual-domain" key={domain}>
+          {onOpenDomain && domains.has(domain) ? <button type="button" aria-label={label} aria-describedby={`${id}-${domain}-meaning`} onClick={() => onOpenDomain(domain, model.primaryYear!)}>
+            <strong>{label}<ChevronRight size={14} aria-hidden="true" /></strong>{meaningText}</button> : <p><strong>{label}</strong>{meaningText}</p>}
+          <ReadingAnnualDomainBasis model={model} index={index} domain={domain} label={`看${label}依据`} />
+        </div>;
       })}</div> : needsInput ? <p>{missingSex ? "出生性别未填写。补上这项资料，就能按所选规则确定各阶段的先后顺序。" : "现有资料给出了两种可能的阶段顺序。请先核对出生资料和排盘规则。"}</p>
         : (model.status === "ready" ? otherTopics : model.summary).map((line, n) => <p key={n}>{line}</p>)}
     </div>

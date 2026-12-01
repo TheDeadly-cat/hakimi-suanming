@@ -1,6 +1,7 @@
 import type { BaziPreliminaryAssessment } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
 import type { BriefReadingReport, BriefReadingYearDomain, BriefReadingPersonalText } from "./brief-reading-report";
 import type { LocalAnnualOutlook } from "./local-annual-outlook";
+import { annualReadingBasis } from "./annual-reading-basis";
 import type { LocalReadingSnapshotExtras } from "./local-reading-record";
 import { createOutlookRescueVerifier, type OutlookEffect } from "./local-outlook-judgment";
 import type { KeyMonthEventTendency } from "./key-month-event-tendencies";
@@ -48,7 +49,7 @@ export interface PlainTenYearSegment {
   id: string; branchId: string; startInstant: string; endExclusiveInstant: string; ageLabel: string;
   headline: string; judgmentText: string; origin: "calculated" | "contextual" | "personal";
   domains: BriefReadingYearDomain[]; events: PlainTenYearEvent[]; monthWindows: PlainTenYearMonthWindow[];
-  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment}[];mechanisms:ConcreteLifeSentence[];
+  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment;basis?:string[]}[];mechanisms:ConcreteLifeSentence[];
   monthCoverageText: string; sourceSubjects: string[]; personalTextIds: string[];
 }
 export interface PlainTenYearReading {
@@ -275,7 +276,10 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
               attachAnnualMoneyHeading(domain, { year: year.year, branchId: row.branchId, startInstant: row.startInstant, endExclusiveInstant: row.endExclusiveInstant }, prose.annualMoneyHeading);
             }
             annualFacts.push(...prose.facts);
-            domainEvidence.push({domain:domain.domain,sentences:prose.sentences??[],contentRules:prose.contentRules});
+            const sentences = prose.sentences ?? [];
+            const basis = annualReadingBasis({ day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming,
+              judgment: actual.judgment, events: lifeSignals.events, rescues: rescueTrace, domain: domain.domain, sentences });
+            domainEvidence.push({domain:domain.domain,sentences,contentRules:prose.contentRules,basis});
           }
           domain.showInBrief=true;
         }

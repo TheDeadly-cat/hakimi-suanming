@@ -1,0 +1,85 @@
+import { useState, type ReactNode } from "react";
+import type { MainRouteDomainNote, MainRouteReading } from "../lib/main-route-reading";
+import type { ReadingConclusion, ReadingExplanationIndex } from "../lib/reading-explanation-index";
+
+type Domain = MainRouteDomainNote["domain"];
+const labels = { career: "工作", wealth: "收入", relationship: "感情" };
+type Sources = Pick<ReadingExplanationIndex, "sources">;
+type AnnualModel = Pick<MainRouteReading, "primaryYear" | "selectedBranchId" | "sourceBinding" | "domainNotes" | "stages">;
+const readableTime = (time: string) => new Date(Date.parse(time) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
+
+function BasisDisclosure({ label, children, original = false }: { label: string; children: ReactNode; original?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return <details className={original ? "reading-basis-original" : "reading-annual-basis"} onToggle={event => {
+    if (event.target === event.currentTarget) setOpen(event.currentTarget.open);
+  }}>
+    <summary>{label}</summary>{open && children}
+  </details>;
+}
+
+function BasisText({ conclusion, index }: { conclusion: ReadingConclusion; index?: Sources }) {
+  const evidence = conclusion.evidence;
+  if (conclusion.origin === "personal") return <p>这是保存时采用的个人原文。</p>;
+  const facts = evidence.facts.filter(line => !line.startsWith("该领域作用："));
+  const rules = evidence.ruleApplications.filter(rule => rule.ruleId !== "age-scope" && rule.ruleId !== "context-scope");
+  const distinctFacts = facts.filter(line => !rules.some(rule => rule.support.includes(line)));
+  const sourceIds = new Set([...evidence.citations, ...rules.flatMap(rule => rule.sourceIds)]);
+  const sources = index?.sources.filter(item => sourceIds.has(item.id)) ?? [];
+  // Older reports can have rule evidence but no individual chart facts.
+  const historical = !facts.some(line => line !== "同时保留较长期的压力背景，不能只读眼前有利作用。");
+  const support = [...new Set(evidence.support)].filter(line => !facts.includes(line) && !rules.some(rule => rule.support.includes(line)));
+  return <>
+    {(distinctFacts.length ? distinctFacts : facts).map(line => <p key={line}>{line}</p>)}
+    {historical && <p>{evidence.support.includes("no specific income event or applicable financial actor")
+      ? "保存时没有找到可以单独解释进账或额外开销的线索。这份原文没有再列出逐字对照。"
+      : evidence.support.includes("no annual trigger; monthly triggers remain independent")
+        ? "保存时没有找到当年独立的婚恋转折线索。这份原文没有再列出逐字对照。"
+        : rules.length ? "这份报告保留了当时采用的规则。" : "这份报告没有单独记下这句话用到了哪些字。"}</p>}
+    {rules.length > 0 && <p>用到的规则：{[...new Set(rules.map(rule => rule.title))].join("、")}。</p>}
+    <BasisDisclosure label="核对这段原文和出处" original>
+      <p>{conclusion.text}</p>
+      {rules.map((rule, i) => <section key={`${rule.ruleId}-${i}`}>
+        <h4>{rule.title}</h4><p>{rule.decision}</p>
+        {rule.support.length > 0 && <ul>{rule.support.map((line, n) => <li key={n}>{line}</li>)}</ul>}
+      </section>)}
+      {sources.length ? <section><h4>这套规则参考的出处</h4><ul>{sources.map(source => <li key={source.id}>
+        {/^https?:\/\//u.test(source.url) ? <a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> : source.title}
+        {source.locator && <> · {source.locator}</>}
+      </li>)}</ul></section> : <p>这条解读来自本地排盘规则，记录中没有逐句引用的古籍。</p>}
+      {support.length > 0 && <section><h4>原始依据记录</h4><ul>{support.map(line => <li key={line}>{line}</li>)}</ul></section>}
+    </BasisDisclosure>
+  </>;
+}
+
+export function ReadingAnnualBasis({ conclusion, index, label }: { conclusion: ReadingConclusion; index?: Sources; label?: string }) {
+  if (conclusion.scope.level !== "year" || !Object.hasOwn(labels, conclusion.domain)) return null;
+  return <BasisDisclosure label={label ?? `看${labels[conclusion.domain as Domain]}依据`} key={conclusion.stableId}>
+    <BasisText conclusion={conclusion} index={index} />
+  </BasisDisclosure>;
+}
+
+export function ReadingAnnualDomainBasis({ model, index, domain, label }: {
+  model: AnnualModel; index?: ReadingExplanationIndex; domain: Domain; label?: string;
+}) {
+  const { primaryYear: year, selectedBranchId: branchId, sourceBinding } = model;
+  const source = index?.sourceSnapshot;
+  const matches = source && source.revisionId === sourceBinding.revisionId && source.caseId === sourceBinding.caseId
+    && source.chartResultHash === sourceBinding.chartResultHash && source.includeHour === sourceBinding.includeHour
+    && source.ruleProfileDigest === sourceBinding.ruleProfileDigest;
+  const periods = model.stages.filter(stage => stage.branchId === branchId).flatMap(stage => stage.yearLinks.filter(link => link.year === year));
+  return <BasisDisclosure label={label ?? `看${labels[domain]}依据`} key={`${sourceBinding.revisionId}/${year}/${branchId}/${domain}`}>
+    {!periods.length && <p>这份报告没有记下这一年的分段依据。</p>}
+    {periods.map(period => {
+      const note = model.domainNotes.find(item => item.domain === domain && item.target.year === year && item.target.branchId === branchId
+        && item.target.startInstant === period.startInstant && item.target.endExclusiveInstant === period.endExclusiveInstant);
+      const conclusion = matches && note ? index.conclusions.find(item => item.stableId === note.conclusionId
+        && item.origin === "calculated" && item.domain === domain && item.text === note.text && item.scope.level === "year"
+        && item.scope.year === year && item.scope.branchId === branchId && item.scope.startInstant === period.startInstant
+        && item.scope.endExclusiveInstant === period.endExclusiveInstant) : undefined;
+      return <div key={period.startInstant}>
+        {periods.length > 1 && <h4>{readableTime(period.startInstant)} 起，至 {readableTime(period.endExclusiveInstant)} 前（北京时间）</h4>}
+        {conclusion ? <BasisText conclusion={conclusion} index={index} /> : <p>这份报告没有记下这段的{labels[domain]}依据。</p>}
+      </div>;
+    })}
+  </BasisDisclosure>;
+}
