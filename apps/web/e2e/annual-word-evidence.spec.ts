@@ -71,14 +71,33 @@ test("小林盘逐柱看神煞，再查本盘为什么没有桃花和红艳", as
   const grid = natal.locator(".reading-pillar-stars");
   await expect(grid.locator("dt")).toHaveText(["年柱", "月柱", "日柱", "时柱"]);
   const stars = grid.locator("dd > button").filter({ hasNotText: "纳音" });
-  await expect(stars).toHaveText(["天乙贵人", "驿马"]);
+  await expect(stars).toHaveText(["驿马", "天乙贵人", "驿马"]);
   await checkPillarStar(natal, "月柱甲申的天乙贵人", "乙", "申");
-  await checkPillarStar(natal, "日柱辛巳的驿马", "亥", "巳");
-  await grid.getByRole("button", { name: "日柱辛巳的驿马" }).click();
-  await expect(natal.getByRole("region", { name: "日柱辛巳的驿马" })).toContainText(/年支“亥”起查，对应“巳”.*从日支再查另外三柱.*可能多标一处驿马/u);
-  await page.screenshot({ path: info.outputPath("xiaolin-horse.png") });
-  await page.keyboard.press("Escape");
-  await expect(grid.getByRole("button", { name: "日柱辛巳的驿马" })).toBeFocused();
+  for (const [target, origin, from, to, source] of [
+    ["年柱乙亥", "日柱辛巳", "巳", "亥", /新命理探原/],
+    ["日柱辛巳", "年柱乙亥", "亥", "巳", /三命通会/]
+  ] as const) {
+    const name = target + "的驿马";
+    const button = grid.getByRole("button", { name, exact: true });
+    await button.press("Enter");
+    const panel = natal.getByRole("region", { name, exact: true });
+    await expect(panel.getByRole("heading")).toBeFocused();
+    await expect(panel).toContainText(origin);
+    await expect(panel).toContainText(target.slice(2));
+    await expect(panel.getByRole("link", { name: source })).toBeVisible();
+    const fromMark = grid.locator("mark[data-star-origin]");
+    const toMark = grid.locator("mark[data-star-match]");
+    await expect(fromMark).toHaveText(from);
+    await expect(toMark).toHaveText(to);
+    await expect(grid.locator("div:has(mark[data-star-origin]) > dt")).toHaveText(origin.slice(0, 2));
+    await expect(grid.locator("div:has(mark[data-star-match]) > dt")).toHaveText(target.slice(0, 2));
+    await page.screenshot({ path: info.outputPath(`xiaolin-${target}-horse.png`) });
+    if (target.startsWith("年")) await panel.getByRole("button", { name: "收起讲解" }).click();
+    else await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+    await expect(button).toBeInViewport();
+    await expect(panel).toBeHidden();
+  }
   const dayBranch = grid.getByRole("button", { name: "日柱辛巳的巳，查看夫妻宫", exact: true });
   await dayBranch.focus();
   await dayBranch.press("Enter");

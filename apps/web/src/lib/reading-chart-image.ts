@@ -65,7 +65,7 @@ export async function drawChartImage(revision: RevisionRecord): Promise<Blob> {
   });
   rule(canvas.height - 82);
   const note = columns[3]?.stem === "待定" ? "出生时刻不详，时柱留空。" : "日柱的天干叫日主。";
-  write(note + "这里的神煞按报告所列的六种查法标记。", 58, canvas.height - 31, `24px ${sans}`, muted, "left");
+  write(note + "神煞栏只列报告里查到的名字。", 58, canvas.height - 31, `24px ${sans}`, muted, "left");
   return new Promise((resolve, reject) => canvas.toBlob(blob => {
     if (blob?.size && blob.type === "image/png") resolve(blob);
     else reject(new Error("浏览器没有生成完整的 PNG 图片。"));

@@ -48,22 +48,27 @@ describe("出生时的命盘", () => {
     horse.focus();
     await userEvent.keyboard("{Enter}");
     const horseReading = within(screen.getByRole("region", { name: "日柱辛巳的驿马" }));
-    expect(horseReading.getByText(/年支“亥”起查，对应“巳”/)).toBeTruthy();
-    const otherMethod = "有的排盘还会从日支再查另外三柱，所以同一张盘可能多标一处驿马。";
-    expect(horseReading.getByText(otherMethod, { exact: false })).toBeTruthy();
-    expect(natalPillarStarsMarkdown(chart)).toContain(otherMethod);
-    expect(within(pillars).getAllByRole("button", { name: /的驿马$/ })).toEqual([horse]);
+    expect(horseReading.getByRole("link", { name: /三命通会/ })).toBeTruthy();
+    const yearHorse = within(pillars).getByRole("button", { name: "年柱乙亥的驿马" });
+    expect(within(pillars).getAllByRole("button", { name: /的驿马$/ })).toEqual([yearHorse, horse]);
     expect(pillars.querySelector("mark[data-star-origin]")?.textContent).toBe("亥");
     expect(pillars.querySelector("mark[data-star-match]")?.textContent).toBe("巳");
     expect(pillars.querySelectorAll("mark")).toHaveLength(2);
     expect(within(pillars).queryByRole("button", { name: /的桃花$|的红艳$/ })).toBeNull();
-    expect(within(pillars).getAllByText("六种神煞均未见")).toHaveLength(2);
+    expect(within(pillars).getAllByText("六种神煞均未见")).toHaveLength(1);
     expect(horseReading.getByText(/一方常出门，见面的时间怎样商量/)).toBeTruthy();
     expect(document.activeElement).toBe(horseReading.getByRole("heading", { name: "日柱的驿马" }));
     await userEvent.keyboard("{Escape}");
     expect(document.activeElement).toBe(horse);
     expect(horse.getAttribute("aria-expanded")).toBe("false");
     expect(pillars.querySelector("mark")).toBeNull();
+    fireEvent.click(yearHorse);
+    const yearReading = within(screen.getByRole("region", { name: "年柱乙亥的驿马" }));
+    expect(yearReading.getByRole("link", { name: /新命理探原/ }).getAttribute("href")).toContain("#page=133");
+    expect(pillars.querySelector("mark[data-star-origin]")?.textContent).toBe("巳");
+    expect(pillars.querySelector("mark[data-star-match]")?.textContent).toBe("亥");
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(yearHorse);
     fireEvent.click(screen.getByRole("button", { name: "四柱、阴阳与五行" }));
     expect(await screen.findByText(/日柱是辛巳.*日主.*属金，属阴/)).toBeTruthy();
     expect(screen.getByText(/辛金克甲木，两字一阴一阳.*正财/)).toBeTruthy();
@@ -80,6 +85,29 @@ describe("出生时的命盘", () => {
     expect(pairs.getByText("年支亥、日支巳：地支六冲。")).toBeTruthy();
     expect(pairs.getByText("月支申、日支巳：地支六合。")).toBeTruthy();
     expect(screen.queryByText(/辛金克甲木/)).toBeNull();
+  });
+
+  it("两种查法落在同一个时柱时，只列一颗驿马，点开能看见两个起点", async () => {
+    const chart = await fixture("1995-08-28", "10:26");
+    const view = render(<ReadingChartTopics revision={chart} />);
+    const pillars = screen.getByLabelText("四柱与神煞");
+    const horses = within(pillars).getAllByRole("button", { name: /的驿马$/ });
+    expect(horses).toHaveLength(1);
+    expect(horses[0]?.getAttribute("aria-label")).toMatch(/^时柱.巳的驿马$/u);
+    fireEvent.click(horses[0]!);
+    expect([...pillars.querySelectorAll("mark[data-star-origin]")].map(node => node.textContent)).toEqual(["亥", "卯"]);
+    expect(pillars.querySelector("mark[data-star-match]")?.textContent).toBe("巳");
+    const explanation = within(screen.getByRole("region", { name: /^时柱.巳的驿马$/u }));
+    expect(explanation.getByRole("link", { name: /三命通会/ })).toBeTruthy();
+    expect(explanation.getByRole("link", { name: /新命理探原/ })).toBeTruthy();
+    for (const timePrecision of ["unknown_hour", "date_only"] as const) {
+      const unknown = { ...chart, input: { ...chart.input, time: null, timePrecision } };
+      view.rerender(<ReadingChartTopics revision={unknown} />);
+      expect(screen.queryByRole("button", { name: /的驿马$/ })).toBeNull();
+      expect(natalPillarStarsMarkdown(unknown)).not.toContain("时柱的驿马");
+    }
+    view.rerender(<ReadingChartTopics revision={await fixture("1995-08-28", "08:26")} />);
+    expect(screen.queryByRole("button", { name: /的驿马$/ })).toBeNull();
   });
 
   it("keeps two occurrences of the same star distinct and omits an uncertain hour", async () => {
@@ -133,7 +161,7 @@ describe("出生时的命盘", () => {
     ] as const) {
       const day = readNatalPillarStars(await fixture(date)).find(pillar => pillar.name === "day")!;
       const star = day.stars.find(item => item.name === name)!;
-      expect(star.basis).toContain(`年支“亥”起查，对应“${branch}”`);
+      expect(star.traces[0]?.basis).toContain(`年支“亥”起查，对应“${branch}”`);
       expect(star.example).toContain(topic);
     }
   });

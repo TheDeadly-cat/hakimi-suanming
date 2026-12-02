@@ -262,7 +262,8 @@ test("从首页示例看日柱带桃花，点开十神看它在这张盘里的�
   await page.keyboard.press("Enter");
   const horseReading = natal.getByRole("region", { name: "日柱辛巳的驿马" });
   await expect(horseReading).toContainText("年柱乙亥");
-  await expect(horseReading).toContainText("日柱是辛巳");
+  await expect(horseReading).toContainText("日柱辛巳");
+  await expect(horseReading).toContainText("按年支查驿马");
   await expect(horseReading).toContainText("换环境");
   await natal.getByRole("button", { name: "四柱、阴阳与五行", exact: true }).click();
   await expect(horseReading).toBeHidden();

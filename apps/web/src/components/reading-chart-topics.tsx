@@ -34,13 +34,13 @@ export function ReadingChartTopics(props: ChartTopicsProps) {
 }
 
 type Pillar = ReturnType<typeof readNatalPillarStars>[number];
-function PillarCharacters({ pillar, location, stemButton, palaceButton }: {
-  pillar: Pillar; location?: NatalStarLocation | null;
+function PillarCharacters({ pillar, locations, stemButton, palaceButton }: {
+  pillar: Pillar; locations: NatalStarLocation[];
   stemButton: ButtonHTMLAttributes<HTMLButtonElement>;
   palaceButton?: ButtonHTMLAttributes<HTMLButtonElement>;
 }) {
-  const origin = location?.fromPillar === pillar.name ? location.fromField : null;
-  const match = location?.atPillar === pillar.name;
+  const origin = locations.find(location => location.fromPillar === pillar.name)?.fromField;
+  const match = locations.some(location => location.atPillar === pillar.name);
   return <>
     <strong>{(["stem", "branch"] as const).map(field => {
       const fromHere = origin === field;
@@ -53,7 +53,7 @@ function PillarCharacters({ pillar, location, stemButton, palaceButton }: {
         ? <button key={field} type="button" className="reading-pillar-stars__character" {...button}>{character}</button>
         : <span key={field}>{character}</span>;
     })}</strong>
-    {location && <small className="reading-pillar-stars__location">
+    {locations.length > 0 && <small className="reading-pillar-stars__location">
       {origin && <span>从{pillar[origin]}起查</span>}
       {match && <span>落在{pillar.branch}</span>}
     </small>}
@@ -75,15 +75,18 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
   const pillars = useMemo(() => readNatalPillarStars(revision).map(pillar => {
     const nayin = readPillarNayin(pillar.ganZhi, revision.facts.pillars[pillar.name].nayin);
     const terms = nayin ? [{ key: pillar.name + "-nayin", name: "纳音" + nayin.name, title: pillar.label + "的" + nayin.name,
-      meaning: nayin.text, example: "", basis: "", location: null, source: { title: "读《三命通会》卷一的纳音取象", url: nayin.sourceUrl } }, ...pillar.stars] : pillar.stars;
+      meaning: "", example: "", traces: [{ basis: nayin.text, location: null, source: { title: "读《三命通会》卷一的纳音取象", url: nayin.sourceUrl } }] }, ...pillar.stars] : pillar.stars;
     return { ...pillar, terms };
   }), [revision]);
   const day = revision.facts.pillars.day;
   const star = open === "day-palace" ? {
-    key: open, title: `${day.branch}是这张盘的夫妻宫`, basis: `看日柱${day.ganZhi}。上面的“${day.stem}”是日干，下面的“${day.branch}”是日支，夫妻宫就在这里。`,
-    meaning: "传统上，看两个人怎样相处会看这个位置。要看某一年感情有没有变化，再把那一年的地支和它对照。", example: "", source: null, location: null
+    key: open, title: `${day.branch}是这张盘的夫妻宫`,
+    traces: [{ basis: `看日柱${day.ganZhi}。上面的“${day.stem}”是日干，下面的“${day.branch}”是日支，夫妻宫就在这里。`, location: null, source: null }],
+    meaning: "传统上，看两个人怎样相处会看这个位置。要看某一年感情有没有变化，再把那一年的地支和它对照。", example: ""
   } : pillars.flatMap(pillar => pillar.terms).find(item => item.key === open);
   const selectedKey = star?.key;
+  const locations = star?.traces.flatMap(trace => trace.location ? [trace.location] : []) ?? [];
+  const singleSource = star?.traces.length === 1 ? star.traces[0]?.source : null;
   const starHeading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (!showingGods && tenGodEntry.current) {
@@ -121,7 +124,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
     {!showingGods && <>
     <dl className="reading-pillar-stars" aria-label="四柱与神煞">{pillars.map(pillar => <div key={pillar.name}>
       <dt>{pillar.label}</dt><dd>
-        <PillarCharacters pillar={pillar} location={star?.location} stemButton={{
+        <PillarCharacters pillar={pillar} locations={locations} stemButton={{
           id: `${id}-${pillar.name}-stem`, "aria-label": `${pillar.label}${pillar.ganZhi}的${pillar.stem}，查看${pillar.name === "day" ? "日主" : "十神"}`,
           "aria-controls": `${id}-gods`, onClick: () => openGods(pillar.name)
         }} palaceButton={pillar.name === "day" ? {
@@ -138,9 +141,13 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
     {pillars.length === 3 && <p>出生时刻不详，时柱留空。</p>}
     <div id={`${id}-star-reading`} hidden={!star} aria-labelledby={star ? `${id}-${star.key}` : undefined}
       role="region" className="reading-pillar-stars__explanation">
-      {star && <><h4 ref={starHeading} tabIndex={-1}>{star.title}</h4>{star.basis && <p>{star.basis}</p>}
-        <p>{star.meaning}</p>{star.example && <p>{star.example}</p>}
-        {star.source && <a className="reading-chart-example-link" href={star.source.url} target="_blank" rel="noreferrer">{star.source.title}</a>}
+      {star && <><h4 ref={starHeading} tabIndex={-1}>{star.title}</h4>
+        {star.traces.map(trace => <div key={trace.location?.fromPillar ?? star.key}>
+          <p>{trace.basis}</p>
+          {star.traces.length > 1 && trace.source && <a className="reading-chart-example-link" href={trace.source.url} target="_blank" rel="noreferrer">{trace.source.title}</a>}
+        </div>)}
+        {star.meaning && <p>{star.meaning}</p>}{star.example && <p>{star.example}</p>}
+        {singleSource && <a className="reading-chart-example-link" href={singleSource.url} target="_blank" rel="noreferrer">{singleSource.title}</a>}
         <button className="reading-pillar-stars__close" type="button" onClick={closeStar}>收起讲解</button>
       </>}
     </div>
