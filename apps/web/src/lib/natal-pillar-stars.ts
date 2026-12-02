@@ -2,6 +2,8 @@ import type { PillarFact, RevisionRecord } from "@hakimi/contracts";
 import { deriveShenshaResearchFacts, type ShenshaPillarPosition, type ShenshaRuleDefinition } from "../../../../packages/bazi-interpretation/src/shensha-research";
 import { knownNatalPillars } from "./natal-chart-pillars";
 import { buildNatalRelationshipStars, natalRelationshipSources, redCharmTarget } from "./natal-relationship-stars";
+import { readDexiuStar } from "./natal-dexiu";
+import { readSealCarriageStars } from "./natal-seal-carriage";
 
 type StarId = ShenshaRuleDefinition["id"] | "hongyan";
 
@@ -43,9 +45,10 @@ const scenes = {
 } satisfies Record<Exclude<StarId, "xianchi" | "hongyan">, Record<ShenshaPillarPosition, string>>;
 
 export interface NatalStarLocation {
-  fromPillar: "year" | "day";
+  fromPillar: "year" | "month" | "day";
   fromField: "stem" | "branch";
   atPillar: ShenshaPillarPosition;
+  atField?: "stem" | "branch";
 }
 
 export interface NatalStarTrace {
@@ -54,7 +57,7 @@ export interface NatalStarTrace {
   source: { title: string; url: string };
 }
 
-interface StarReading {
+export interface NatalStarReading {
   key: string;
   name: string;
   title: string;
@@ -64,7 +67,7 @@ interface StarReading {
 }
 
 export const natalStarsChapter = "四柱里的神煞";
-export const natalStarsScope = "这里标出将星、华盖、桃花、驿马、天乙贵人和红艳六种神煞。";
+export const natalStarsScope = "本盘查将星、华盖、桃花、驿马、天乙贵人、红艳、国印贵人、金舆和德秀贵人。";
 
 const horseSources = {
   year: { title: "读《三命通会》卷三〈论驿马〉", url: "https://www.shidianguji.com/book/HY1521/chapter/1mgq6ib6dn8ju" },
@@ -92,7 +95,7 @@ export function readNatalPillarStars(revision: RevisionRecord) {
   const research = deriveShenshaResearchFacts(revision.facts, { includeHour: known.length === 4 });
   const [peach, red] = buildNatalRelationshipStars(revision).sections;
   return known.map(pillar => {
-    const stars: StarReading[] = [];
+    const stars: NatalStarReading[] = [];
     for (const rule of research.rules) {
       if (rule.id === "yima") {
         const traces = horseTraces(pillar, revision, rule.targetByBasis);
@@ -133,6 +136,9 @@ export function readNatalPillarStars(revision: RevisionRecord) {
         }]
       });
     }
+    stars.push(...readSealCarriageStars(revision, pillar));
+    const dexiu = readDexiuStar(revision.facts.pillars.month, pillar);
+    if (dexiu) stars.push(dexiu);
     return { name: pillar.name, label: pillar.label, ganZhi: pillar.ganZhi, stem: pillar.stem, branch: pillar.branch, stars };
   });
 }
@@ -141,7 +147,7 @@ export function natalPillarStarsMarkdown(revision: RevisionRecord) {
   const paragraphs = ["## " + natalStarsChapter, natalStarsScope];
   for (const pillar of readNatalPillarStars(revision)) {
     paragraphs.push("### " + pillar.label + " · " + pillar.ganZhi);
-    if (!pillar.stars.length) paragraphs.push("这一柱未见这六种神煞。");
+    if (!pillar.stars.length) paragraphs.push("这柱未见所列神煞。");
     for (const star of pillar.stars) {
       paragraphs.push(star.title);
       for (const trace of star.traces) paragraphs.push(trace.basis, trace.source.title + " " + trace.source.url);

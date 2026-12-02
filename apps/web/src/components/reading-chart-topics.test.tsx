@@ -55,7 +55,8 @@ describe("出生时的命盘", () => {
     expect(pillars.querySelector("mark[data-star-match]")?.textContent).toBe("巳");
     expect(pillars.querySelectorAll("mark")).toHaveLength(2);
     expect(within(pillars).queryByRole("button", { name: /的桃花$|的红艳$/ })).toBeNull();
-    expect(within(pillars).getAllByText("六种神煞均未见")).toHaveLength(1);
+    expect(within(pillars).getByRole("button", { name: "时柱壬辰的德秀贵人" })).toBeTruthy();
+    expect(pillars.querySelectorAll(".reading-pillar-stars__empty")).toHaveLength(0);
     expect(horseReading.getByText(/一方常出门，见面的时间怎样商量/)).toBeTruthy();
     expect(document.activeElement).toBe(horseReading.getByRole("heading", { name: "日柱的驿马" }));
     await userEvent.keyboard("{Escape}");

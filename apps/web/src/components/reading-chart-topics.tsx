@@ -40,11 +40,12 @@ function PillarCharacters({ pillar, locations, stemButton, palaceButton }: {
   palaceButton?: ButtonHTMLAttributes<HTMLButtonElement>;
 }) {
   const origin = locations.find(location => location.fromPillar === pillar.name)?.fromField;
-  const match = locations.some(location => location.atPillar === pillar.name);
+  const matchedLocation = locations.find(location => location.atPillar === pillar.name);
+  const match = matchedLocation ? matchedLocation.atField ?? "branch" : null;
   return <>
     <strong>{(["stem", "branch"] as const).map(field => {
       const fromHere = origin === field;
-      const foundHere = match && field === "branch";
+      const foundHere = match === field;
       const character = fromHere || foundHere
         ? <mark data-star-origin={fromHere || undefined} data-star-match={foundHere || undefined}>{pillar[field]}</mark>
         : pillar[field];
@@ -55,7 +56,7 @@ function PillarCharacters({ pillar, locations, stemButton, palaceButton }: {
     })}</strong>
     {locations.length > 0 && <small className="reading-pillar-stars__location">
       {origin && <span>从{pillar[origin]}起查</span>}
-      {match && <span>落在{pillar.branch}</span>}
+      {match && <span>落在{pillar[match]}</span>}
     </small>}
   </>;
 }
@@ -86,7 +87,8 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
   } : pillars.flatMap(pillar => pillar.terms).find(item => item.key === open);
   const selectedKey = star?.key;
   const locations = star?.traces.flatMap(trace => trace.location ? [trace.location] : []) ?? [];
-  const singleSource = star?.traces.length === 1 ? star.traces[0]?.source : null;
+  const firstSource = star?.traces[0]?.source;
+  const sharedSource = star?.traces.every(trace => trace.source?.url === firstSource?.url) ? firstSource : null;
   const starHeading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (!showingGods && tenGodEntry.current) {
@@ -135,7 +137,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
           id={`${id}-${item.key}`} aria-label={pillar.label + pillar.ganZhi + "的" + item.name}
           aria-expanded={open === item.key} aria-controls={`${id}-star-reading`} onClick={() => choose(item.key)}>
           {item.key.endsWith("-nayin") ? <><small>纳音 </small>{item.name.slice(2)}</> : item.name}</button>)}
-        {!pillar.stars.length && <small className="reading-pillar-stars__empty">六种神煞均未见</small>}
+        {!pillar.stars.length && <small className="reading-pillar-stars__empty">这柱未见所列神煞</small>}
       </dd>
     </div>)}</dl>
     {pillars.length === 3 && <p>出生时刻不详，时柱留空。</p>}
@@ -144,10 +146,10 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
       {star && <><h4 ref={starHeading} tabIndex={-1}>{star.title}</h4>
         {star.traces.map(trace => <div key={trace.location?.fromPillar ?? star.key}>
           <p>{trace.basis}</p>
-          {star.traces.length > 1 && trace.source && <a className="reading-chart-example-link" href={trace.source.url} target="_blank" rel="noreferrer">{trace.source.title}</a>}
+          {!sharedSource && trace.source && <a className="reading-chart-example-link" href={trace.source.url} target="_blank" rel="noreferrer">{trace.source.title}</a>}
         </div>)}
         {star.meaning && <p>{star.meaning}</p>}{star.example && <p>{star.example}</p>}
-        {singleSource && <a className="reading-chart-example-link" href={singleSource.url} target="_blank" rel="noreferrer">{singleSource.title}</a>}
+        {sharedSource && <a className="reading-chart-example-link" href={sharedSource.url} target="_blank" rel="noreferrer">{sharedSource.title}</a>}
         <button className="reading-pillar-stars__close" type="button" onClick={closeStar}>收起讲解</button>
       </>}
     </div>

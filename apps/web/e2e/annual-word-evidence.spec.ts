@@ -71,7 +71,7 @@ test("小林盘逐柱看神煞，再查本盘为什么没有桃花和红艳", as
   const grid = natal.locator(".reading-pillar-stars");
   await expect(grid.locator("dt")).toHaveText(["年柱", "月柱", "日柱", "时柱"]);
   const stars = grid.locator("dd > button").filter({ hasNotText: "纳音" });
-  await expect(stars).toHaveText(["驿马", "天乙贵人", "驿马"]);
+  await expect(stars).toHaveCount(10);
   await checkPillarStar(natal, "月柱甲申的天乙贵人", "乙", "申");
   for (const [target, origin, from, to, source] of [
     ["年柱乙亥", "日柱辛巳", "巳", "亥", /新命理探原/],
@@ -127,6 +127,42 @@ test("小林盘逐柱看神煞，再查本盘为什么没有桃花和红艳", as
   await natal.getByRole("link", { name: /看一个桃花和红艳都落在日柱的例子/ }).click();
   await checkPillarStar(natal, "日柱戊子的桃花", "亥", "子");
   await checkPillarStar(natal, "日柱戊子的红艳", "戊", "子");
+});
+
+test("小林在原柱读七处同名神煞，起查的字、落点和返回位置各自对应", async ({ page }) => {
+  await openXiaolin(page);
+  await page.getByRole("link", { name: /看出生盘，查十神和神煞/ }).click();
+  const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  const grid = natal.getByLabel("四柱与神煞", { exact: true });
+  for (const [pillar, name, fromPillar, from, to, targetField] of [
+    ["年柱乙亥", "国印贵人", "年柱", "乙", "亥", "branch"],
+    ["年柱乙亥", "金舆", "日柱", "辛", "亥", "branch"],
+    ["月柱甲申", "德秀贵人", "月柱", "申", "甲", "stem"],
+    ["日柱辛巳", "国印贵人", "日柱", "辛", "巳", "branch"],
+    ["日柱辛巳", "金舆", "年柱", "乙", "巳", "branch"],
+    ["日柱辛巳", "德秀贵人", "月柱", "申", "辛", "stem"],
+    ["时柱壬辰", "德秀贵人", "月柱", "申", "壬", "stem"]
+  ] as const) {
+    const label = pillar + "的" + name;
+    const trigger = grid.getByRole("button", { name: label, exact: true });
+    await trigger.press("Enter");
+    const panel = natal.getByRole("region", { name: label, exact: true });
+    await expect(panel.getByRole("heading")).toBeFocused();
+    await expect(panel.locator("p").first()).toContainText(from);
+    await expect(panel.locator("p").first()).toContainText(to);
+    await expect(panel.getByRole("link").first()).toHaveAttribute("href", /^https:\/\//u);
+    await expect(grid.locator("mark[data-star-origin]")).toHaveText(from);
+    await expect(grid.locator("div:has(mark[data-star-origin]) > dt")).toHaveText(fromPillar);
+    await expect(grid.locator("div:has(mark[data-star-match]) > dt")).toHaveText(pillar.slice(0, 2));
+    const character = targetField === "stem" ? "first-child" : "last-child";
+    await expect(grid.locator(`strong > :${character} mark[data-star-match]`)).toHaveText(to);
+    if (name === "金舆") await panel.getByRole("button", { name: "收起讲解" }).click();
+    else await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeInViewport();
+    await expect(grid.locator("mark")).toHaveCount(0);
+  }
 });
 
 test("小林从感情原句对照出生盘和流年，同叫巳申合能点到各自的申", async ({ page }, info) => {
