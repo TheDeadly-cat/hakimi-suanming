@@ -17,8 +17,8 @@ it("图片只取本盘四柱与落位，不携带出生日期、地点和代表�
   const revision = await fixture();
   const columns = chartImageContent(revision);
   expect(columns.map(p => p.stem + p.branch)).toEqual(["乙亥", "甲申", "辛巳", "壬辰"]);
-  expect(columns[0]?.stars).toEqual(expect.arrayContaining(["驿马", "国印贵人", "金舆"]));
-  expect(columns[1]?.stars).toEqual(expect.arrayContaining(["天乙贵人", "德秀贵人"]));
+  expect(columns[0]?.stars.slice().sort()).toEqual(["驿马", "国印贵人", "金舆", "太极贵人"].sort());
+  expect(columns[1]?.stars.slice().sort()).toEqual(["天乙贵人", "德秀贵人", "空亡", "羊刃", "劫煞", "披麻", "亡神"].sort());
   expect(columns[2]?.stars).toEqual(expect.arrayContaining(["驿马", "国印贵人", "金舆", "德秀贵人"]));
   expect(columns[3]?.stars).toEqual(["德秀贵人"]);
   expect(columns[3]?.god).toBe("伤官");

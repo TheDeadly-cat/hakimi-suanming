@@ -5,6 +5,7 @@ import { LunarUtil, Solar } from "lunar-typescript";
 import { beforeAll, expect, it } from "vitest";
 import { exampleBirthInput } from "./example-birth-input";
 import { readPillarReferences } from "./pillar-reference-reading";
+import { natalPillarStarsMarkdown, readNatalPillarStars } from "./natal-pillar-stars";
 
 async function chartOn(date: string, time = "08:26"): Promise<RevisionRecord> {
   const calculated = await calculateChart({ ...exampleBirthInput, date, time }, WORKING_DEFAULT_RULE_PROFILE);
@@ -14,6 +15,44 @@ async function chartOn(date: string, time = "08:26"): Promise<RevisionRecord> {
 
 let xiaolin: RevisionRecord;
 beforeAll(async () => { xiaolin = await chartOn("1995-08-18"); });
+
+it("uses the verified year and day xun independently for the star under each pillar", async () => {
+  const originsAt = (chart: RevisionRecord, position: "year" | "month" | "day" | "hour") =>
+    readNatalPillarStars(chart).find(p => p.name === position)?.stars.find(star => star.name === "空亡")
+      ?.traces.map(trace => trace.location.fromPillar) ?? [];
+  expect(originsAt(xiaolin, "month")).toEqual(["year", "day"]);
+  expect(originsAt(xiaolin, "year")).toEqual([]);
+  const yearOnly = await chartOn("1995-08-08");
+  expect(originsAt(yearOnly, "month")).toEqual(["year"]);
+  expect(originsAt(yearOnly, "year")).toEqual(["day"]);
+  const dayOnly = await chartOn("1995-10-09");
+  expect(originsAt(dayOnly, "month")).toEqual(["day"]);
+  expect(originsAt(dayOnly, "day")).toEqual(["year"]);
+  expect(readNatalPillarStars(await chartOn("1995-10-10")).flatMap(p => p.stars.filter(s => s.name === "空亡"))).toEqual([]);
+  const uncertain = structuredClone(await chartOn("1995-08-18", "15:30"));
+  expect(originsAt(uncertain, "hour")).toEqual(["year", "day"]);
+  uncertain.input.timePrecision = "unknown_hour";
+  expect(originsAt(uncertain, "hour")).toEqual([]);
+  const stale = structuredClone(xiaolin);
+  stale.facts.pillars.year.voidBranches = "午未";
+  expect(originsAt(stale, "month")).toEqual(["day"]);
+  stale.facts.pillars.day.voidBranches = "午未";
+  expect(originsAt(stale, "month")).toEqual([]);
+});
+
+it("keeps the two referring pillars and the target's own xun distinct in the saved void reading", () => {
+  const month = readNatalPillarStars(xiaolin)[1]!;
+  const stars = month.stars.filter(star => star.name === "空亡");
+  expect(stars).toHaveLength(1);
+  const star = stars[0]!;
+  expect(star.traces.map(trace => trace.location.fromField)).toEqual(["ganZhi", "ganZhi"]);
+  expect(star.traces[0]!.basis).toMatch(/年柱乙亥.*甲戌旬空申酉.*月柱甲申/u);
+  expect(star.traces[1]!.basis).toMatch(/日柱辛巳.*甲戌旬空申酉.*月柱甲申/u);
+  expect(star.meaning).toBe(readPillarReferences(xiaolin)[1]!.voidness.explanation);
+  const saved = natalPillarStarsMarkdown(xiaolin);
+  for (const trace of star.traces) expect(saved).toContain(trace.basis);
+  expect(saved).toContain(star.meaning);
+});
 
 it("reads each position in 小林's own chart, including two different ways of checking 月柱空亡", () => {
   const columns = readPillarReferences(xiaolin);

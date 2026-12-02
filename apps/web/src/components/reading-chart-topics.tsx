@@ -44,7 +44,7 @@ function PillarCharacters({ pillar, locations, stemButton, palaceButton }: {
   const match = matchedLocation ? matchedLocation.atField ?? "branch" : null;
   return <>
     <strong>{(["stem", "branch"] as const).map(field => {
-      const fromHere = origin === field;
+      const fromHere = origin === "ganZhi" || origin === field;
       const foundHere = match === field;
       const character = fromHere || foundHere
         ? <mark data-star-origin={fromHere || undefined} data-star-match={foundHere || undefined}>{pillar[field]}</mark>
@@ -80,13 +80,17 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
     return { ...pillar, terms };
   }), [revision]);
   const day = revision.facts.pillars.day;
+  const entryKey = open?.split("/")[0];
   const star = open === "day-palace" ? {
     key: open, title: `${day.branch}是这张盘的夫妻宫`,
     traces: [{ basis: `看日柱${day.ganZhi}。上面的“${day.stem}”是日干，下面的“${day.branch}”是日支，夫妻宫就在这里。`, location: null, source: null }],
     meaning: "传统上，看两个人怎样相处会看这个位置。要看某一年感情有没有变化，再把那一年的地支和它对照。", example: ""
-  } : pillars.flatMap(pillar => pillar.terms).find(item => item.key === open);
+  } : pillars.flatMap(pillar => pillar.terms).find(item => item.key === entryKey);
+  const voidEntry = star && "voidPillar" in star && star.voidPillar ? star : null;
+  const voidCell = voidEntry ? `references/${voidEntry.voidPillar}/voidHit` : null;
+  const referenceOpen = voidEntry ? open?.slice(voidEntry.key.length + 1) || voidCell : open;
   const selectedKey = star?.key;
-  const locations = star?.traces.flatMap(trace => trace.location ? [trace.location] : []) ?? [];
+  const locations = voidEntry && referenceOpen !== voidCell ? [] : star?.traces.flatMap(trace => trace.location ? [trace.location] : []) ?? [];
   const firstSource = star?.traces[0]?.source;
   const sharedSource = star?.traces.every(trace => trace.source?.url === firstSource?.url) ? firstSource : null;
   const starHeading = useRef<HTMLHeadingElement>(null);
@@ -135,15 +139,16 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
         } : undefined} />
         {pillar.terms.map(item => <button type="button" key={item.key}
           id={`${id}-${item.key}`} aria-label={pillar.label + pillar.ganZhi + "的" + item.name}
-          aria-expanded={open === item.key} aria-controls={`${id}-star-reading`} onClick={() => choose(item.key)}>
+          aria-expanded={selectedKey === item.key} aria-controls={"voidPillar" in item && item.voidPillar ? `${id}-references` : `${id}-star-reading`}
+          onClick={() => selectedKey === item.key ? closeStar() : choose(item.key)}>
           {item.key.endsWith("-nayin") ? <><small>纳音 </small>{item.name.slice(2)}</> : item.name}</button>)}
         {!pillar.stars.length && <small className="reading-pillar-stars__empty">这柱未见所列神煞</small>}
       </dd>
     </div>)}</dl>
     {pillars.length === 3 && <p>出生时刻不详，时柱留空。</p>}
-    <div id={`${id}-star-reading`} hidden={!star} aria-labelledby={star ? `${id}-${star.key}` : undefined}
+    <div id={`${id}-star-reading`} hidden={!star || !!voidEntry} aria-labelledby={star && !voidEntry ? `${id}-${star.key}` : undefined}
       role="region" className="reading-pillar-stars__explanation">
-      {star && <><h4 ref={starHeading} tabIndex={-1}>{star.title}</h4>
+      {star && !voidEntry && <><h4 ref={starHeading} tabIndex={-1}>{star.title}</h4>
         {star.traces.map(trace => <div key={trace.location?.fromPillar ?? star.key}>
           <p>{trace.basis}</p>
           {!sharedSource && trace.source && <a className="reading-chart-example-link" href={trace.source.url} target="_blank" rel="noreferrer">{trace.source.title}</a>}
@@ -154,7 +159,12 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
       </>}
     </div>
     <p className="reading-chart-topics__scope">{natalStarsScope}</p>
-    <ReadingPillarReferences revision={revision} open={open} onChange={setOpen} />
+    <ReadingPillarReferences id={`${id}-references`} revision={revision} open={referenceOpen}
+      voidEntry={voidEntry} onReturn={closeStar} onChange={next => {
+        if (!voidEntry) setOpen(next);
+        else if (next) setOpen(`${voidEntry.key}/${next}`);
+        else closeStar();
+      }} />
     <ReadingChartImage revision={revision} />
     {[topics, comparisons].map((group, index) => <div key={index} className="reading-chart-topics__buttons">{group.map(topic =>
       <button key={topic.id} type="button" id={`${id}-${topic.id}-button`} aria-expanded={open === topic.id}

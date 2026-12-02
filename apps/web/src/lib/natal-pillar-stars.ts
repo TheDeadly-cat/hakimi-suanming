@@ -4,6 +4,8 @@ import { knownNatalPillars } from "./natal-chart-pillars";
 import { buildNatalRelationshipStars, natalRelationshipSources, redCharmTarget } from "./natal-relationship-stars";
 import { readDexiuStar } from "./natal-dexiu";
 import { readSealCarriageStars } from "./natal-seal-carriage";
+import { readYearMonthStars } from "./natal-year-month-stars";
+import { matchingVoidOrigins, natalVoidOrigins, readOwnVoid, referenceSources } from "./pillar-reference-reading";
 
 type StarId = ShenshaRuleDefinition["id"] | "hongyan";
 
@@ -46,7 +48,7 @@ const scenes = {
 
 export interface NatalStarLocation {
   fromPillar: "year" | "month" | "day";
-  fromField: "stem" | "branch";
+  fromField: "stem" | "branch" | "ganZhi";
   atPillar: ShenshaPillarPosition;
   atField?: "stem" | "branch";
 }
@@ -64,10 +66,11 @@ export interface NatalStarReading {
   meaning: string;
   example: string;
   traces: NatalStarTrace[];
+  voidPillar?: ShenshaPillarPosition;
 }
 
 export const natalStarsChapter = "四柱里的神煞";
-export const natalStarsScope = "本盘查将星、华盖、桃花、驿马、天乙贵人、红艳、国印贵人、金舆和德秀贵人。";
+export const natalStarsScope = "本盘查十五种神煞。点柱下的名字，可以对照起查的字和落点。";
 
 const horseSources = {
   year: { title: "读《三命通会》卷三〈论驿马〉", url: "https://www.shidianguji.com/book/HY1521/chapter/1mgq6ib6dn8ju" },
@@ -92,6 +95,7 @@ function horseTraces(pillar: PillarFact, revision: RevisionRecord, targets: Shen
 
 export function readNatalPillarStars(revision: RevisionRecord) {
   const known = knownNatalPillars(revision);
+  const voidOrigins = natalVoidOrigins(revision);
   const research = deriveShenshaResearchFacts(revision.facts, { includeHour: known.length === 4 });
   const [peach, red] = buildNatalRelationshipStars(revision).sections;
   return known.map(pillar => {
@@ -139,6 +143,20 @@ export function readNatalPillarStars(revision: RevisionRecord) {
     stars.push(...readSealCarriageStars(revision, pillar));
     const dexiu = readDexiuStar(revision.facts.pillars.month, pillar);
     if (dexiu) stars.push(dexiu);
+    const voidHits = matchingVoidOrigins(voidOrigins, pillar);
+    if (voidHits.length) {
+      const table = referenceSources.voidness;
+      stars.push({
+        key: pillar.name + "-kongwang", name: "空亡", title: pillar.label + "的空亡", voidPillar: pillar.name,
+        meaning: readOwnVoid(pillar, pillar.name).explanation, example: "",
+        traces: voidHits.map(origin => ({
+          basis: `从${revision.facts.pillars[origin.position].label}${origin.ganZhi}两个字一起查，${origin.xun}旬空${origin.pair}。${pillar.label}${pillar.ganZhi}下面的“${pillar.branch}”是其中一个。`,
+          location: { fromPillar: origin.position, fromField: "ganZhi", atPillar: pillar.name },
+          source: { title: table.label, url: table.href }
+        }))
+      });
+    }
+    stars.push(...readYearMonthStars(revision, pillar));
     return { name: pillar.name, label: pillar.label, ganZhi: pillar.ganZhi, stem: pillar.stem, branch: pillar.branch, stars };
   });
 }

@@ -8,6 +8,9 @@
 .reading-pillar-references tbody { border-bottom: 1px solid var(--reading-line); }
 .reading-reference-pair { display: block; font: 600 1.15rem/1.75 var(--reading-serif); }
 .reading-reference-pair mark { color: var(--reading-jade); background: transparent; outline: 1px solid currentColor; }
+.reading-reference-pair mark[data-star-origin] { outline: 0; text-decoration: underline; text-underline-offset: .17em; }
+.reading-reference-pair mark[data-star-match] { outline-width: 2px; }
+.reading-chart-topics .reading-pillar-references button[data-void-origin] { font-weight: 700; }
 .reading-reference-hit { text-decoration: underline dashed; text-underline-offset: .2em; }
 .reading-pillar-references th small { display: block; font-size: .75rem; }
 .reading-pillar-references :is(button, a) { min-height: 44px; padding: .3rem .2rem; font: inherit; color: var(--reading-jade); }

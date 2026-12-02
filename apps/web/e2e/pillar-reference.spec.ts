@@ -93,3 +93,36 @@ test("小禾按自己的戊日查星运，换盘后日支参照和旬空也跟�
   await page.getByRole("link", { name: /回到小林的示例/ }).click();
   await expect(table).toBeHidden();
 });
+
+test("从月柱空亡进入旬空表，核对两个起点后回到柱下原词", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
+  await page.getByRole("link", { name: /看出生盘，查十神和神煞/ }).click();
+  const chart = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  const grid = chart.getByLabel("四柱与神煞", { exact: true });
+  const star = grid.getByRole("button", { name: "月柱甲申的空亡", exact: true });
+  const references = chart.locator(".reading-pillar-references");
+  const table = references.getByRole("table", { name: "四柱的星运、自坐和空亡" });
+  const panel = references.locator(".reading-reference-explanation");
+
+  await star.press("Enter");
+  await expect(panel.getByRole("heading", { name: "月柱甲申为什么标空亡" })).toBeFocused();
+  await expect(table.getByRole("button", { name: "月柱甲申的空亡：午未" })).toHaveAttribute("aria-expanded", "false");
+  await expect(table.locator("button[data-void-origin]")).toHaveText(["申酉", "申酉"]);
+  await expect(grid.locator("mark[data-star-origin]")).toHaveText(["乙", "亥", "辛", "巳"]);
+  await expect(grid.locator("strong > :last-child mark[data-star-match]")).toHaveText("申");
+  for (const text of ["年柱乙亥", "日柱辛巳", "甲戌旬", "甲申旬"]) await expect(panel).toContainText(text);
+  await expect(panel).toContainText(/申[、和]?酉/u);
+  await expect(panel).toContainText(/午[、和]?未/u);
+  await panel.getByRole("button", { name: "回到月柱的空亡", exact: true }).click();
+  await expect(table).toBeHidden();
+  await expect(star).toBeFocused();
+
+  await star.click();
+  const monthPair = await openCell(table, "月柱甲申的空亡：午未");
+  await expect(monthPair.panel.getByRole("heading")).toHaveText("月柱甲申的空亡 · 午未");
+  await page.keyboard.press("Escape");
+  await expect(table).toBeHidden();
+  await expect(star).toBeFocused();
+  await expect(star).toBeInViewport();
+});

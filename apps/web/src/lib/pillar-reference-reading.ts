@@ -81,20 +81,40 @@ function confirmedVoid(pillar: PillarFact, position: Position) {
   return { xun, pair, last: LunarUtil.JIA_ZI[LunarUtil.getJiaZiIndex(xun) + 9]! };
 }
 
+export function natalVoidOrigins(revision: RevisionRecord) {
+  return (["year", "day"] as const).flatMap(position => {
+    const pillar = revision.facts.pillars[position];
+    const span = confirmedVoid(pillar, position);
+    return span ? [{ position, ganZhi: pillar.ganZhi, ...span }] : [];
+  });
+}
+
+export function matchingVoidOrigins(origins: ReturnType<typeof natalVoidOrigins>, pillar: PillarFact) {
+  if (!confirmedPillar(pillar, pillar.name)) return [];
+  return origins.filter(origin => origin.position !== pillar.name && origin.pair.includes(pillar.branch));
+}
+
+export function readOwnVoid(pillar: PillarFact, position: Position): PillarReferenceCell {
+  const own = confirmedVoid(pillar, position);
+  const label = labels[position];
+  if (!own) return unavailable(`${label}的干支、旬和空亡暂时无法一起核对。`);
+  const pair = [...own.pair].join("、");
+  const explanation = `${label}${pillar.ganZhi}属${own.xun}旬。从${own.xun}排到${own.last}，十个天干都配完了，十二个地支里还剩${pair}。这就是这一柱的旬空。`;
+  return { value: own.pair, explanation, meaning: "" };
+}
+
 export function readPillarReferences(revision: RevisionRecord) {
   const day = revision.facts.pillars.day;
-  const dayVoid = confirmedVoid(day, "day");
+  const origins = natalVoidOrigins(revision);
+  const dayVoid = origins.find(origin => origin.position === "day");
   const known = knownNatalPillars(revision);
   const validated = known.filter((candidate, i) => confirmedPillar(candidate, positions[i]!));
   const dayVoidHits = dayVoid ? validated.filter(candidate => dayVoid.pair.includes(candidate.branch))
     .map(candidate => labels[candidate.name][0] + "支" + candidate.branch) : [];
   return known.map((pillar, i) => {
     const position = positions[i]!, label = labels[position];
-    const own = confirmedVoid(pillar, position);
-    let voidness = unavailable(`${label}的干支、旬和空亡暂时无法一起核对。`);
-    if (own) {
-      const pair = [...own.pair].join("、");
-      const explanation = `${label}${pillar.ganZhi}属${own.xun}旬。从${own.xun}排到${own.last}，十个天干都配完了，十二个地支里还剩${pair}。这就是这一柱的旬空。`;
+    const voidness = readOwnVoid(pillar, position);
+    if (voidness.value) {
       let meaning = "要看这一柱是否落入日柱的空亡，还需要核实日柱的旬空。";
       if (dayVoid) {
         const base = `按日柱${day.ganZhi}查，${dayVoid.xun}旬空${dayVoid.pair}。`;
@@ -105,7 +125,9 @@ export function readPillarReferences(revision: RevisionRecord) {
           meaning = base + `${label[0]}支是${pillar.branch}，${dayVoid.pair.includes(pillar.branch) ? "落在日柱的旬空里" : "不在这两个字里"}。`;
         }
       }
-      voidness = { value: own.pair, explanation, meaning };
+      const yearHit = matchingVoidOrigins(origins, pillar).find(origin => origin.position === "year");
+      if (yearHit) voidness.comparison = `按年柱${yearHit.ganZhi}查，${yearHit.xun}旬空${yearHit.pair}，${label[0]}支${pillar.branch}落在年柱的旬空里。`;
+      voidness.meaning = meaning;
     }
     const growth = growthCell(pillar, position, day, true), selfGrowth = growthCell(pillar, position, day, false);
     if (growth.value && selfGrowth.value) {

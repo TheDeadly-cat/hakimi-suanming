@@ -71,7 +71,7 @@ test("小林盘逐柱看神煞，再查本盘为什么没有桃花和红艳", as
   const grid = natal.locator(".reading-pillar-stars");
   await expect(grid.locator("dt")).toHaveText(["年柱", "月柱", "日柱", "时柱"]);
   const stars = grid.locator("dd > button").filter({ hasNotText: "纳音" });
-  await expect(stars).toHaveCount(10);
+  await expect(stars).toHaveCount(16);
   await checkPillarStar(natal, "月柱甲申的天乙贵人", "乙", "申");
   for (const [target, origin, from, to, source] of [
     ["年柱乙亥", "日柱辛巳", "巳", "亥", /新命理探原/],
@@ -162,6 +162,37 @@ test("小林在原柱读七处同名神煞，起查的字、落点和返回位�
     await expect(trigger).toBeFocused();
     await expect(trigger).toBeInViewport();
     await expect(grid.locator("mark")).toHaveCount(0);
+  }
+});
+
+test("小林年柱和月柱的神煞在原位说明各自从哪里查起", async ({ page }) => {
+  await openXiaolin(page);
+  await page.getByRole("link", { name: /看出生盘，查十神和神煞/ }).click();
+  const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  const grid = natal.getByLabel("四柱与神煞", { exact: true });
+  for (const [pillar, name, origin, from, to] of [
+    ["年柱乙亥", "太极贵人", "日柱", "辛", "亥"],
+    ["月柱甲申", "羊刃", "日柱", "辛", "申"],
+    ["月柱甲申", "劫煞", "年柱", "亥", "申"],
+    ["月柱甲申", "披麻", "年柱", "亥", "申"],
+    ["月柱甲申", "亡神", "日柱", "巳", "申"]
+  ] as const) {
+    const label = pillar + "的" + name;
+    const trigger = grid.getByRole("button", { name: label, exact: true });
+    await trigger.press("Enter");
+    const panel = natal.getByRole("region", { name: label, exact: true });
+    await expect(panel.getByRole("heading")).toBeFocused();
+    const basis = panel.locator("p").first();
+    await expect(basis).toContainText(from);
+    await expect(basis).toContainText(to);
+    await expect(grid.locator("div:has(mark[data-star-origin]) > dt")).toHaveText(origin);
+    await expect(grid.locator("mark[data-star-origin]")).toHaveText(from);
+    await expect(grid.locator("div:has(mark[data-star-match]) > dt")).toHaveText(pillar.slice(0, 2));
+    await expect(grid.locator("strong > :last-child mark[data-star-match]")).toHaveText(to);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeInViewport();
   }
 });
 
