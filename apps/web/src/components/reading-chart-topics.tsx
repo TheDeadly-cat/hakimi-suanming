@@ -3,6 +3,7 @@ import type { RevisionRecord } from "@hakimi/contracts";
 import type { NatalUsefulGuidance } from "../../../../packages/bazi-interpretation/src/natal-useful-guidance";
 import { AppLink } from "../lib/router";
 import { ReadingChartImage } from "./reading-chart-image";
+import { ReadingPillarReferences } from "./reading-pillar-references";
 import { natalStarsScope, readNatalPillarStars, type NatalStarLocation } from "../lib/natal-pillar-stars";
 import { readPillarNayin } from "../lib/pillar-nayin";
 import "./reading-chart-topics.css";
@@ -144,6 +145,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
       </>}
     </div>
     <p className="reading-chart-topics__scope">{natalStarsScope}</p>
+    <ReadingPillarReferences revision={revision} open={open} onChange={setOpen} />
     <ReadingChartImage revision={revision} />
     {[topics, comparisons].map((group, index) => <div key={index} className="reading-chart-topics__buttons">{group.map(topic =>
       <button key={topic.id} type="button" id={`${id}-${topic.id}-button`} aria-expanded={open === topic.id}

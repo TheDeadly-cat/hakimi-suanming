@@ -5,8 +5,8 @@ type ReportBlock = { kind: "prose" | "literal"; text: string };
 type ReportSection = { title: string | null; level: number; blocks: ReportBlock[] };
 const chapterTitles = new Set(["一、整盘主线", "二、命局九章详读", "三、人生阶段与交运变化", "四、已读年份与具体生活事项",
   "五、十二节令月与年度衔接", "六、其余已采用的个人修订", "适用条件注释", "原文与来源", "主报告", "年份、月份与可能发生的事",
-  "四柱、阴阳与五行", "四柱里的神煞", "出生盘里的干支关系", "出生盘里的桃花和红艳", "本盘的十神", "已采用的个人修订原文", "完整详细阅读（按需展开）"]);
-const foldedChapters = new Set(["适用条件注释", "原文与来源", "四柱、阴阳与五行", "四柱里的神煞", "出生盘里的干支关系", "出生盘里的桃花和红艳", "本盘的十神", "已采用的个人修订原文", "完整详细阅读（按需展开）"]);
+  "四柱、阴阳与五行", "星运、自坐和空亡", "四柱里的神煞", "出生盘里的干支关系", "出生盘里的桃花和红艳", "本盘的十神", "已采用的个人修订原文", "完整详细阅读（按需展开）"]);
+const foldedChapters = new Set(["适用条件注释", "原文与来源", "四柱、阴阳与五行", "星运、自坐和空亡", "四柱里的神煞", "出生盘里的干支关系", "出生盘里的桃花和红艳", "本盘的十神", "已采用的个人修订原文", "完整详细阅读（按需展开）"]);
 function parseSections(text: string): ReportSection[] {
   const sections: ReportSection[] = [{ title: null, level: 2, blocks: [] }];
   let prose = "", literal = "", fence: string | null = null;

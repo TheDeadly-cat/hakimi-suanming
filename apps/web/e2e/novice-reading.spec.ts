@@ -449,6 +449,13 @@ test("保存自己的完整报告，重新打开后从目录找到当时的桃�
   await page.getByText("看我的八字盘", { exact: true }).click();
   await page.getByRole("button", { name: "桃花与红艳煞", exact: true }).click();
   const original = await page.getByRole("region", { name: "出生盘里的桃花", exact: true }).getByRole("listitem").innerText();
+  const chart = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  await chart.locator("summary").filter({ hasText: /^星运、自坐和空亡$/u }).click();
+  const monthGrowth = chart.getByRole("button", { name: "月柱甲申的星运：病" });
+  await monthGrowth.click();
+  const reason = chart.locator(`[id="${await monthGrowth.getAttribute("aria-controls")}"]`);
+  const originalGrowth = await reason.locator("p").first().innerText();
+  expect(originalGrowth).toContain("日干戊");
   await page.getByRole("link", { name: "去保存完整报告", exact: true }).click();
   const save = page.getByRole("button", { name: "保存完整报告", exact: true });
   await expect(save).toBeInViewport();
@@ -466,10 +473,11 @@ test("保存自己的完整报告，重新打开后从目录找到当时的桃�
   await resume.click();
   const nav = next.getByRole("navigation", { name: "通读报告章节" });
   const reader = next.getByRole("article", { name: "已保存的通读报告" });
-  for (const title of ["四柱、阴阳与五行", "四柱里的神煞", "出生盘里的干支关系", "出生盘里的桃花和红艳", "本盘的十神"]) {
+  for (const title of ["四柱、阴阳与五行", "星运、自坐和空亡", "四柱里的神煞", "出生盘里的干支关系", "出生盘里的桃花和红艳", "本盘的十神"]) {
     await nav.getByRole("link", { name: title, exact: true }).click();
     await expect(reader.getByRole("heading", { name: title, exact: true })).toBeFocused();
   }
+  await expect(reader).toContainText(originalGrowth);
   await expect(reader).toContainText("月支申、日支子、时支辰：地支三合");
   for (const line of original.split(/\n+/u).filter(Boolean)) await expect(reader).toContainText(line.trim());
   await expect(reader).toContainText("子中藏癸");
