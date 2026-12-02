@@ -22,6 +22,25 @@
   color: var(--jade-750);
 }
 
+.reading-relationship-branches {
+  width: 100%;
+  max-width: 32rem;
+  border-block: 1px solid var(--line-200);
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: center;
+}
+.reading-relationship-branches caption { text-align: start; padding-bottom: .4rem; }
+.reading-relationship-branches th {
+  padding: .4rem .2rem 0;
+  color: var(--ink-650);
+  font-size: .88rem;
+  font-weight: 500;
+}
+.reading-relationship-branches td { vertical-align: top; padding: .15rem .2rem .45rem; }
+.reading-relationship-branches b { font: 600 1.3rem/1.5 var(--reading-serif); }
+.reading-relationship-branches small { display: block; color: var(--jade-750); }
+
 .reading-relationship-stars ul {
   list-style: none;
   padding: 0 0 0 .8rem;

@@ -3,10 +3,21 @@ import { buildNatalRelationshipStars, natalRelationshipMethod, natalRelationship
 import "./reading-relationship-stars.css";
 
 export function ReadingRelationshipStars({ revision }: { revision: RevisionRecord }) {
-  const { sections, chartNote } = buildNatalRelationshipStars(revision);
+  const { sections, chartNote, branches, palace } = buildNatalRelationshipStars(revision);
   return <div className="reading-relationship-stars">
+    <p>{palace}</p>
+    <table className="reading-relationship-branches">
+      <caption>查桃花和红艳煞时，对照每柱下面的字</caption>
+      <thead><tr>{branches.map(({ position, label }) => <th scope="col" key={position}>{label}</th>)}</tr></thead>
+      <tbody><tr>{branches.map(({ position, char, stars }) => <td key={position}>
+        <b>{char}</b>
+        {position === "day" && <small>夫妻宫</small>}
+        {stars.map(star => <small key={star}>{star}</small>)}
+      </td>)}</tr></tbody>
+    </table>
     {sections.map(star => <section key={star.title} aria-label={`出生盘里的${star.title}`}>
       <h3>{star.title}</h3>
+      <p>{star.rule}</p>
       {star.result && <p>{star.result}</p>}
       {star.matches.length > 0 && <ul>
         {star.matches.map(match => <li key={match.position}>
@@ -14,7 +25,6 @@ export function ReadingRelationshipStars({ revision }: { revision: RevisionRecor
           <p>{match.explanation}</p>
         </li>)}
       </ul>}
-      {star.rule && <p>{star.rule}</p>}
     </section>)}
     <p>{chartNote}</p>
     <details>

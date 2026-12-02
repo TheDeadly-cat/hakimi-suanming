@@ -30,6 +30,8 @@ export function ReadingPillarEvidence({ evidence, onReturn, id }: Props) {
   }, []);
 
   const chart = new Map(evidence.pillars.map(pillar => [pillar.position, pillar.ganZhi]));
+  const star = evidence.word === "桃花" || evidence.word === "红艳煞";
+  const shownColumns = star ? columns.filter(column => column.position !== "annual") : columns;
   function character(position: Position, part: CellPart, char: string) {
     const used = evidence.marks.some(mark => mark.position === position && mark.part === part && mark.char === char);
     if (!used) return char;
@@ -39,22 +41,22 @@ export function ReadingPillarEvidence({ evidence, onReturn, id }: Props) {
   return createPortal(<dialog id={id} ref={dialogRef} className="reading-pillar-evidence" aria-labelledby={headingId}
     onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}
     onCancel={event => { event.preventDefault(); event.stopPropagation(); onReturn(); }}>
-    <h2 id={headingId} ref={headingRef} tabIndex={-1}>{evidence.word}在盘上的位置</h2>
+    <h2 id={headingId} ref={headingRef} tabIndex={-1}>{star ? `这张出生盘怎么查${evidence.word}` : `${evidence.word}在盘上的位置`}</h2>
     <p className="reading-pillar-evidence__explanation">{evidence.explanation}</p>
-    <table>
-      <caption className="sr-only">出生四柱和{evidence.year}年流年</caption>
-      <colgroup span={1} /><colgroup span={4} /><colgroup span={1} />
+    <table className={star ? undefined : "reading-pillar-evidence__with-year"}>
+      <caption className="sr-only">{star ? "查神煞用的出生四柱" : `出生四柱和${evidence.year}年流年`}</caption>
+      <colgroup span={1} /><colgroup span={4} />{!star && <colgroup span={1} />}
       <thead><tr><th rowSpan={2} scope="col"><span className="sr-only">位置</span></th>
-        <th scope="colgroup" colSpan={4}>出生四柱</th><th scope="colgroup">{evidence.year}年</th></tr>
-        <tr>{columns.map(column => <th key={column.position} scope="col">{column.label}</th>)}</tr>
+        <th scope="colgroup" colSpan={4}>出生四柱</th>{!star && <th scope="colgroup">{evidence.year}年</th>}</tr>
+        <tr>{shownColumns.map(column => <th key={column.position} scope="col">{column.label}</th>)}</tr>
       </thead>
       <tbody>{(["stem", "branch"] as const).map((part, index) => <tr key={part}>
         <th scope="row">{part === "stem" ? "天干" : "地支"}</th>
-        {columns.map(({ position }) => <td key={position}>{character(position, part, chart.get(position)?.[index] ?? "—")}</td>)}
+        {shownColumns.map(({ position }) => <td key={position}>{character(position, part, chart.get(position)?.[index] ?? "—")}</td>)}
       </tr>)}
         {evidence.marks.some(mark => mark.part === "hidden") && <tr>
           <th scope="row">句中藏干</th>
-          {columns.map(({ position }) => <td key={position}>{evidence.marks
+          {shownColumns.map(({ position }) => <td key={position}>{evidence.marks
             .filter(mark => mark.position === position && mark.part === "hidden" && chart.has(position))
             .map(mark => character(position, "hidden", mark.char))}</td>)}
         </tr>}

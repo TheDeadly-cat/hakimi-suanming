@@ -43,6 +43,121 @@ async function returnToWord(page: Page, dialog: Locator, trigger: Locator, escap
   await expect(trigger).toBeInViewport();
 }
 
+async function checkPillarStar(natal: Locator, name: string, origin: string, match: string) {
+  const grid = natal.locator(".reading-pillar-stars");
+  const trigger = grid.getByRole("button", { name, exact: true });
+  await trigger.focus();
+  await trigger.press("Enter");
+  const panel = natal.getByRole("region", { name, exact: true });
+  await expect(panel.getByRole("heading")).toBeFocused();
+  const firstLine = panel.locator("p").first();
+  await expect(firstLine).toContainText(origin);
+  await expect(firstLine).toContainText(match);
+  await expect(grid.locator("mark[data-star-origin]")).toHaveText(origin);
+  await expect(grid.locator("mark[data-star-match]")).toHaveText(match);
+  await expect(grid.locator("div:has(mark[data-star-match]) > dt")).toHaveText(name.slice(0, 2));
+  await panel.getByRole("button", { name: "收起讲解" }).click();
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toBeInViewport();
+  await expect(grid.locator("mark")).toHaveCount(0);
+}
+
+test("小林盘逐柱看神煞，再查本盘为什么没有桃花和红艳", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await openXiaolin(page);
+  await page.getByRole("link", { name: /看四柱和神煞/ }).click();
+  const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  const grid = natal.locator(".reading-pillar-stars");
+  await expect(grid.locator("dt")).toHaveText(["年柱", "月柱", "日柱", "时柱"]);
+  const stars = grid.locator("dd > button").filter({ hasNotText: "纳音" });
+  await expect(stars).toHaveText(["天乙贵人", "驿马"]);
+  await checkPillarStar(natal, "月柱甲申的天乙贵人", "乙", "申");
+  await checkPillarStar(natal, "日柱辛巳的驿马", "亥", "巳");
+  await grid.getByRole("button", { name: "日柱辛巳的驿马" }).click();
+  await page.screenshot({ path: info.outputPath("xiaolin-horse.png") });
+  await page.keyboard.press("Escape");
+  await expect(grid.getByRole("button", { name: "日柱辛巳的驿马" })).toBeFocused();
+  const dayBranch = grid.getByRole("button", { name: "日柱辛巳的巳，查看夫妻宫", exact: true });
+  await dayBranch.focus();
+  await dayBranch.press("Enter");
+  await expect(dayBranch).toHaveAttribute("aria-expanded", "true");
+  const palace = natal.locator(".reading-pillar-stars__explanation");
+  await expect(palace.getByRole("heading")).toBeFocused();
+  await expect(palace).toContainText("夫妻宫");
+  await expect(palace).toContainText("巳");
+  await page.screenshot({ path: info.outputPath("xiaolin-natal-palace.png") });
+  await page.keyboard.press("Escape");
+  await expect(dayBranch).toBeFocused();
+  await expect(palace).toBeHidden();
+  await natal.getByRole("button", { name: "桃花与红艳煞", exact: true }).click();
+  const table = natal.getByRole("table", { name: "查桃花和红艳煞时，对照每柱下面的字" });
+  await expect(table.getByRole("columnheader")).toHaveText(["年柱", "月柱", "日柱", "时柱"]);
+  await expect(table.getByRole("cell")).toHaveText(["亥", "申", "巳夫妻宫", "辰"]);
+  const peach = natal.getByRole("region", { name: "出生盘里的桃花", exact: true });
+  const red = natal.getByRole("region", { name: "出生盘里的红艳煞", exact: true });
+  await expect(peach).toContainText("亥");
+  await expect(peach).toContainText("子");
+  await expect(peach).toContainText("没有见到桃花");
+  await expect(red).toContainText("辛");
+  await expect(red).toContainText("酉");
+  await expect(red).toContainText("没有见到红艳");
+  await peach.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("xiaolin-stars.png") });
+  await natal.getByRole("link", { name: /看一个桃花和红艳都落在日柱的例子/ }).click();
+  await checkPillarStar(natal, "日柱戊子的桃花", "亥", "子");
+  await checkPillarStar(natal, "日柱戊子的红艳", "戊", "子");
+});
+
+test("小林从感情原句对照出生盘和流年，同叫巳申合能点到各自的申", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  const reading = await openXiaolin(page);
+  const row = reading.locator(".reading-annual-domain").filter({ has: page.getByRole("button", { name: "感情", exact: true }) });
+  const prose = row.locator(".reading-annual-explanation");
+  await expect(row).toContainText("今年感情上没什么特别");
+  type Mark = [pillar: string, part: string, value: string];
+  async function inspect(trigger: Locator, marks: Mark[], shot?: string, expected?: RegExp) {
+    const word = await trigger.textContent();
+    const natalStar = word === "桃花" || word === "红艳煞";
+    const dialog = await openWord(page, trigger, true);
+    await expect(dialog.getByRole("heading")).toHaveText(natalStar ? "这张出生盘怎么查" + word : word + "在盘上的位置");
+    await expect(dialog.getByRole("columnheader", { name: "流年", exact: true })).toHaveCount(natalStar ? 0 : 1);
+    await expect(dialog.locator("mark[data-pillar]")).toHaveCount(marks.length);
+    for (const [pillar, part, value] of marks) await marked(dialog, pillar, part, value);
+    if (expected) await expect(dialog).toContainText(expected);
+    if (shot) await page.screenshot({ path: info.outputPath(shot) });
+    await returnToWord(page, dialog, trigger);
+  }
+  const term = (name: string) => prose.getByRole("button", { name, exact: true });
+  await inspect(term("桃花"), [["year", "branch", "亥"]], "xiaolin-peach.png", /亥.*子/);
+  await inspect(term("红艳煞"), [["day", "stem", "辛"]], undefined, /辛.*酉/);
+  await inspect(term("夫妻宫").first(), [["day", "branch", "巳"]]);
+  await inspect(term("巳亥冲"), [["year", "branch", "亥"], ["day", "branch", "巳"]]);
+  await inspect(term("巳申合"), [["month", "branch", "申"], ["day", "branch", "巳"]]);
+  await inspect(term("巳与午"), [["day", "branch", "巳"], ["annual", "branch", "午"]], "xiaolin-2026-palace.png", /申.*亥.*午/);
+  await page.screenshot({ path: info.outputPath("xiaolin-2026-reading.png") });
+  await reading.getByLabel("起始年份").selectOption("2028");
+  await expect(reading.getByRole("heading", { name: "小林的2028年" })).toBeVisible();
+  await expect(prose).toHaveCount(2);
+  for (const segment of await prose.all()) {
+    const combine = segment.getByRole("button", { name: "巳申合", exact: true });
+    await expect(combine).toHaveCount(2);
+    await inspect(combine.first(), [["month", "branch", "申"], ["day", "branch", "巳"]]);
+    await inspect(combine.last(), [["annual", "branch", "申"], ["day", "branch", "巳"]], "xiaolin-2028-combine.png");
+  }
+  await reading.getByLabel("起始年份").selectOption("2031");
+  await expect(reading.getByRole("heading", { name: "小林的2031年" })).toBeVisible();
+  await expect(term("巳亥冲")).toHaveCount(2);
+  await inspect(term("巳亥冲").first(), [["year", "branch", "亥"], ["day", "branch", "巳"]]);
+  await inspect(term("巳亥冲").last(), [["annual", "branch", "亥"], ["day", "branch", "巳"]]);
+  await reading.getByLabel("起始年份").selectOption("2034");
+  await expect(reading.getByRole("heading", { name: "小林的2034年" })).toBeVisible();
+  await inspect(term("巳与寅"), [["day", "branch", "巳"], ["annual", "branch", "寅"]]);
+  await inspect(term("正财").first(), [["day", "stem", "辛"], ["annual", "stem", "甲"]]);
+  await reading.getByLabel("起始年份").selectOption("2026");
+  await inspect(term("巳与午"), [["day", "branch", "巳"], ["annual", "branch", "午"]]);
+});
+
 test("小林三段正文逐词定位，按返回或 Escape 回到点过的那一处", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];
@@ -123,25 +238,41 @@ test("在窄屏的工作专题看依据，仍能原处返回并接着读下一�
   await returnToWord(page, dialog, nextTerm, true);
 });
 
-test("个人报告和新保存的原文都定位到这个人的日支", async ({ page }) => {
+async function createPersonalChart(page: Page, name: string, birthday: string, birthTime: string) {
   await page.goto("/");
   await page.getByRole("link", { name: "用我的出生资料", exact: true }).click();
-  await page.getByLabel(/出生日期/).fill("1995-08-25", { timeout: 60_000 });
+  await page.getByLabel(/出生日期/).fill(birthday, { timeout: 60_000 });
   await page.getByRole("searchbox", { name: "出生城市" }).fill("北京");
   await page.getByRole("button", { name: /北京 · Beijing/ }).first().click();
-  await page.locator('input[type="time"]').fill("08:26");
+  await page.locator('input[type="time"]').fill(birthTime);
   await page.getByRole("combobox", { name: /出生性别/ }).selectOption("male");
-  await page.getByLabel(/怎么称呼你/).fill("小满");
+  await page.getByLabel(/怎么称呼你/).fill(name);
   await page.getByRole("button", { name: "核对出生资料", exact: true }).click();
   await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   const reading = page.locator(".reading-main-route");
-  await expect(reading.getByRole("heading", { name: "小满的2026年", exact: true })).toBeVisible();
+  await expect(reading.getByRole("heading", { name: name + "的2026年", exact: true })).toBeVisible();
+  return reading;
+}
+
+test("同名神煞出现在三柱，每个按钮只指向选中的那一柱", async ({ page }) => {
+  await createPersonalChart(page, "冬至", "1995-12-23", "00:26");
+  await page.getByRole("link", { name: /看四柱和神煞/ }).click();
+  const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  for (const name of ["月柱戊子", "日柱戊子", "时柱壬子"]) {
+    await checkPillarStar(natal, name + "的桃花", "亥", "子");
+    await checkPillarStar(natal, name + "的红艳", "戊", "子");
+  }
+});
+
+test("个人报告和新保存的原文都定位到这个人的日支", async ({ page }) => {
+  const reading = await createPersonalChart(page, "小满", "1995-08-25", "08:26");
   const relationship = paragraph(reading, "感情");
   const trigger = relationship.getByRole("button", { name: "夫妻宫", exact: true }).first();
   const dialog = await openWord(page, trigger);
   await marked(dialog, "day", "branch", "子");
   await returnToWord(page, dialog, trigger);
   const original = await relationship.allTextContents();
+  await expect(relationship.getByRole("button", { name: "桃花", exact: true })).toBeVisible();
   await reading.getByRole("button", { name: "保存 2026年的解读", exact: true }).click();
   await page.getByRole("link", { name: "打开刚保存的原文" }).click();
   await page.reload();
@@ -152,4 +283,12 @@ test("个人报告和新保存的原文都定位到这个人的日支", async ({
   await openWord(page, savedWord);
   await marked(dialog, "day", "branch", "子");
   await returnToWord(page, dialog, savedWord);
+  for (const [word, source, field, char] of [["桃花", "year", "branch", "亥"], ["红艳煞", "day", "stem", "戊"]] as const) {
+    const savedStar = savedText.getByRole("button", { name: word, exact: true });
+    await openWord(page, savedStar);
+    await marked(dialog, source, field, char);
+    await marked(dialog, "day", "branch", "子");
+    await expect(dialog.locator("mark[data-pillar]")).toHaveCount(2);
+    await returnToWord(page, dialog, savedStar);
+  }
 });

@@ -46,8 +46,10 @@ it("traces the public example through its three annual conclusions", async () =>
   expect(explanation("career")).toContain("举个例子");
   expect(explanation("wealth")).toMatch(/年干乙是偏财.*月干甲是正财/u);
   expect(explanation("wealth")).toContain("多接一份活，报酬还照旧");
-  expect(explanation("relationship")).toMatch(/年支亥和巳相冲.*出生时就有/u);
-  expect(explanation("relationship")).toContain("2026年的午");
+  expect(explanation("relationship")).toMatch(/出生盘里.*巳亥冲对应年支亥.*巳申合对应月支申/u);
+  expect(explanation("relationship")).toMatch(/桃花要找“子”.*红艳煞要找“酉”.*四柱里都没见到/u);
+  expect(explanation("relationship")).toMatch(/。\n到了2026年.*流年的午.*巳与午没有六合，也没有六冲/u);
+  expect(explanation("relationship")).toContain("流年天干丙与甲也没有合或冲");
   const saved = readReadingExplanationIndex(appendReadingExplanationIndex("", index))!;
   for (const item of saved.conclusions) {
     const words = readAnnualWordEvidence(saved, item);
@@ -69,10 +71,28 @@ it("traces the public example through its three annual conclusions", async () =>
   expect(words("wealth", 2026).map(word => [word.word, word.marks.at(-1)])).toEqual([
     ["偏财", { position: "year", part: "stem", char: "乙" }], ["正财", { position: "month", part: "stem", char: "甲" }]
   ]);
-  const palaces = words("relationship", 2026);
+  const relationshipWords = words("relationship", 2026);
+  const palaces = relationshipWords.filter(entry => entry.word === "夫妻宫");
   expect(palaces.map(word => word.word)).toEqual(["夫妻宫","夫妻宫"]);
   expect(palaces[0]!.marks).toEqual([{position:"day",part:"branch",char:"巳"}]);
   expect(palaces[1]!.start).toBeGreaterThan(palaces[0]!.end);
+  const marksFor = (entries: typeof relationshipWords, word: string) => entries.filter(entry => entry.word === word)
+    .map(entry => entry.marks.map(mark => [mark.position, mark.part, mark.char]));
+  expect(marksFor(relationshipWords, "巳亥冲")).toEqual([[["day", "branch", "巳"], ["year", "branch", "亥"]]]);
+  expect(marksFor(relationshipWords, "巳申合")).toEqual([[["day", "branch", "巳"], ["month", "branch", "申"]]]);
+  expect(marksFor(relationshipWords, "巳与午")).toEqual([[["day", "branch", "巳"], ["annual", "branch", "午"]]]);
+  expect(marksFor(relationshipWords, "桃花")).toEqual([[["year", "branch", "亥"]]]);
+  expect(marksFor(relationshipWords, "红艳煞")).toEqual([[["day", "stem", "辛"]]]);
+  const otherYear = words("relationship", 2028);
+  expect(marksFor(otherYear, "巳申合")).toEqual([[["day", "branch", "巳"], ["month", "branch", "申"]], [["day", "branch", "巳"], ["annual", "branch", "申"]]]);
+  // In 甲寅 the partner star appears, although 寅 and the day branch form neither of the two checked pairs.
+  const partnerYear = words("relationship", 2034);
+  expect(marksFor(partnerYear, "巳与寅")).toEqual([[["day", "branch", "巳"], ["annual", "branch", "寅"]]]);
+  expect(marksFor(partnerYear, "正财")).toContainEqual([["day", "stem", "辛"], ["annual", "stem", "甲"]]);
+  const alteredPair = structuredClone(saved);
+  const relationship = alteredPair.conclusions.find(c => c.scope.year === 2026 && c.domain === "relationship")!;
+  relationship.evidence.annualWords!.anchors.find(a => a.word === "巳亥冲")!.position = "month";
+  expect(readAnnualWordEvidence(alteredPair, relationship)).toEqual([]);
   expect(readAnnualWordEvidence(saved, conclusions[0]!)).toEqual([]);
   // The same 甲 is visible in the month and hidden in the year. Never pick whichever 甲 is first on the chart.
   const money = structuredClone(conclusions.find(item => item.domain === "wealth")!);

@@ -34,16 +34,31 @@ describe("出生时的命盘", () => {
     render(<ReadingChartTopics revision={await fixture("1995-08-18")} sample="intro" />);
     const pillars = screen.getByLabelText("四柱与神煞");
     expect([...pillars.querySelectorAll("dd > strong")].map(cell => cell.textContent)).toEqual(["乙亥", "甲申", "辛巳", "壬辰"]);
+    const palace = within(pillars).getByRole("button", { name: "日柱辛巳的巳，查看夫妻宫" });
+    expect(palace.textContent).toBe("巳");
+    palace.focus();
+    await userEvent.keyboard("{Enter}");
+    const palaceReading = within(screen.getByRole("region", { name: palace.getAttribute("aria-label")! }));
+    expect(palaceReading.getByText(/下面的“巳”是日支，夫妻宫就在这里/)).toBeTruthy();
+    expect(document.activeElement).toBe(palaceReading.getByRole("heading"));
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(palace);
     const horse = within(pillars).getByRole("button", { name: "日柱辛巳的驿马" });
     horse.focus();
     await userEvent.keyboard("{Enter}");
     const horseReading = within(screen.getByRole("region", { name: "日柱辛巳的驿马" }));
     expect(horseReading.getByText(/年支“亥”起查，对应“巳”/)).toBeTruthy();
+    expect(pillars.querySelector("mark[data-star-origin]")?.textContent).toBe("亥");
+    expect(pillars.querySelector("mark[data-star-match]")?.textContent).toBe("巳");
+    expect(pillars.querySelectorAll("mark")).toHaveLength(2);
+    expect(within(pillars).queryByRole("button", { name: /的桃花$|的红艳$/ })).toBeNull();
+    expect(within(pillars).getAllByText("六种神煞均未见")).toHaveLength(2);
     expect(horseReading.getByText(/一方常出门，见面的时间怎样商量/)).toBeTruthy();
     expect(document.activeElement).toBe(horseReading.getByRole("heading", { name: "日柱的驿马" }));
     await userEvent.keyboard("{Escape}");
     expect(document.activeElement).toBe(horse);
     expect(horse.getAttribute("aria-expanded")).toBe("false");
+    expect(pillars.querySelector("mark")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "四柱、阴阳与五行" }));
     expect(await screen.findByText(/日柱是辛巳.*日主.*属金，属阴/)).toBeTruthy();
     expect(screen.getByText(/辛金克甲木，两字一阴一阳.*正财/)).toBeTruthy();
@@ -70,7 +85,12 @@ describe("出生时的命盘", () => {
     fireEvent.click(buttons[0]!);
     expect(screen.getByRole("heading", { name: "月柱的天乙贵人" })).toBeTruthy();
     expect(screen.getByText(/第一次接陌生的活/)).toBeTruthy();
+    const pillars = screen.getByLabelText("四柱与神煞");
+    expect(pillars.querySelector("mark[data-star-origin]")?.textContent).toBe("乙");
+    expect(pillars.querySelector("mark[data-star-match]")?.closest("div")?.querySelector("dt")?.textContent).toBe("月柱");
     fireEvent.click(buttons[1]!);
+    expect(pillars.querySelectorAll("mark[data-star-match]")).toHaveLength(1);
+    expect(pillars.querySelector("mark[data-star-match]")?.closest("div")?.querySelector("dt")?.textContent).toBe("时柱");
     expect(screen.getByRole("heading", { name: "时柱的天乙贵人" })).toBeTruthy();
     expect(screen.queryByText(/第一次接陌生的活/)).toBeNull();
     expect(screen.getByText(/长久经营一门小生意/)).toBeTruthy();
@@ -82,6 +102,22 @@ describe("出生时的命盘", () => {
     view.rerender(<ReadingChartTopics revision={await fixture("1995-08-25")} />);
     expect(screen.queryByRole("heading", { name: "时柱的天乙贵人" })).toBeNull();
     expect(screen.getByRole("button", { name: "日柱戊子的红艳" }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("uses the right starting character for two different stars on the same branch", async () => {
+    const view = render(<ReadingChartTopics revision={await fixture("1995-08-25")} />);
+    const pillars = screen.getByLabelText("四柱与神煞");
+    for (const [star, from] of [["桃花", "亥"], ["红艳", "戊"]]) {
+      fireEvent.click(within(pillars).getByRole("button", { name: "日柱戊子的" + star }));
+      expect(pillars.querySelector("mark[data-star-origin]")?.textContent).toBe(from);
+      expect(pillars.querySelector("mark[data-star-match]")?.textContent).toBe("子");
+    }
+    view.rerender(<ReadingChartTopics revision={await fixture("1994-08-18")} />);
+    const yearStar = screen.getByRole("button", { name: "年柱甲戌的华盖" });
+    fireEvent.click(yearStar);
+    const same = screen.getByLabelText("四柱与神煞");
+    expect(same.querySelectorAll("mark")).toHaveLength(1);
+    expect(same.querySelector("mark[data-star-origin][data-star-match]")?.textContent).toBe("戌");
   });
 
   it("reads the star that the birth year's table actually places on each day pillar", async () => {

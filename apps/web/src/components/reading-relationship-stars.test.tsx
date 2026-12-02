@@ -28,6 +28,8 @@ describe("birth-chart peach blossom and red charm", () => {
     expect(peach.getByText(/也叫夫妻宫/)).toBeTruthy();
     expect(red.getByText("日柱带红艳（戊子）")).toBeTruthy();
     expect(red.getByText(/日柱是戊子，用第一个字“戊”/)).toBeTruthy();
+    const chart = within(screen.getByRole("table", { name: /每柱下面的字/ }));
+    expect(chart.getByRole("cell", { name: /子.*夫妻宫.*桃花.*红艳煞/ })).toBeTruthy();
     expect(screen.getByText(/另看当年的报告/)).toBeTruthy();
     expect(screen.getByText("查看查法和出处").closest("details")).toHaveProperty("open", false);
   });
@@ -39,6 +41,8 @@ describe("birth-chart peach blossom and red charm", () => {
     expect(screen.queryByText(/举个例子，如果落在日柱/)).toBeNull();
     expect(screen.queryByText(/^日柱带桃花（/)).toBeNull();
     expect(screen.getByText(/年柱乙亥、月柱甲申、日柱辛巳、时柱壬辰/)).toBeTruthy();
+    const chart = within(screen.getByRole("table", { name: /每柱下面的字/ }));
+    expect(chart.getAllByRole("cell").map(cell => cell.textContent)).toEqual(["亥", "申", "巳夫妻宫", "辰"]);
   });
 
   it("excludes a peach hit that would exist only if the reader switched to the day-branch variant", async () => {
@@ -77,6 +81,7 @@ describe("birth-chart peach blossom and red charm", () => {
     expect(screen.queryByText(/^时柱带桃花/)).toBeNull();
     expect(screen.queryByText(/^时柱带红艳/)).toBeNull();
     expect(screen.queryByText(new RegExp("时柱" + before.facts.pillars.hour.ganZhi))).toBeNull();
+    expect(within(screen.getByRole("table")).queryByRole("columnheader", { name: "时柱" })).toBeNull();
   });
 
   it("puts the exact personal results and the same sources in the saved Markdown", async () => {

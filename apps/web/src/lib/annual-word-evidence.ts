@@ -3,16 +3,18 @@ import { LunarUtil } from "lunar-typescript";
 import { z } from "zod";
 import type { ReadingConclusion, ReadingExplanationIndex } from "./reading-explanation-index";
 import { tenGodDerivation } from "./annual-reading-basis";
+import { readNatalStarLookup } from "./natal-relationship-stars";
 
 const positions = ["year", "month", "day", "hour", "annual"] as const;
 const stem = z.string().regex(/^[甲乙丙丁戊己庚辛壬癸]$/u);
+const palacePair = /^[子丑寅卯辰巳午未申酉戌亥](?:[子丑寅卯辰巳午未申酉戌亥][合冲]|与[子丑寅卯辰巳午未申酉戌亥])$/u;
 const ganZhi = z.string().length(2).refine(value => LunarUtil.getJiaZiIndex(value) >= 0);
 export const wordPillarsSchema = z.object({
   year: ganZhi, month: ganZhi, day: ganZhi, hour: ganZhi.optional()
 }).strict();
 const anchorSchema = z.object({
   start: z.number().int().min(0).max(30_000),
-  word: z.enum(["正官", "七杀", "正财", "偏财", "正印", "偏印", "比肩", "劫财", "食神", "伤官", "夫妻宫"]),
+  word: z.union([z.enum(["正官", "七杀", "正财", "偏财", "正印", "偏印", "比肩", "劫财", "食神", "伤官", "夫妻宫", "桃花", "红艳煞"]), z.string().regex(palacePair)]),
   position: z.enum(positions), part: z.enum(["stem", "hidden", "branch"]), char: z.string().length(1)
 }).strict();
 export const annualWordsSchema = z.object({
@@ -57,11 +59,21 @@ export function finishAnnualExplanation(parts: AnnualWordPart[], yearGanZhi: str
   return { text, words: anchors.length ? { scopeKey, yearGanZhi, anchors } : undefined };
 }
 
-function matchesPillar(anchor: Binding, pillar: string, dayStem: string) {
+function matchesPillar(anchor: Binding, pillar: string, day: string, domain: ReadingConclusion["domain"]) {
   if (anchor.word === "夫妻宫") return anchor.position === "day" && anchor.part === "branch" && anchor.char === pillar[1];
+  if (anchor.word === "桃花") return domain === "relationship" && anchor.position === "year" && anchor.part === "branch" && anchor.char === pillar[1];
+  if (anchor.word === "红艳煞") return domain === "relationship" && anchor.position === "day" && anchor.part === "stem" && anchor.char === day[0];
+  if (palacePair.test(anchor.word)) {
+    if (domain !== "relationship" || anchor.position === "day" || anchor.part !== "branch" || anchor.char !== pillar[1]) return false;
+    // The relationship engine uses these same two audited lunar-typescript partner tables.
+    const dayBranch = day[1]!, index = LunarUtil.ZHI.indexOf(dayBranch) - 1;
+    if (LunarUtil.HE_ZHI_6[index] === anchor.char) return anchor.word === dayBranch + anchor.char + "合";
+    if (LunarUtil.CHONG[index] === anchor.char) return anchor.word === dayBranch + anchor.char + "冲";
+    return anchor.position === "annual" && anchor.word === dayBranch + "与" + anchor.char;
+  }
   if (anchor.part === "branch" || !stem.safeParse(anchor.char).success) return false;
   const present = anchor.part === "stem" ? anchor.char === pillar[0] : LunarUtil.ZHI_HIDE_GAN[pillar[1]!]?.includes(anchor.char);
-  return present && LunarUtil.SHI_SHEN[dayStem + anchor.char] === anchor.word;
+  return present && LunarUtil.SHI_SHEN[day[0]! + anchor.char] === anchor.word;
 }
 
 export function validAnnualWords(snapshot: ReadingExplanationIndex["sourceSnapshot"], conclusion: ReadingConclusion) {
@@ -78,7 +90,7 @@ export function validAnnualWords(snapshot: ReadingExplanationIndex["sourceSnapsh
   for (const anchor of words.anchors) {
     const pillar = anchor.position === "annual" ? words.yearGanZhi : pillars[anchor.position];
     if (!pillar || anchor.start < end || !text.startsWith(anchor.word, anchor.start)
-      || !matchesPillar(anchor, pillar, pillars.day[0]!)) return false;
+      || !matchesPillar(anchor, pillar, pillars.day, conclusion.domain)) return false;
     end = anchor.start + anchor.word.length;
   }
   return true;
@@ -101,7 +113,22 @@ export function readAnnualWordEvidence(index: ReadingExplanationIndex, conclusio
     const marks: AnnualWordEvidence["marks"] = [{ position, part, char }];
     let explanation: string;
     if (word === "夫妻宫") {
-      explanation = `日柱是${chart.day}。下面的“${char}”就是日支，传统上把这个位置叫夫妻宫。`;
+      explanation = `日柱是${chart.day}。下面的“${char}”就是日支，传统上把这个位置叫夫妻宫，用来看两个人平常怎么相处。要读某一年，再看那一年的地支跟它有什么关系。`;
+    } else if (word === "桃花" || word === "红艳煞") {
+      const lookup = readNatalStarLookup(word, chart);
+      for (const match of lookup.matches) marks.push({ position: match.position, part: "branch", char: match.char });
+      explanation = lookup.explanation;
+    } else if (part === "branch") {
+      const palace = chart.day[1]!;
+      marks.unshift({ position: "day", part: "branch", char: palace });
+      const pair = `日柱${chart.day}下面的“${palace}”是夫妻宫。${source}下面的字是“${char}”。`;
+      const index = LunarUtil.ZHI.indexOf(palace) - 1;
+      const matched = word.endsWith("合") ? "六合" : word.endsWith("冲") ? "六冲" : null;
+      explanation = matched
+        ? pair + `查地支${matched}表，${palace}对应的正是${char}，所以叫“${word}”。`
+          + (position === "annual" ? `这里看的是${year}年带来的关系。` : "这两个字都在出生盘里，每年都在。")
+          + (matched === "六合" ? "传统上用合来看两个人的联系，能不能走到一起还得看两个人。" : "传统上用冲来看相处时需要磨合的地方，单凭这一对字看不出会不会分开。")
+        : pair + `按这份报告用的查法，${palace}与${LunarUtil.HE_ZHI_6[index]}合，与${LunarUtil.CHONG[index]}冲。${year}年来的是${char}，所以这一年没有给夫妻宫添上这两种关系。`;
     } else {
       const basis = tenGodDerivation(day, char, word)!;
       explanation = `${place}，属${basis.stemNature}。日柱${chart.day}的日干${day}属${basis.dayNature}。${basis.relation}，两字阴阳${basis.yinYang}，所以${char}对${day}叫${word}。`;

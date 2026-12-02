@@ -3,7 +3,13 @@ import { BAZI_SHENSHA_RULE_REGISTRY, BAZI_SHENSHA_SOURCE_REFS } from "../../../.
 
 const positions = ["year", "month", "day", "hour"] as const;
 type Position = typeof positions[number];
-type Pillars = RevisionRecord["facts"]["pillars"];
+type Star = "桃花" | "红艳煞";
+type ChartWords = Record<Exclude<Position, "hour">, string> & { hour?: string };
+const labels: Record<Position, string> = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" };
+const meanings: Record<Star, string> = {
+  桃花: "桃花也叫咸池，传统上用来谈人缘。",
+  红艳煞: "红艳煞是古人谈人与人之间的吸引力时用的一个名字。"
+};
 
 const peachRule = BAZI_SHENSHA_RULE_REGISTRY.find(rule => rule.id === "xianchi")!;
 const peachByYearBranch: Readonly<Record<string, readonly string[]>> = peachRule.targetByBasis;
@@ -40,53 +46,60 @@ export const natalRelationshipMethod = [
   "红艳有不同查表版本，这里采用《三命通会》里甲、乙都查午的版本。落在哪一柱按表核对，上面的日常例子帮助理解这些民俗说法。"
 ];
 
-function findStar(
-  pillars: Pillars, knownPositions: readonly Position[], name: "桃花" | "红艳",
-  target: string | undefined, reading: Partial<Record<Position, string>>
-) {
-  const matches = knownPositions.filter(position => target && pillars[position].branch === target).map(position => ({
-    position, label: `${pillars[position].label}带${name}（${pillars[position].ganZhi}）`, explanation: reading[position]
-  }));
-  const scope = knownPositions.length === 4 ? "四柱" : "已知的三柱";
-  const noMatch = target
-    ? `${scope}里都没有“${target}”，按这套查法没有见到${name}。`
-    : `这份出生资料少了查${name}所需的字。`;
-  return { matches, result: matches.length ? "" : noMatch };
+export function readNatalStarLookup(word: Star, pillars: ChartWords) {
+  const peach = word === "桃花";
+  const origin = peach
+    ? { position: "year", part: "branch", char: pillars.year[1]! } as const
+    : { position: "day", part: "stem", char: pillars.day[0]! } as const;
+  const target = peach ? peachByYearBranch[origin.char]?.[0] : redCharmTarget(origin.char);
+  const checked = positions.flatMap(position => {
+    const char = pillars[position]?.[1];
+    return char ? [{ position, char }] : [];
+  });
+  const matches = checked.filter(pillar => pillar.char === target);
+  const scope = checked.length === 4 ? "四柱" : "已知的三柱";
+  const rule = target ? `${labels[origin.position]}是${pillars[origin.position]}，用${peach ? "第二" : "第一"}个字“${origin.char}”查${word}，要找的是“${target}”。` : "";
+  const result = !target ? `这份出生资料少了查${word}所需的字。` : matches.length
+    ? `${matches.map(hit => labels[hit.position]).join("、")}下面有“${target}”，所以标上${word}。`
+    : `${scope}里都没有“${target}”，按这套查法没有见到${word}。`;
+  const checkedLine = checked.map(({ position, char }) => labels[position][0] + "支" + char).join("、");
+  const explanation = `${meanings[word]}${rule}逐柱对照，是${checkedLine}。${result}${pillars.hour === undefined ? "出生时刻不详，时柱还不能查。" : ""}`;
+  return { origin, target, checked, matches, rule, result, explanation };
 }
 
 export function buildNatalRelationshipStars(revision: RevisionRecord) {
   const pillars = revision.facts.pillars;
   const hourUnknown = revision.input.timePrecision === "unknown_hour" || revision.input.timePrecision === "date_only";
   const knownPositions = positions.filter(position => position !== "hour" || !hourUnknown);
-  const peach = peachByYearBranch[pillars.year.branch]?.[0];
-  const red = redCharmTarget(pillars.day.stem);
-  const sections = [
-    {
-      title: "桃花",
-      rule: peach ? `桃花也叫“咸池”，民间用来谈人缘和吸引力。这张盘的年柱是${pillars.year.ganZhi}，用第二个字“${pillars.year.branch}”查表，要找的是“${peach}”。` : "",
-      ...findStar(pillars, knownPositions, "桃花", peach, peachReading)
-    },
-    {
-      title: "红艳煞",
-      rule: red ? `想查“红颜煞”可以看这里，书里写作“红艳煞”，民间用它来谈一个人吸引人的地方。这张盘的日柱是${pillars.day.ganZhi}，用第一个字“${pillars.day.stem}”查表，对应的是“${red}”。` : "",
-      ...findStar(pillars, knownPositions, "红艳", red, redReading)
-    }
-  ];
+  const chart = { year: pillars.year.ganZhi, month: pillars.month.ganZhi, day: pillars.day.ganZhi,
+    ...(hourUnknown ? {} : { hour: pillars.hour.ganZhi }) };
+  const sections = (["桃花", "红艳煞"] as const).map(title => {
+    const lookup = readNatalStarLookup(title, chart);
+    const peach = title === "桃花";
+    const matches = lookup.matches.map(({ position }) => ({
+      position, label: `${labels[position]}带${peach ? "桃花" : "红艳"}（${chart[position]}）`,
+      explanation: (peach ? peachReading : redReading)[position]
+    }));
+    return { title, rule: meanings[title] + lookup.rule, matches, result: matches.length ? "" : lookup.result };
+  });
   const knownPillars = knownPositions.map(position => `${pillars[position].label}${pillars[position].ganZhi}`).join("、");
+  const palace = `日柱${chart.day}，下面的“${pillars.day.branch}”就是夫妻宫。传统上看两个人怎样相处，会看这个位置。`;
   return {
-    sections,
+    sections, palace,
+    branches: knownPositions.map(position => ({ position, label: labels[position], char: pillars[position].branch,
+      stars: sections.filter(star => star.matches.some(match => match.position === position)).map(star => star.title) })),
     chartNote: `这张出生盘是${knownPillars}。${hourUnknown ? "出生时刻不详，时柱留空。" : ""}这里只看出生时的组合。今年的感情怎么样，要另看当年的报告。`
   };
 }
 
 export function buildReadingRelationshipStarsMarkdown(revision: RevisionRecord): string {
-  const { sections, chartNote } = buildNatalRelationshipStars(revision);
-  const paragraphs = ["## 出生盘里的桃花和红艳", chartNote];
+  const { sections, chartNote, palace } = buildNatalRelationshipStars(revision);
+  const paragraphs = ["## 出生盘里的桃花和红艳", chartNote, palace];
   for (const { title, rule, matches, result } of sections) {
     paragraphs.push(`### ${title}`);
+    if (rule) paragraphs.push(rule);
     if (result) paragraphs.push(result);
     for (const match of matches) paragraphs.push(`**${match.label}**　${match.explanation ?? ""}`);
-    if (rule) paragraphs.push(rule);
   }
   paragraphs.push("### 查法和出处", ...natalRelationshipMethod);
   for (const { label, url } of natalRelationshipSources) paragraphs.push(`${label}\n出处网址：${url}`);

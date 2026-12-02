@@ -4,7 +4,13 @@
 .reading-pillar-stars > div { min-width: 0; padding: 8px 4px 10px; text-align: center; }
 .reading-pillar-stars dt { font-size: .9rem; color: var(--reading-muted); }
 .reading-pillar-stars dd { display: flex; flex-direction: column; align-items: center; margin: 2px 0 0; }
-.reading-pillar-stars strong { margin: 0 0 3px; color: var(--reading-ink); font: 600 1.25rem/1.6 var(--reading-serif); }
+.reading-pillar-stars strong { display: grid; justify-items: center; gap: 2px; margin: 0 0 3px; color: var(--reading-ink); font: 600 1.25rem/1.4 var(--reading-serif); }
+.reading-pillar-stars strong > span { min-height: 32px; display: grid; align-items: center; }
+.reading-pillar-stars mark { color: inherit; background: transparent; }
+.reading-pillar-stars mark[data-star-origin] { text-decoration: underline; text-underline-offset: .17em; }
+.reading-pillar-stars mark[data-star-match] { outline: 2px solid currentColor; outline-offset: 1px; border-radius: 2px; }
+.reading-pillar-stars__location { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 .5em; min-height: 1.5em; color: var(--reading-ink); font-size: .8rem; line-height: 1.5; }
+.reading-pillar-stars__empty { display: block; color: var(--reading-muted); font-size: .8rem; }
 .reading-pillar-stars dd > span { padding-block: 11px; color: var(--reading-muted); font-size: .85rem; }
 .reading-chart-topics .reading-pillar-stars button {
   display: block; min-height: 44px; min-width: 44px; max-width: 100%; border: 0; padding: 4px 0;
@@ -12,6 +18,11 @@
   text-decoration: underline; text-underline-offset: 4px;
 }
 .reading-pillar-stars button[aria-expanded="true"] { font-weight: 700; }
+.reading-chart-topics .reading-pillar-stars button.reading-pillar-stars__palace {
+  min-height: 32px; padding: 0; font: inherit; text-decoration: underline dotted; text-underline-offset: .2em;
+}
+.reading-chart-topics .reading-pillar-stars__palace[aria-expanded="true"] { outline: 2px solid currentColor; }
+.reading-pillar-stars__explanation p + .reading-pillar-stars__close { margin-inline-start: 0; }
 .reading-pillar-stars__explanation h4 { margin: 0; font: 600 1.15rem/1.6 var(--reading-serif); }
 .reading-pillar-stars__explanation p { margin: 6px 0; }
 .reading-pillar-stars__explanation h4:focus-visible { outline: 2px solid var(--reading-jade); outline-offset: 3px; }

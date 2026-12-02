@@ -5,7 +5,8 @@ import type { AnnualEventTendency } from "./annual-event-tendencies";
 import type { LocalReadingAgeStage } from "./local-reading-age-context";
 import type { OutlookStemAction } from "./local-outlook-judgment";
 import type { AnnualRelationshipTimingSignal } from "./annual-relationship-timing";
-import { annualWordScopeKey, finishAnnualExplanation, type AnnualWordPart } from "./annual-word-evidence";
+import { annualWordScopeKey, finishAnnualExplanation, natalWordPillars, type AnnualWordPart } from "./annual-word-evidence";
+import { readNatalStarLookup } from "./natal-relationship-stars";
 
 const roleMeanings: Record<string, string> = {
   "正官": "工作中约定好的职责和考核标准", "七杀": "急着要处理的难题和外来的要求",
@@ -58,17 +59,65 @@ function relationshipSignalParts(signal: AnnualRelationshipTimingSignal, revisio
   return [...parts, tail];
 }
 
-function quietRelationship(input: AnnualBasisInput, foundation?: NatalRelationshipFoundation) {
+const branchLabels = { year: "年支", month: "月支", day: "日支", hour: "时支" };
+const positionOrder = { year: 0, month: 1, day: 2, hour: 3 };
+
+function natalPalaceParts(day: AnnualBasisInput["day"], foundation?: NatalRelationshipFoundation): AnnualWordPart[] {
+  const parts: AnnualWordPart[] = [`日柱${day.ganZhi}，下面的“${day.branch}”叫`, palaceWord(day.branch), "。"];
+  const contacts = foundation?.interactions.flatMap(({ scope, fact }) => {
+    if (scope !== "day_palace" || (fact.relationType !== "branch_six_clash" && fact.relationType !== "branch_six_combination")) return [];
+    const other = fact.participants.find(p => p.component === "branch" && p.position !== "day");
+    return other ? [{ other, word: day.branch + other.value + (fact.relationType === "branch_six_clash" ? "冲" : "合") }] : [];
+  }) ?? [];
+  // List the actual positions in chart order, even when two columns contain the same branch.
+  contacts.sort((a, b) => positionOrder[a.other.position] - positionOrder[b.other.position]);
+  for (const [i, { other, word }] of contacts.entries()) {
+    parts.push(i ? "，" : "出生盘里，", { position: other.position, part: "branch", char: other.value, word },
+      `对应${branchLabels[other.position]}${other.value}`);
+  }
+  if (contacts.length) parts.push("。");
+  return parts;
+}
+
+function natalStarParts(revision: RevisionRecord, includeHour: boolean): AnnualWordPart[] {
+  const pillars = natalWordPillars(revision, includeHour);
+  const stars = (["桃花", "红艳煞"] as const).map(word => ({ word, ...readNatalStarLookup(word, pillars) }));
+  const [peach, red] = stars;
+  if (peach?.target && red?.target && !peach.matches.length && !red.matches.length) {
+    return ["查本命", { word: peach.word, ...peach.origin }, `要找“${peach.target}”，查`, { word: red.word, ...red.origin },
+      `要找“${red.target}”，${includeHour ? "四柱" : "已知三柱"}里都没见到。`];
+  }
+  const parts: AnnualWordPart[] = [];
+  for (const { word, target, origin, matches } of stars) {
+    if (!target) continue;
+    parts.push(parts.length ? "，" : "", { word, ...origin }, matches.length
+      ? `落在${matches.map(m => branchLabels[m.position] + m.char).join("、")}`
+      : `要找的“${target}”${includeHour ? "在四柱里" : "在已知三柱里"}没出现`);
+  }
+  if (parts.length) parts.push("。这两项看的也是出生时的字。");
+  return parts;
+}
+
+function annualPalaceParts(input: AnnualBasisInput, signal?: AnnualRelationshipTimingSignal): AnnualWordPart[] {
   const { day, timing } = input;
   const { year, yearGanZhi } = timing.scope;
-  const clash = foundation?.interactions.find(item => item.scope === "day_palace" && item.fact.relationType === "branch_six_clash");
-  const other = clash?.fact.participants.find(part => part.position !== "day" && part.component === "branch");
-  const position = { year: "年支", month: "月支", hour: "时支", day: "日支" } as const;
-  const baseline = other ? `出生盘的${position[other.position]}${other.value}和${day.branch}相冲。这两个字出生时就有，不能单凭它们认定${year}年会发生什么。` : "";
-  const noPalaceContact = timing.lenses.length > 0 && timing.lenses.every(lens => !lens.signals.some(signal => signal.source === "year" && signal.kind === "palace_contact"));
-  const thisYear = noPalaceContact ? [`再看${year}年的${yearGanZhi[1]}，它跟`, palaceWord(day.branch), `${day.branch}没有构成这条读法所查的六合或六冲。`] : [];
-  return [`日柱${day.ganZhi}，后一个字“${day.branch}”叫`, palaceWord(day.branch), `，传统上用它来看两个人怎样相处。${baseline}`,
-    ...thisYear, "结合盘里跟伴侣有关的字，也看不出这段时间特别容易相识、结婚或分开。"];
+  const branch = yearGanZhi[1]!;
+  const relation = signal?.relationType === "branch_six_clash" ? "冲" : signal?.relationType === "branch_six_combination" ? "合" : null;
+  const word = relation ? day.branch + branch + relation : day.branch + "与" + branch;
+  return [`\n到了${year}年，`, palaceWord(day.branch), `要跟流年的${branch}对照。`,
+    { word, position: "annual", part: "branch", char: branch },
+    relation ? "，这次用到的是流年地支。" : "没有六合，也没有六冲。"];
+}
+
+function quietPartnerStar(input: AnnualBasisInput, foundation?: NatalRelationshipFoundation): string {
+  const { timing } = input;
+  const lens = timing.lenses.length === 1 ? timing.lenses[0] : undefined;
+  const perspective = lens && foundation?.perspectives.find(p => p.id === lens.id);
+  const visible = perspective?.occurrences.find(o => o.visibility === "visible" && perspective.primaryTenGods.includes(o.tenGod));
+  if (visible && lens && !lens.signals.some(signal => signal.source === "year" && signal.kind === "star_stem_contact")) {
+    return `这套读法还看代表伴侣的${branchLabels[visible.position][0]}干${visible.stem}。流年天干${timing.scope.yearGanZhi[0]}与${visible.stem}也没有合或冲。`;
+  }
+  return "只看这一年的伴侣星，也没有足够的线索说感情会变。";
 }
 
 function explainMoneyEvent(event: AnnualEventTendency, actors: OutlookStemAction[], input: AnnualBasisInput) {
@@ -122,10 +171,13 @@ export function explainAnnualReading(input: AnnualBasisInput, revision: Revision
   // Children and uncertain-age intervals keep the age-specific producer's own examples.
   if (age !== "adult") return actor ? finish([...describeActor(day.stem, yearGanZhi, actor), ...printedParts]) : undefined;
   if (domain === "relationship") {
+    const binding = foundation?.sourceBinding;
+    const sameChart = binding?.revisionId === revision.id && binding.chartResultHash === revision.manifest.resultHash && binding.includeHour === timing.sourceBinding.includeHour;
+    const natal = natalPalaceParts(day, sameChart ? foundation : undefined);
     if (references.some(ref => ref.kind === "scope" && ref.id === `relationship:${segmentId}`) && !timing.triggered && !boundEvents.length) {
-      const binding = foundation?.sourceBinding;
-      const sameChart = binding?.revisionId === revision.id && binding.chartResultHash === revision.manifest.resultHash && binding.includeHour === timing.sourceBinding.includeHour;
-      return finish(quietRelationship(input, sameChart ? foundation : undefined));
+      const noAnnualPalace = timing.lenses.length > 0 && timing.lenses.every(lens => !lens.signals.some(signal => signal.source === "year" && signal.kind === "palace_contact"));
+      return finish([...natal, ...natalStarParts(revision, timing.sourceBinding.includeHour), ...(noAnnualPalace ? annualPalaceParts(input) : []),
+        quietPartnerStar(input, sameChart ? foundation : undefined)]);
     }
     const activeSignals = timing.lenses.flatMap(lens => lens.signals.filter(signal => signal.source === "year" && lens.triggerSignalIds.includes(signal.id)
       && (references.some(ref => ref.kind === "relationship_signal" && ref.id === `${lens.id}:${signal.id}`)
@@ -133,9 +185,12 @@ export function explainAnnualReading(input: AnnualBasisInput, revision: Revision
     const signal = activeSignals[0];
     if (signal) {
       if (timing.lenses.length !== 1) return finish(printedParts);
-      const meaning = signal.kind === "palace_contact"
-        ? [`日支${day.branch}是`, palaceWord(day.branch), "，用来观察亲密关系里两个人怎样相处。"]
-        : ["传统上会看跟伴侣有关的字，在这一年有没有出现或与出生盘里的字发生联系。"];
+      const palace = activeSignals.find(item => item.kind === "palace_contact");
+      const meaning: AnnualWordPart[] = [...natal, ...natalStarParts(revision, timing.sourceBinding.includeHour)];
+      if (palace) meaning.push(...annualPalaceParts(input, palace));
+      else if (timing.lenses[0]?.signals.every(s => s.source !== "year" || s.kind !== "palace_contact")) {
+        meaning.push(...annualPalaceParts(input), "这一段讲到的变化，得从代表伴侣的字来看。");
+      }
       const separated = boundEvents.some(event => event.relationshipState === "separated");
       const friction = boundEvents.some(event => event.category === "separation" || event.counterEvidenceIds.length);
       let example = "比如原先偶尔说两句话的两个人，开始更常约着见面。往后怎么走，还得看双方的意思。";
@@ -149,7 +204,7 @@ export function explainAnnualReading(input: AnnualBasisInput, revision: Revision
         example += "盘里也留着意见不一的线索，联系多了，想法未必就一样。";
       }
       if (boundEvents.length && boundEvents.every(event => event.level === "weak")) example += "这一段的线索较轻。";
-      return finish([...meaning, ...relationshipSignalParts(signal, revision), example]);
+      return finish([...meaning, ...(signal.kind === "palace_contact" ? [] : relationshipSignalParts(signal, revision)), example]);
     }
     return boundEvents.length ? finish(printedParts) : undefined;
   }

@@ -42,6 +42,12 @@ const scenes = {
   }
 } satisfies Record<Exclude<StarId, "xianchi" | "hongyan">, Record<ShenshaPillarPosition, string>>;
 
+export interface NatalStarLocation {
+  fromPillar: "year" | "day";
+  fromField: "stem" | "branch";
+  atPillar: ShenshaPillarPosition;
+}
+
 interface StarReading {
   key: string;
   name: string;
@@ -49,6 +55,7 @@ interface StarReading {
   meaning: string;
   example: string;
   basis: string;
+  location: NatalStarLocation;
   source: { title: string; url: string };
 }
 
@@ -71,7 +78,8 @@ export function readNatalPillarStars(revision: RevisionRecord) {
       stars.push({
         key: pillar.name + "-" + hit.ruleId, name, title: pillar.label + "的" + name,
         meaning: meanings[hit.ruleId], example: example ?? "",
-        basis: `按这套查法，从年柱${revision.facts.pillars.year.ganZhi}的${hit.basisLabel}“${hit.basisValue}”起查，对应${hit.targetBranches.map(s => "“" + s + "”").join("或")}。${pillar.label}是${pillar.ganZhi}，第二个字正是“${pillar.branch}”，所以${name}标在这一柱。`,
+        basis: `看年柱${revision.facts.pillars.year.ganZhi}，从${hit.basisLabel}“${hit.basisValue}”起查，对应${hit.targetBranches.map(s => "“" + s + "”").join("或")}。${pillar.label}是${pillar.ganZhi}，第二个字正是“${pillar.branch}”，所以${name}标在${pillar.label}。`,
+        location: { fromPillar: "year", fromField: hit.basis === "year_branch" ? "branch" : "stem", atPillar: pillar.name },
         source: { title: source.title + "〈" + chapter + "〉", url: source.url + "#" + chapter }
       });
     }
@@ -81,11 +89,12 @@ export function readNatalPillarStars(revision: RevisionRecord) {
       stars.push({
         key: pillar.name + "-hongyan", name: "红艳", title: pillar.label + "的红艳",
         meaning: meanings.hongyan, example: redHit.explanation ?? "",
-        basis: `这套红艳查法从日柱${day.ganZhi}的日干“${day.stem}”起查，对应“${redCharmTarget(day.stem)}”。${pillar.label}是${pillar.ganZhi}，第二个字就是“${pillar.branch}”。`,
+        basis: `看日柱${day.ganZhi}，从日干“${day.stem}”起查，对应“${redCharmTarget(day.stem)}”。${pillar.label}是${pillar.ganZhi}，第二个字正是“${pillar.branch}”，所以红艳标在${pillar.label}。`,
+        location: { fromPillar: "day", fromField: "stem", atPillar: pillar.name },
         source: { title: "《三命通会》〈总论诸神煞〉", url: natalRelationshipSources[1]!.url }
       });
     }
-    return { name: pillar.name, label: pillar.label, ganZhi: pillar.ganZhi, stars };
+    return { name: pillar.name, label: pillar.label, ganZhi: pillar.ganZhi, stem: pillar.stem, branch: pillar.branch, stars };
   });
 }
 
@@ -94,7 +103,7 @@ export function natalPillarStarsMarkdown(revision: RevisionRecord) {
   for (const pillar of readNatalPillarStars(revision)) {
     paragraphs.push("### " + pillar.label + " · " + pillar.ganZhi);
     if (!pillar.stars.length) paragraphs.push("这一柱未见这六种神煞。");
-    for (const star of pillar.stars) paragraphs.push(star.title, star.meaning, star.example, star.basis, star.source.title + " " + star.source.url);
+    for (const star of pillar.stars) paragraphs.push(star.title, star.basis, star.meaning, star.example, star.source.title + " " + star.source.url);
   }
   if (knownNatalPillars(revision).length === 3) paragraphs.push("出生时刻不详，时柱没有参与查找。");
   return paragraphs.filter(Boolean).join("\n\n");
