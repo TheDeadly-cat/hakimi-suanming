@@ -1,5 +1,5 @@
 import { chromium, expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 async function createPerson(page: Page, alias: string, date: string, fromHome = false) {
   await page.goto(fromHome ? "/" : "/new");
@@ -16,6 +16,174 @@ async function createPerson(page: Page, alias: string, date: string, fromHome = 
   await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   await expect(page.locator(".reading-main-route-identity")).toContainText(alias, { timeout: 30_000 });
 }
+
+async function selectSolarMonth(article: Locator, solarTerm: string) {
+  const picker = article.getByRole("combobox", { name: "看这段的流月" });
+  const option = picker.getByRole("option", { name: new RegExp(solarTerm) });
+  await expect(option).toHaveCount(1);
+  await picker.selectOption((await option.getAttribute("value"))!);
+}
+
+test("小林从感情原句读到节令月，前进后退仍回到同一年同一句", async ({ page }, info) => {
+  await page.clock.setFixedTime(new Date("2026-08-15T08:00:00Z"));
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
+  const main = page.locator(".reading-main-route");
+  const origin = main.getByRole("button", { name: "感情", exact: true });
+  await expect(origin).toHaveAccessibleDescription(/今年感情上没什么特别/);
+  await expect(main.getByRole("combobox", { name: "看这段的流月" })).toHaveCount(0);
+  await origin.press("Enter");
+  const articles = page.locator("article[data-reading-conclusion]").filter({ has: page.getByRole("heading", { name: /2026年.*感情/ }) });
+  await expect(articles).toHaveCount(1);
+  const sentence = articles.locator(".reading-summary-explanation").first();
+  const original = await sentence.innerText();
+  await expect(articles).toContainText("丙午");
+  await expect(articles).toContainText("辛巳大运");
+  const picker = articles.getByRole("combobox", { name: "看这段的流月" });
+  await expect(picker.getByRole("option")).toHaveCount(13);
+  await selectSolarMonth(articles, "立春");
+  const month = page.getByRole("region", { name: "流月感情解读" });
+  await expect(month.getByRole("heading", { name: /2026.*立春.*感情/ })).toBeFocused();
+  await expect(month).toContainText(/流月(?:是)?庚寅/);
+  await expect(month).toContainText("2026-02-04 04:02");
+  await expect(month).toContainText("2026-03-05 21:59");
+  await expect(month).toContainText("辛巳大运");
+  await expect(month.getByText(/相处安排有调整信号|见面时间、共同计划或回应落差/).first()).toBeVisible();
+  await expect(month.getByText(/月干的甲是正财.*月干庚与甲相冲/)).toBeVisible();
+  const monthText = await month.locator(".reading-month-meaning").first().innerText();
+  await month.locator("summary").click();
+  await expect(month).toContainText(/日干辛.*庚.*劫财/s);
+  await expect(month).toContainText("日柱辛巳");
+  await month.screenshot({ path: info.outputPath("xiaolin-2026-lichun.png") });
+  await page.goBack();
+  await expect(sentence).toBeFocused();
+  await expect(sentence).toHaveText(original);
+  await expect(sentence).toBeInViewport();
+  await page.goForward();
+  await expect(month.locator(".reading-month-meaning").first()).toHaveText(monthText);
+  await month.getByRole("button", { name: "回到这段感情原文" }).press("Enter");
+  await expect(sentence).toBeFocused();
+  await page.getByRole("button", { name: "回到报告里的感情原句" }).press("Enter");
+  await expect(origin).toBeFocused();
+  await expect(origin).toBeInViewport();
+  await expect(main.getByRole("heading", { name: "小林的2026年" })).toBeVisible();
+});
+
+test("从感情专题换到小林的交运年，读同一个大雪月后各自回到原段", async ({ page }, info) => {
+  await page.clock.setFixedTime(new Date("2026-08-15T08:00:00Z"));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
+  const main = page.locator(".reading-main-route");
+  const origin = main.getByRole("button", { name: "感情", exact: true });
+  await origin.click();
+  await page.getByRole("combobox", { name: "年份", exact: true }).selectOption("2028");
+  const articles = page.locator("article[data-reading-conclusion]").filter({ has: page.getByRole("heading", { name: /2028年.*感情/ }) });
+  await expect(articles).toHaveCount(2);
+  const first = articles.first(), second = articles.last();
+  await expect(first).toContainText("辛巳大运");
+  await expect(second).toContainText("庚辰大运");
+  await expect(second).toContainText("2028-12-21 04:58");
+  const earlier = first.getByRole("combobox", { name: "看这段的流月" });
+  const later = second.getByRole("combobox", { name: "看这段的流月" });
+  await expect(earlier.getByRole("option", { name: /小寒/ })).toHaveCount(0);
+  await expect(later.getByRole("option", { name: /立春/ })).toHaveCount(0);
+  await expect(later.getByRole("option", { name: /小寒/ })).toHaveCount(1);
+  const month = page.getByRole("region", { name: "流月感情解读" });
+  for (const segment of [first, second]) {
+    const sentence = segment.locator(".reading-summary-explanation").first();
+    const text = await sentence.innerText();
+    await selectSolarMonth(segment, "大雪");
+    await expect(month.getByRole("heading", { name: /2028.*大雪.*感情/ })).toBeFocused();
+    await expect(month).toContainText(/流月(?:是)?甲子/);
+    await expect(month).toContainText("戊申");
+    await expect(month).toContainText("2028-12-06 22:24");
+    await expect(month).toContainText("2029-01-05 09:41");
+    await expect(month.getByText(/认识、联系或现有关系发展|新相识、主动联系或更明确的好感/).first()).toBeVisible();
+    await expect(month.getByText(/月干甲对日干辛叫正财.*正财当作伴侣星/).first()).toBeVisible();
+    await expect(month.getByRole("heading", { name: /辛巳大运/ })).toBeVisible();
+    await expect(month.getByRole("heading", { name: /2028-12-21 04:58.*庚辰大运/ })).toBeVisible();
+    if (segment === second) {
+      await month.screenshot({ path: info.outputPath("xiaolin-2028-daxue.png") });
+      await page.reload();
+      await expect(month.getByRole("heading", { name: /2028.*大雪.*感情/ })).toBeVisible();
+      await page.goBack();
+    } else {
+      await month.getByRole("button", { name: "回到这段感情原文" }).click();
+    }
+    await expect(sentence).toBeFocused();
+    await expect(sentence).toHaveText(text);
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(sentence).toBeInViewport();
+  }
+  await selectSolarMonth(second, "小寒");
+  await expect(month.getByRole("heading", { name: /2029.*小寒.*感情/ })).toBeVisible();
+  await expect(month).toContainText("戊申");
+  await expect(month).toContainText("2029-01-05 09:41");
+  await page.goBack();
+  await expect(second.locator(".reading-summary-explanation").first()).toBeFocused();
+  await page.goBack();
+  await expect(main.getByRole("heading", { name: "小林的2026年" })).toBeVisible();
+  await expect(origin).toBeFocused();
+});
+
+test("自己的报告按本人日干读节令月，返回后仍可保存相应年份的感情原文", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-15T08:00:00Z"));
+  await createPerson(page, "五月", "1995-05-18", true);
+  const main = page.locator(".reading-main-route");
+  await main.getByLabel("起始年份").selectOption("2032");
+  await expect(main.getByRole("heading", { name: "五月的2032年" })).toBeVisible();
+  await main.getByRole("button", { name: "感情", exact: true }).click();
+  const year = page.locator("article[data-reading-conclusion]").filter({ has: page.getByRole("heading", { name: /2032年.*感情/ }) }).first();
+  const sentence = year.locator(".reading-summary-explanation").first();
+  const original = await sentence.innerText();
+  await selectSolarMonth(year, "惊蛰");
+  const month = page.getByRole("region", { name: "流月感情解读" });
+  await expect(month.getByRole("heading", { name: /2032.*惊蛰.*感情/ })).toBeVisible();
+  await expect(month).toContainText(/流月(?:是)?癸卯/);
+  await month.locator("summary").click();
+  await expect(month).toContainText(/日干己.*癸.*偏财/s);
+  await expect(month).toContainText("日柱己酉");
+  await month.getByRole("button", { name: "回到这段感情原文" }).click();
+  await expect(sentence).toBeFocused();
+  await expect(sentence).toHaveText(original);
+  await page.getByRole("button", { name: "保存2032年感情解读", exact: true }).click();
+  await page.getByRole("link", { name: "打开刚保存的原文", exact: true }).click();
+  await expect(page.locator("article.reading-saved-record .reading-summary-explanation").first()).toHaveText(original);
+});
+
+test("从首页展开自己的年度预览，读完月份后回到首页原来的感情句", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-15T08:00:00Z"));
+  await createPerson(page, "小林预览", "1995-08-18", true);
+  await page.getByRole("link", { name: "首页", exact: true }).first().click();
+  await page.getByText("在这里翻看年份", { exact: true }).click();
+  const preview = page.locator(".dashboard-main-route-card");
+  await preview.getByLabel("起始年份").selectOption("2028");
+  const heading = preview.getByRole("heading", { name: "小林预览的2028年" });
+  await expect(heading).toBeVisible();
+  const origin = preview.getByRole("button", { name: "感情", exact: true });
+  const description = await origin.locator("span").first().innerText();
+  await origin.press("Enter");
+  await page.getByRole("combobox", { name: "年份", exact: true }).selectOption("2029");
+  const segment = page.locator("article[data-reading-conclusion]").filter({ has: page.getByRole("heading", { name: /2029年.*感情/ }) });
+  await selectSolarMonth(segment, "立春");
+  const month = page.getByRole("region", { name: "流月感情解读" });
+  await expect(month.getByRole("heading", { name: /2029.*立春.*感情/ })).toBeVisible();
+  await month.getByRole("button", { name: "回到这段感情原文" }).click();
+  await expect(segment.locator(".reading-summary-explanation").first()).toBeFocused();
+  await page.getByRole("button", { name: "回到报告里的感情原句" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(heading).toBeVisible();
+  await expect(origin).toHaveAccessibleDescription(description);
+  await expect(origin).toBeFocused();
+  await expect(origin).toBeInViewport();
+  await page.goForward();
+  await expect(segment.locator(".reading-summary-explanation").first()).toBeFocused();
+  await page.goBack();
+  await expect(heading).toBeVisible();
+  await expect(origin).toBeFocused();
+});
 
 test("电脑首页在首屏读到小禾的例子，点一下就能看她的解读", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });

@@ -41,6 +41,7 @@ import { ANNUAL_EVENT_READING_PROSE_VERSION } from "../lib/annual-event-reading-
 import { buildReadingAnnualEvents, annualEventFeedbackSubjectId, annualEventFeedbackText, type LocalReadingAnnualEvents } from "../lib/local-annual-event-record";
 import { annualEventCompositionChoices } from "../lib/local-annual-event-composition-record";
 import { buildAnnualMonthStory, LOCAL_ANNUAL_MONTH_STORY_VERSION, type LocalAnnualMonthStory } from "../lib/local-annual-month-story";
+import { relationshipCalendar, type ReadingTimeSource } from "../lib/reading-relationship-year";
 import { annualMonthStoryEntries, annualMonthStorySubjectId, annualMonthStoryFeedbackText, annualMonthStoryFeedbackVersions } from "../lib/local-annual-month-story-record";
 import { buildLocalReadingFeedback, LOCAL_READING_FEEDBACK_TAG, LOCAL_READING_SNAPSHOT_TAG, type LocalReadingAnnualScenarios } from "../lib/local-reading-record";
 import { LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-version";
@@ -214,6 +215,7 @@ function LocalReadingContent(props: Props) {
   const currentYear = new Date(referenceInstant).getFullYear();
   const [initialReadingYear] = useState(() => props.example ? currentYear : readReadingNavigationYearSeed(revision) ?? currentYear);
   const [queryYear, setQueryYear] = useState(initialReadingYear);
+  const [monthRetry, setMonthRetry] = useState(0);
   const [selectedDecadeId, setSelectedDecadeId] = useState("");
   const [annualWindow, setAnnualWindow] = useState<
     { kind: "rolling"; startYear: number; endYear: number; sequence: number }
@@ -384,8 +386,8 @@ function LocalReadingContent(props: Props) {
   })) ?? [], [lifeStageYears]);
   // A note refresh can reconstruct byte-identical derived sources. Reuse only
   // the last completely verified input, never a year/source-only cache key.
-  const annualMonthStoryCache = useRef<{ input: string; value: LocalAnnualMonthStory } | null>(null);
-  const annualMonthStoryResult = useMemo<{ value: LocalAnnualMonthStory | null; error: string | null }>(() => {
+  const annualMonthStoryCache = useRef<{ input: string; value: LocalAnnualMonthStory; calendar: ReadingTimeSource["calendar"] } | null>(null);
+  const annualMonthStoryResult = useMemo<{ value: LocalAnnualMonthStory | null; calendar?: ReadingTimeSource["calendar"]; error: string | null }>(() => {
     if (!assessment || !selectedAnnual || !annualDomains || !annualEvents || !monthly || !monthlyDomains
       || annualLoading || monthlyLoading || contextLoading || contextError || contextualResult.error
       || monthly.year !== queryYear || monthlyDomains.year !== queryYear || annual?.startYear !== annualStartYear || annual?.endYear !== annualEndYear) return { value: null, error: null };
@@ -395,10 +397,11 @@ function LocalReadingContent(props: Props) {
       if (!domain || !events) throw new Error("年月衔接缺少所选年份的完整年度来源，请重新读取后保存。");
       const input = { revision, assessment, year: selectedAnnual, annualDomains: domain, annualEvents: events, monthly, monthlyDomains, contextual };
       const identity = JSON.stringify({ version: LOCAL_ANNUAL_MONTH_STORY_VERSION, input });
-      if (annualMonthStoryCache.current?.input === identity) return { value: annualMonthStoryCache.current.value, error: null };
-      const value = buildAnnualMonthStory(input);
-      annualMonthStoryCache.current = { input: identity, value };
-      return { value, error: null };
+      if (annualMonthStoryCache.current?.input === identity) return { value: annualMonthStoryCache.current.value, calendar: annualMonthStoryCache.current.calendar, error: null };
+      let calendar: ReadingTimeSource["calendar"] = null;
+      const value = buildAnnualMonthStory(input, context => { calendar = relationshipCalendar(revision, selectedAnnual, context); });
+      annualMonthStoryCache.current = { input: identity, value, calendar };
+      return { value, calendar, error: null };
     } catch (reason) { return { value: null, error: safeVisibleErrorMessage(reason, "年月衔接暂未生成，原年度与月份仍可阅读。") }; }
   }, [LOCAL_ANNUAL_MONTH_STORY_VERSION, revision, assessment, selectedAnnual, annualDomains, annualEvents, monthly, monthlyDomains, contextual,
     queryYear, annualLoading, monthlyLoading, contextLoading, contextError, contextualResult.error, annual?.startYear, annual?.endYear, annualStartYear, annualEndYear]);
@@ -633,12 +636,15 @@ function LocalReadingContent(props: Props) {
     }).catch((reason) => { if (current) setMonthlyError(safeVisibleErrorMessage(reason, "这一年的流月暂未生成，可以继续阅读命局与大运。")); })
       .finally(() => { if (current) setMonthlyLoading(false); });
     return () => { current = false; };
-  }, [assessment, revision, queryYear]);
+  }, [assessment, revision, queryYear, monthRetry]);
   const selectYear = (year: number) => {
     setQueryYear(year);
     if (annualStartYear === null || annualEndYear === null || year < annualStartYear || year > annualEndYear) {
       const startYear = Math.min(year, 2091);
       setAnnualWindow((previous) => ({ kind: "rolling", startYear, endYear: startYear + 9, sequence: previous.sequence + 1 }));
+    } else if (year === queryYear && timeReadingError) {
+      if (annualError) setAnnualWindow(previous => ({ ...previous, sequence: previous.sequence + 1 }));
+      setMonthRetry(retry => retry + 1);
     }
   };
   const selectDecade = (decadeId: string) => {
@@ -737,7 +743,8 @@ function LocalReadingContent(props: Props) {
     if (contextError || contextualResult.error) throw new Error(contextError ?? contextualResult.error!);
     return contextual;
   };
-  const storyError = annualLifeStoriesResult.error ?? annualLifePersonalResult.error ?? stageYearPersonalResult.error ?? lifeStageYearsResult.error ?? lifeStageStoryResult.error ?? annualMonthStoryResult.error ?? annualEventsResult.error ?? annualDomainsResult.error ?? monthlyDomainsResult.error;
+  const annualStoryError = annualLifeStoriesResult.error ?? annualLifePersonalResult.error ?? stageYearPersonalResult.error ?? lifeStageYearsResult.error ?? lifeStageStoryResult.error ?? annualEventsResult.error ?? annualDomainsResult.error;
+  const storyError = annualStoryError ?? annualMonthStoryResult.error ?? monthlyDomainsResult.error;
   const reportLoading = annualLoading || lifeLoading || monthlyLoading || personalLoading || contextLoading
     || Boolean(annual && (annual.startYear !== annualStartYear || annual.endYear !== annualEndYear)) || Boolean(monthly && monthly.year !== queryYear)
     || Boolean(selectedAnnual && monthly && !annualMonthStory && !storyError && !contextError && !contextualResult.error);
@@ -797,7 +804,7 @@ function LocalReadingContent(props: Props) {
         error: safeVisibleErrorMessage(reason, "重点月份暂未整理完成，已保留本命与年度结论。") });
     });
     return () => { current = false; };
-  }, [monthPreparation, keyMonthRequestKey, keyMonthFacts, queryYear, plannedKeyYearsKey]);
+  }, [monthPreparation, keyMonthRequestKey, keyMonthFacts, queryYear, plannedKeyYearsKey, monthRetry]);
   const keyMonthReady = keyMonthResult?.key === keyMonthRequestKey && keyMonthResult.facts === keyMonthFacts && keyMonthResult.ready;
   const keyMonthLoading = !!keyMonthRequestKey && plannedKeyYears.length > 0 && !keyMonthReady;
   const keyMonthError = keyMonthResult?.key === keyMonthRequestKey && keyMonthResult.facts === keyMonthFacts ? keyMonthResult.error : null;
@@ -828,6 +835,12 @@ function LocalReadingContent(props: Props) {
   const lastExplanation = useRef(explanationResult.value);
   if (explanationResult.value) lastExplanation.current = explanationResult.value;
   const displayedExplanation = explanationResult.value ?? (lastExplanation.current?.sourceSnapshot.revisionId === revision.id ? lastExplanation.current : null);
+  const timeReadingError = annualError ?? monthlyError ?? monthlyDomainsResult.error ?? annualMonthStoryResult.error ?? keyMonthError ?? briefResult.error;
+  const timeReadingLoading = !timeReadingError && (reportLoading || keyMonthLoading || monthly?.year !== queryYear
+    || (plannedKeyYears.includes(queryYear) && !keyMonthYears?.some(item => item.year === queryYear)));
+  const timeReadingSource = useMemo<ReadingTimeSource>(() => ({ annual, index: explanationResult.value, calendar: annualMonthStoryResult.calendar ?? null,
+    requestedYear: queryYear, loading: timeReadingLoading, error: timeReadingError }),
+  [annual, explanationResult.value, annualMonthStoryResult.calendar, queryYear, timeReadingLoading, timeReadingError]);
   const scopeDescription = useMemo(() => {
     if (!explanationResult.value || reportLoading || !readingSelection.isReady || !personalReadingReady) {
       return { scope: null, error: "请等当前专题与资料核对完成后再保存。" };
@@ -1048,13 +1061,14 @@ function LocalReadingContent(props: Props) {
   const chartTopics = <ReadingChartTopics key={revision.id} revision={revision} guidance={comprehensive?.usefulGuidance}
     canSave={!props.readOnly} sample={props.example ? (props.dayStarsExample ? "day-stars" : "intro") : undefined} />;
   if (props.example) {
-    const error = comprehensiveResult.error ?? annualError ?? lifeError ?? monthlyError ?? personalError ?? contextError
-      ?? contextualResult.error ?? storyError ?? timelineResult.error ?? briefResult.error ?? explanationResult.error ?? keyMonthError;
+    const error = comprehensiveResult.error ?? lifeError ?? personalError ?? contextError
+      ?? contextualResult.error ?? annualStoryError ?? timelineResult.error ?? explanationResult.error
+      ?? (!displayedExplanation ? timeReadingError ?? briefResult.error ?? keyMonthError : null);
     if (error) return <p role="alert">{error}</p>;
     if (!displayedExplanation) return <p role="status">正在打开示例解读…</p>;
     return <div className="chart-reading-workbench">
       {props.dayStarsExample ? chartTopics : null}
-      <ReadingExplanationWorkbench example index={displayedExplanation} revision={revision} chartTopics={props.dayStarsExample ? undefined : chartTopics}
+      <ReadingExplanationWorkbench example index={displayedExplanation} revision={revision} timeReadingSource={timeReadingSource} chartTopics={props.dayStarsExample ? undefined : chartTopics}
       mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour }}
       records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear}
       monthsLoading={keyMonthLoading} loading={!explanationResult.value || reportLoading} /></div>;
@@ -1096,7 +1110,7 @@ function LocalReadingContent(props: Props) {
     {!displayedExplanation && <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />}
     <ChartReadingWorkbench revision={revision} caseName={props.caseName} assessment={assessment}
       comprehensive={comprehensive} synthesis={synthesis} briefReport={briefResult.value} priorities={priorities} annualEvents={annualEvents}
-      explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision} chartTopics={chartTopics}
+      explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision} timeReadingSource={timeReadingSource} chartTopics={chartTopics}
         mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour, canEdit: !props.readOnly }}
         records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear} monthsLoading={keyMonthLoading}
         onSelectionChange={setReadingSelection}

@@ -52,12 +52,13 @@ function BasisText({ conclusion, index }: { conclusion: ReadingConclusion; index
   </>;
 }
 
-export function ReadingAnnualBasis({ conclusion, index, label }: { conclusion: ReadingConclusion; index?: ReadingExplanationIndex; label?: string }) {
+export function ReadingAnnualBasis({ conclusion, index, label, children }: { conclusion: ReadingConclusion; index?: ReadingExplanationIndex; label?: string; children?: ReactNode }) {
   if (conclusion.scope.level !== "year" || !Object.hasOwn(labels, conclusion.domain)) return null;
   return <>
     {conclusion.origin !== "personal" && conclusion.evidence.annualExplanation &&
       <ReadingAnnualExplanation key={conclusion.stableId} conclusion={conclusion} index={index} />}
-    <BasisDisclosure label={label ?? `看${labels[conclusion.domain as Domain]}依据`} key={conclusion.stableId}>
+    {children}
+    <BasisDisclosure label={label ?? `看${labels[conclusion.domain as Domain]}依据`} key={`basis-${conclusion.stableId}`}>
       <BasisText conclusion={conclusion} index={index} />
     </BasisDisclosure>
   </>;

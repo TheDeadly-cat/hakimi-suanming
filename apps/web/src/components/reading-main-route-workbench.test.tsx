@@ -110,6 +110,29 @@ const detailIds = () => [...detail().querySelectorAll<HTMLElement>("[data-route-
 const localTime = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
 describe("main-route integration in the reading workbench", () => {
+  it("keeps the prior relationship sentence and year together if the requested month's sources fail", () => {
+    const props = propsFor(scenario());
+    const sample = props.index.conclusions.find(item => item.domain === "career" && item.scope.year === 2026)!;
+    const sentiment = { ...sample, domain: "relationship" as const, stableId: sample.stableId.replace(/career$/u, "relationship"),
+      label: "2026年 · 感情", text: "合成的原年感情句。" };
+    const index = { ...props.index, conclusions: [...props.index.conclusions, sentiment] };
+    const source = { requestedYear: 2026, annual: props.mainRouteSource.annual, calendar: null, index, loading: false, error: null };
+    const onRequestYear = vi.fn();
+    const originalState = window.history.state;
+    try {
+      const view = render(<ReadingExplanationWorkbench {...props} index={index} onRequestYear={onRequestYear} timeReadingSource={source} />);
+      fireEvent.click(main().getByRole("button", { name: "感情" }));
+      fireEvent.change(screen.getByRole("combobox", { name: "年份" }), { target: { value: "2027" } });
+      expect(onRequestYear).toHaveBeenLastCalledWith(2027);
+      view.rerender(<ReadingExplanationWorkbench {...props} index={props.index} onRequestYear={onRequestYear}
+        timeReadingSource={{ ...source, requestedYear: 2027, error: "未取得月份" }} />);
+      expect(screen.getByRole("combobox", { name: "年份" })).toHaveProperty("value", "2026");
+      expect(document.querySelector(".reading-summary-explanation")?.textContent).toContain("合成的原年感情句");
+      expect(screen.getByText("2027年的资料暂未齐全，仍显示2026年的感情原文。")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "重新读取 2027 年" }));
+      expect(onRequestYear).toHaveBeenCalledTimes(2);
+    } finally { window.history.replaceState(originalState, ""); }
+  });
   it("focuses the reading when a keyboard reader switches chapters from the end of the year", async () => {
     const user = userEvent.setup();
     render(<ReadingExplanationWorkbench {...propsFor(scenario())} />);

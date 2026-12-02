@@ -104,7 +104,7 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, chi
       {annualRows ? <div className="reading-annual-domains">{annualRows.map((line, n) => {
         const domain = annualDomains[n]!, separator = line.indexOf("："), label = line.slice(0, separator), meaning = line.slice(separator + 1);
         const meaningText = <span id={`${id}-${domain}-meaning`}>{meaning}</span>;
-        return <div className="reading-annual-domain" key={domain}>
+        return <div className="reading-annual-domain" key={domain} data-reading-domain={domain}>
           {onOpenDomain && domains.has(domain) ? <button className="reading-annual-opening" type="button" aria-label={label} aria-describedby={`${id}-${domain}-meaning`} onClick={() => onOpenDomain(domain, model.primaryYear!)}>
             <strong>{label}<ChevronRight size={14} aria-hidden="true" /></strong>{meaningText}</button> : <p className="reading-annual-opening"><strong>{label}</strong>{meaningText}</p>}
           <ReadingAnnualDomainBasis model={model} index={index} domain={domain} label={`看${label}依据`} />

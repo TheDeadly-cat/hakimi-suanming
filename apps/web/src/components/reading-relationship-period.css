@@ -1,0 +1,45 @@
+.reading-relationship-period {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin-block: .6rem;
+}
+
+.reading-relationship-period p,
+.reading-relationship-month p { margin: .5rem 0; }
+.reading-period-note { color: var(--reading-muted); font-size: .92rem; }
+
+.reading-explanation-workbench .reading-relationship-period select {
+  width: auto;
+  max-width: 100%;
+  padding: .3rem .25rem .3rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--reading-jade);
+  cursor: pointer;
+}
+
+.reading-relationship-month { max-width: 43rem; overflow-wrap: anywhere; }
+.reading-relationship-month h3 {
+  font: 600 clamp(1.6rem, 3vw, 2.2rem)/1.45 var(--reading-serif);
+  scroll-margin: 6rem 0 2rem;
+}
+.reading-relationship-month h3:focus-visible { outline: 2px solid var(--reading-jade); outline-offset: 3px; }
+.reading-explanation-workbench .reading-period-return {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 44px;
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  color: var(--reading-jade);
+}
+.reading-period-return:hover { text-decoration: underline; text-underline-offset: .2em; }
+.reading-relationship-month .reading-month-meaning { font: 500 1.15rem/1.75 var(--reading-serif); white-space: pre-line; }
+.reading-month-segments { margin: 1rem 0; border-inline-start: 2px solid var(--reading-line); padding-inline-start: .9rem; }
+.reading-month-segments section + section { margin-top: .65rem; }
+.reading-month-segments h4 { margin: 0; font: inherit; font-weight: 650; }
+.reading-relationship-month summary { width: fit-content; min-height: 44px; padding: .5rem 0; color: var(--reading-jade); cursor: pointer; }

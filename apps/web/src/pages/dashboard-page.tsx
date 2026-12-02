@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { type ComponentProps, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AppLink } from "../lib/router";
+import { periodHistoryIdentity, readPeriodStep, writePeriodStep } from "../lib/reading-period-history";
 import { useResearchSubjectPage } from "../lib/use-cases";
 import { useDashboardReadingContext } from "../lib/use-dashboard-reading-context";
 import { RECENT_SAVED_VIEW_INDEX_LIMIT, useRecentSavedViews } from "../lib/use-recent-saved-views";
@@ -36,9 +37,15 @@ const DashboardRecentReport = lazy(() => import("../components/dashboard-recent-
 const DashboardMainRoute = lazy(() => import("../components/dashboard-main-route").then(module => ({ default: module.DashboardMainRoute })));
 
 function YearPreview({ caseRecord, revision, href }: ComponentProps<typeof DashboardMainRoute>) {
-  const [requested, setRequested] = useState(false);
-  return <details className="dashboard-year-preview" onToggle={event => {
-    if (event.target === event.currentTarget && event.currentTarget.open) setRequested(true);
+  const identity = periodHistoryIdentity(revision, false);
+  const [expanded, setExpanded] = useState(() => readPeriodStep(identity)?.view === "overview");
+  const [requested, setRequested] = useState(expanded);
+  return <details className="dashboard-year-preview" open={expanded} onToggle={event => {
+    if (event.target !== event.currentTarget) return;
+    const open = event.currentTarget.open;
+    setExpanded(open);
+    if (open) setRequested(true);
+    else if (readPeriodStep(identity)) writePeriodStep(identity, null, "replace");
   }}>
     <summary>在这里翻看年份</summary>
     {requested && <Suspense fallback={<p role="status">正在打开解读…</p>}>

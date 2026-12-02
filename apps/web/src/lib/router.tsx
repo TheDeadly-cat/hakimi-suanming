@@ -284,6 +284,18 @@ function ensureAcceptedHistoryEntry(): AcceptedHistoryEntry {
   return acceptedHistoryEntry;
 }
 
+/** Keep a reader's in-page steps traversable without putting chart data in the URL. */
+export function setPageHistoryDetail(key: string, value: unknown, mode: "push" | "replace"): void {
+  const accepted = ensureAcceptedHistoryEntry();
+  const position = mode === "replace" ? accepted.position! : accepted.position! + 1;
+  const state = historyStateWithPosition(window.history.state, position);
+  if (value === null) delete state[key];
+  else state[key] = value;
+  if (mode === "replace") window.history.replaceState(state, "", window.location.href);
+  else window.history.pushState(state, "", window.location.href);
+  acceptedHistoryEntry = captureCurrentHistoryEntry(false);
+}
+
 function findNavigationHashTarget(target: URL): HTMLElement | null {
   if (!target.hash || target.hash === "#" || isTextFragmentTarget(target)) return null;
   let anchorName = target.hash.slice(1);

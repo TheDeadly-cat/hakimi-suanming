@@ -1,4 +1,5 @@
 .reading-explanation-workbench { min-width: 0; line-height: 1.75; }
+.reading-annual-topic .reading-summary-explanation:focus-visible { outline: 2px solid var(--reading-jade); outline-offset: 4px; }
 .reading-explanation-intro, .reading-explanation-scope { color: var(--reading-muted); }
 .reading-explanation-topics { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .reading-explanation-workbench button, .reading-explanation-workbench select, .reading-explanation-workbench input {
