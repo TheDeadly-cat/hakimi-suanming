@@ -66,7 +66,7 @@ async function checkPillarStar(natal: Locator, name: string, origin: string, mat
 test("小林盘逐柱看神煞，再查本盘为什么没有桃花和红艳", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   await openXiaolin(page);
-  await page.getByRole("link", { name: /看四柱和神煞/ }).click();
+  await page.getByRole("link", { name: /看出生盘，查十神和神煞/ }).click();
   const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
   const grid = natal.locator(".reading-pillar-stars");
   await expect(grid.locator("dt")).toHaveText(["年柱", "月柱", "日柱", "时柱"]);
@@ -256,7 +256,7 @@ async function createPersonalChart(page: Page, name: string, birthday: string, b
 
 test("同名神煞出现在三柱，每个按钮只指向选中的那一柱", async ({ page }) => {
   await createPersonalChart(page, "冬至", "1995-12-23", "00:26");
-  await page.getByRole("link", { name: /看四柱和神煞/ }).click();
+  await page.getByRole("link", { name: /看出生盘，查十神和神煞/ }).click();
   const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
   for (const name of ["月柱戊子", "日柱戊子", "时柱壬子"]) {
     await checkPillarStar(natal, name + "的桃花", "亥", "子");

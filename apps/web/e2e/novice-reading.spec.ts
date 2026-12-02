@@ -85,7 +85,7 @@ test("从首页示例看日柱带桃花，点开十神看它在这张盘里的�
   await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
   const stars = page.getByRole("button", { name: "桃花与红艳煞", exact: true });
   await expect(stars).toHaveAttribute("aria-expanded", "false");
-  await page.getByRole("link", { name: /看四柱和神煞/ }).click();
+  await page.getByRole("link", { name: /看出生盘，查十神和神煞/ }).click();
   const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
   await expect(natal.getByRole("heading", { name: "出生时的命盘" })).toBeInViewport();
   await expect(natal).toContainText("辛巳");
@@ -116,16 +116,94 @@ test("从首页示例看日柱带桃花，点开十神看它在这张盘里的�
   await page.screenshot({ path: info.outputPath("day-stars.png") });
   await page.getByRole("button", { name: "本盘的十神", exact: true }).click();
   const gods = page.getByRole("region", { name: "本命十神解读" });
-  await expect(gods.getByRole("group", { name: "选择十神" }).getByRole("button")).toHaveCount(10);
-  await gods.getByRole("button", { name: "正财", exact: true }).click();
-  await expect(gods.getByRole("heading", { name: "日柱 · 戊子" })).toBeVisible();
-  await expect(gods).toContainText("开销怎样商量");
-  await gods.getByText("看正财的判断依据", { exact: true }).click();
-  await expect(gods.getByText(/子中藏癸/).first()).toBeVisible();
+  const dayWealth = gods.getByRole("button", { name: "日柱子中第1个藏干癸，正财", exact: true });
+  await dayWealth.click();
+  await expect(dayWealth).toHaveAttribute("aria-expanded", "true");
+  await expect(gods.getByRole("heading").filter({ hasText: "正财" })).toBeFocused();
   await gods.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("ten-gods.png") });
+  await gods.getByRole("button", { name: "回到这个字", exact: true }).click();
+  await expect(dayWealth).toBeFocused();
   await page.getByRole("link", { name: /回到小林的示例/ }).click();
   await expect(stars).toHaveAttribute("aria-expanded", "false");
+});
+
+test("从小林的出生盘逐个点天干、藏干和日主，同名也回到刚才的字", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
+  await page.getByRole("link", { name: /看出生盘，查十神和神煞/ }).click();
+  const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
+  const opener = natal.getByRole("button", { name: "本盘的十神", exact: true });
+  await opener.click();
+  const gods = natal.getByRole("region", { name: "本命十神解读" });
+  const table = gods.getByRole("table", { name: "命盘里的天干和藏干" });
+  const positions = [
+    ["年柱天干乙", "偏财"], ["月柱天干甲", "正财"], ["日柱天干辛", "日主"], ["时柱天干壬", "伤官"],
+    ["年柱亥中第1个藏干壬", "伤官"], ["年柱亥中第2个藏干甲", "正财"],
+    ["月柱申中第1个藏干庚", "劫财"], ["月柱申中第2个藏干壬", "伤官"], ["月柱申中第3个藏干戊", "正印"],
+    ["日柱巳中第1个藏干丙", "正官"], ["日柱巳中第2个藏干庚", "劫财"], ["日柱巳中第3个藏干戊", "正印"],
+    ["时柱辰中第1个藏干戊", "正印"], ["时柱辰中第2个藏干乙", "偏财"], ["时柱辰中第3个藏干癸", "食神"]
+  ] as const;
+  await expect(table.getByRole("button")).toHaveCount(positions.length);
+  await expect(table.locator('button[aria-expanded="true"]')).toHaveCount(0);
+  await table.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("xiaolin-ten-gods.png") });
+  for (const [position, god] of positions) {
+    const word = table.getByRole("button", { name: position + "，" + god, exact: true });
+    await word.focus();
+    await word.press("Enter");
+    await expect(word).toHaveAttribute("aria-expanded", "true");
+    await expect(table.locator('button[aria-expanded="true"]')).toHaveCount(1);
+    const heading = gods.getByRole("heading").filter({ hasText: god });
+    await expect(heading).toBeFocused();
+    if (god === "正财") {
+      const exposed = position === "月柱天干甲";
+      await expect(heading).toHaveText(exposed ? "月干甲 · 正财" : "年支亥里的甲 · 正财");
+      const explanation = heading.locator("..");
+      await expect(explanation.getByText(exposed ? /月柱是甲申，上面写的“甲”/u : /亥中藏壬、甲。这里读的是第2个藏干“甲”/u)).toBeVisible();
+      await expect(explanation.getByText(/日干辛属阴金，甲属阳木。金克木/u)).toBeVisible();
+      await page.screenshot({ path: info.outputPath(exposed ? "xiaolin-month-jia.png" : "xiaolin-year-hidden-jia.png") });
+      await page.keyboard.press("Escape");
+    } else {
+      await gods.getByRole("button", { name: "回到这个字", exact: true }).click();
+    }
+    await expect(word).toBeFocused();
+    await expect(word).toBeInViewport();
+    await expect(word).toHaveAttribute("aria-expanded", "false");
+  }
+  await page.keyboard.press("Escape");
+  await expect(gods).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  const monthStem = natal.getByRole("button", { name: "月柱甲申的甲，查看十神", exact: true });
+  await monthStem.press("Enter");
+  const visibleJia = table.getByRole("button", { name: "月柱天干甲，正财", exact: true });
+  await expect(visibleJia).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(visibleJia).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(monthStem).toBeFocused();
+  const self = natal.getByRole("button", { name: "日柱辛巳的辛，查看日主", exact: true });
+  await self.click();
+  await expect(table.getByRole("button", { name: "日柱天干辛，日主" })).toHaveAttribute("aria-expanded", "true");
+  await expect(gods.getByRole("heading").filter({ hasText: "日主" })).toBeFocused();
+});
+
+test("个人盘中实际出现的比肩、七杀和偏印都能按本人日主查到", async ({ page }) => {
+  await createPerson(page, "小雪", "1995-01-04", true);
+  await page.getByRole("button", { name: "本盘的十神", exact: true }).click();
+  const gods = page.getByRole("region", { name: "本命十神解读" });
+  const table = gods.getByRole("table", { name: "命盘里的天干和藏干" });
+  for (const [location, god] of [["日柱未中第3个藏干乙", "比肩"], ["年柱戌中第2个藏干辛", "七杀"], ["月柱子中第1个藏干癸", "偏印"]] as const) {
+    const word = table.getByRole("button", { name: location + "，" + god, exact: true });
+    await word.click();
+    const heading = gods.getByRole("heading").filter({ hasText: god });
+    await expect(heading).toBeFocused();
+    await expect(heading.locator("..")).toContainText("日干乙");
+    await page.keyboard.press("Escape");
+    await expect(word).toBeFocused();
+  }
 });
 
 test("小林三项年度解读各有自己的依据，换年会换到新一年的字", async ({ page }) => {

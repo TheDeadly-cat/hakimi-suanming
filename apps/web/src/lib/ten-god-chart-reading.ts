@@ -1,10 +1,12 @@
 import type { RevisionRecord } from "@hakimi/contracts";
+import { LunarUtil } from "lunar-typescript";
 import {
-  buildTenGodOccurrenceReview, buildTenGodStrengthSensitivityReview, getTenGodPositionEditorial,
+  buildTenGodOccurrenceReview, buildTenGodStrengthSensitivityReview, canonicalizeStrengthTenGod, getTenGodPositionEditorial,
   interpretBaziChart, strengthElementForStem, strengthElementLabel, TEN_GOD_NAMES,
   type TenGodName, type TenGodOccurrenceReviewItem, type TenGodStrengthSensitivityItem
 } from "@hakimi/bazi-interpretation";
 import type { NatalUsefulEntry, NatalUsefulGuidance } from "../../../../packages/bazi-interpretation/src/natal-useful-guidance";
+import { tenGodDerivation } from "./annual-reading-basis";
 import { tenGodRoleWords as roles } from "./ten-god-role-words";
 
 function locationText(item: TenGodOccurrenceReviewItem): string {
@@ -13,6 +15,60 @@ function locationText(item: TenGodOccurrenceReviewItem): string {
 }
 
 export const TEN_GOD_CHART_UNAVAILABLE = "这份资料的十神位置暂时无法核对。";
+
+const everydayMeaning: Record<TenGodName, string> = {
+  比肩: "比肩常拿同伴作比方，比如两个人各自拿主意，也可以一起把活儿干完。",
+  劫财: "劫财常用来谈同伴之间的争取和分配，比如合伙做事，收益怎么分。",
+  食神: "食神常用来谈一个人熟练的本领，比如会做菜，能把一道菜做得合人胃口。",
+  伤官: "伤官常用来谈表达和改进，比如觉得老办法费劲，自己提出一个新做法。",
+  正财: "正财常用来谈约定好的收入，比如按月领薪，或做完一件活按约结账。",
+  偏财: "偏财常用来谈另外找来的生意，比如熟人介绍了一笔临时合作。",
+  正官: "正官常用来谈日常职责，比如一项工作由谁负责、按什么要求交付。",
+  七杀: "七杀常用来谈外来的要求，比如交期突然提前，手上的活得重新安排。",
+  正印: "正印常用来谈学到的经验和得到的照应，比如第一次做事，有人手把手地教。",
+  偏印: "偏印常用来谈独自摸索的学问，比如照常规做不通，又找到一种冷门的办法。"
+};
+
+type Position = TenGodOccurrenceReviewItem["position"];
+type Pillars = RevisionRecord["facts"]["pillars"];
+
+export interface TenGodSpot {
+  key: string;
+  position: Position;
+  stem: string;
+  hiddenIndex: number | null;
+  name: TenGodName | "日主";
+  title: string;
+  location: string;
+  derivation: string;
+  topic: string;
+}
+
+function chartSpot(item: TenGodOccurrenceReviewItem, pillars: Pillars): TenGodSpot {
+  const { position, stem, tenGod: name, hiddenStemIndex: hiddenIndex } = item;
+  const pillar = pillars[position], day = pillars.day;
+  const expectedName = LunarUtil.SHI_SHEN[day.stem + stem];
+  const basis = tenGodDerivation(day.stem, stem, name);
+  if (!expectedName || canonicalizeStrengthTenGod(expectedName) !== name || !basis) {
+    throw new Error(TEN_GOD_CHART_UNAVAILABLE);
+  }
+  const ordinal = hiddenIndex === null ? "" : `第${hiddenIndex + 1}个藏干`;
+  const title = hiddenIndex === null ? `${pillar.label[0]}干${stem} · ${name}` : `${pillar.label[0]}支${pillar.branch}里的${stem} · ${name}`;
+  const location = hiddenIndex === null
+    ? `${pillar.label}是${pillar.ganZhi}，上面写的“${stem}”就是${pillar.label[0]}干。`
+    : `${pillar.label}是${pillar.ganZhi}，${pillar.branch}中藏${pillar.hiddenStems.join("、")}。这里读的是${ordinal}“${stem}”。`;
+  return { key: item.contentId, position, stem, hiddenIndex, name, title, location,
+    derivation: `日干${day.stem}属${basis.dayNature}，${stem}属${basis.stemNature}。${basis.relation}，阴阳${basis.yinYang}，所以${stem}对${day.stem}叫${name}。`,
+    topic: everydayMeaning[name] };
+}
+
+function dayMasterSpot(day: Pillars["day"]): TenGodSpot {
+  return { key: "day-master", position: "day", stem: day.stem, hiddenIndex: null, name: "日主",
+    title: `日干${day.stem} · 日主`,
+    location: `日柱是${day.ganZhi}，上面的“${day.stem}”就是日主，读这张盘时用它代表自己。`,
+    derivation: `要知道别的字叫什么十神，就把它们的五行和阴阳跟${day.stem}比较。`,
+    topic: "" };
+}
 
 function balanceReading(name: TenGodName, day: string, direction: TenGodStrengthSensitivityItem): string {
   const relation = direction.factorDirection === "support" ? `${name}给日主${day}添一份力量`
@@ -61,6 +117,20 @@ export function buildTenGodChartReading(revision: RevisionRecord, guidance?: Nat
   const includeHour = revision.input.timePrecision !== "unknown_hour" && revision.input.timePrecision !== "date_only";
   const interpretation = interpretBaziChart(revision.facts, { includeHour });
   const occurrences = buildTenGodOccurrenceReview(revision.facts, interpretation);
+  const pillars = occurrences.pillars.filter(row => row.availability === "available").map(row => {
+    const { position, positionLabel: label, ganZhi } = row;
+    const pillar = revision.facts.pillars[position];
+    const storedHidden = pillar.hiddenStems, expectedHidden = LunarUtil.ZHI_HIDE_GAN[pillar.branch];
+    if (ganZhi !== pillar.stem + pillar.branch || !expectedHidden
+      || storedHidden.length !== expectedHidden.length || storedHidden.some((stem, i) => stem !== expectedHidden[i])) {
+      throw new Error(TEN_GOD_CHART_UNAVAILABLE);
+    }
+    const spots = row.items.map(item => chartSpot(item, revision.facts.pillars));
+    const visible = position === "day" ? dayMasterSpot(pillar) : spots.find(spot => spot.hiddenIndex === null);
+    if (!visible) throw new Error(TEN_GOD_CHART_UNAVAILABLE);
+    return { position, label, ganZhi, stem: pillar.stem, branch: pillar.branch, visible,
+      hidden: spots.filter(spot => spot.hiddenIndex !== null) };
+  });
   const sensitivity = buildTenGodStrengthSensitivityReview(interpretation);
   const all = occurrences.pillars.flatMap(pillar => pillar.items);
   const day = revision.facts.pillars.day.stem;
@@ -83,6 +153,7 @@ export function buildTenGodChartReading(revision: RevisionRecord, guidance?: Nat
       name, topic: roles[name].topic, present: !!first, explain,
       relation: `要称作${name}，这个字须${roles[name].relation}。`,
       positions: positions.map(pillar => ({
+        position: pillar.position,
         title: `${pillar.positionLabel} · ${pillar.ganZhi}`,
         locations: matches.filter(item => item.position === pillar.position).map(locationText).join("，") + "。",
         scene: roles[name].scenes[pillar.position],
@@ -98,10 +169,10 @@ export function buildTenGodChartReading(revision: RevisionRecord, guidance?: Nat
   });
   const monthFocus = occurrences.pillars.find(pillar => pillar.position === "month")?.items.find(item => item.isPrimaryDisplayFocus);
   return {
-    introduction: `这张盘用${dayName}代表自己，八字里叫「日主」。其他字跟日主的关系有十种，合称「十神」。`,
+    introduction: `日柱的“${day}”代表自己，叫日主。其他天干跟它比五行和阴阳，就能知道各自叫什么十神。地支里也藏着天干，列在“藏干”一行。`,
     hourNote: includeHour ? null : "出生时辰未确定，下面只列年柱、月柱和日柱。",
     strengthBasis: `按出生月份、天干和藏干估算，日主的基准强弱是「${interpretation.strength.label}」。要看一个字对整盘有没有帮助，还要合看其他字和出生季节。`,
-    initial: monthFocus?.tenGod ?? items.find(item => item.present)?.name ?? TEN_GOD_NAMES[0], items
+    initial: monthFocus?.tenGod ?? items.find(item => item.present)?.name ?? TEN_GOD_NAMES[0], items, pillars
   };
 }
 
@@ -109,10 +180,17 @@ export function formatTenGodChartReadingMarkdown(revision: RevisionRecord, guida
   const heading = "## 本盘的十神";
   let chart: ReturnType<typeof buildTenGodChartReading>;
   try { chart = buildTenGodChartReading(revision, guidance); } catch { return `${heading}\n\n${TEN_GOD_CHART_UNAVAILABLE}`; }
-  const paragraphs = [heading, chart.introduction, chart.hourNote, chart.strengthBasis];
+  const day = chart.pillars.find(pillar => pillar.position === "day")!.visible;
+  const paragraphs = [heading, day.location, day.derivation, "地支里藏的天干叫藏干，也用同样的方法看十神。", chart.hourNote, chart.strengthBasis];
+  const spots = chart.pillars.flatMap(pillar => [pillar.visible, ...pillar.hidden]);
   for (const item of chart.items) {
     paragraphs.push(`### ${item.name} · ${item.topic}`, item.explain);
-    for (const position of item.positions) paragraphs.push(`**${position.title}**　${position.scene} ${position.locations}`);
+    const matches = spots.filter(spot => spot.name === item.name);
+    if (matches.length) paragraphs.push(matches[0]!.derivation, matches[0]!.topic);
+    for (const position of item.positions) {
+      const locations = matches.filter(spot => spot.position === position.position).map(spot => spot.location);
+      paragraphs.push(`**${position.title}**　${locations.join("")} ${position.scene}`);
+    }
     paragraphs.push(item.role, item.balance, item.context, item.relation);
     if (item.judgment) paragraphs.push(item.judgment, ...item.conditions.map(condition => `- ${condition}`));
   }

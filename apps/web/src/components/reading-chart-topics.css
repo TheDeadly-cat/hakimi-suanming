@@ -1,5 +1,10 @@
 .reading-chart-topics { margin-block: 22px 0; }
-.reading-chart-topics > h3 { margin: 0; color: var(--reading-ink); font: 600 1.1rem/1.6 var(--reading-serif); }
+.reading-chart-topics__heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.reading-chart-topics__heading h3 { margin: 0; color: var(--reading-ink); font: 600 1.1rem/1.6 var(--reading-serif); }
+.reading-chart-topics .reading-chart-topics__heading button {
+  padding: .35rem 0; min-height: 44px; border: 0; background: transparent; color: var(--reading-jade, #216b61);
+  font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: .2em;
+}
 .reading-pillar-stars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 14px 0 8px; border-block: 1px solid var(--reading-line); }
 .reading-pillar-stars > div { min-width: 0; padding: 8px 4px 10px; text-align: center; }
 .reading-pillar-stars dt { font-size: .9rem; color: var(--reading-muted); }
@@ -18,10 +23,10 @@
   text-decoration: underline; text-underline-offset: 4px;
 }
 .reading-pillar-stars button[aria-expanded="true"] { font-weight: 700; }
-.reading-chart-topics .reading-pillar-stars button.reading-pillar-stars__palace {
+.reading-chart-topics .reading-pillar-stars button.reading-pillar-stars__character {
   min-height: 32px; padding: 0; font: inherit; text-decoration: underline dotted; text-underline-offset: .2em;
 }
-.reading-chart-topics .reading-pillar-stars__palace[aria-expanded="true"] { outline: 2px solid currentColor; }
+.reading-chart-topics .reading-pillar-stars__character[aria-expanded="true"] { outline: 2px solid currentColor; }
 .reading-pillar-stars__explanation p + .reading-pillar-stars__close { margin-inline-start: 0; }
 .reading-pillar-stars__explanation h4 { margin: 0; font: 600 1.15rem/1.6 var(--reading-serif); }
 .reading-pillar-stars__explanation p { margin: 6px 0; }

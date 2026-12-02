@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("在小林的一张盘上试时辰、读纳音、查古例，再回到原来的时间", async ({ page }, info) => {
   await page.goto("/");
   await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
-  await page.getByRole("link", { name: /看四柱和神煞/ }).click();
+  await page.getByRole("link", { name: /看出生盘，查十神和神煞/ }).click();
   const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
   const chart = natal.getByLabel("四柱与神煞");
   const original = await chart.innerText();

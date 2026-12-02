@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { calculateChart } from "@hakimi/bazi-core";
-import { canonicalizeStrengthTenGod, TEN_GOD_NAMES, TEN_GOD_PILLAR_POSITIONS, type TenGodName } from "@hakimi/bazi-interpretation";
+import { canonicalizeStrengthTenGod, TEN_GOD_NAMES, TEN_GOD_PILLAR_POSITIONS } from "@hakimi/bazi-interpretation";
 import { storedRevisionRecordSchema, type RevisionRecord } from "@hakimi/contracts";
 import { WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
 import { buildBaziPreliminaryAssessment } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
@@ -23,104 +23,105 @@ beforeAll(async () => {
   guidance = buildBaziComprehensiveReading(revision, buildBaziPreliminaryAssessment(revision)).usefulGuidance!;
 });
 
-function selectGod(name: TenGodName) {
-  const button = within(screen.getByRole("group", { name: "选择十神" })).getByRole("button", { name: new RegExp("^" + name) });
-  fireEvent.click(button);
-  expect(button.getAttribute("aria-pressed")).toBe("true");
-}
-
 describe("本盘的十神", () => {
-  it("maps all ten buttons to the actual stems and every hidden occurrence and copies the same reading into the report", () => {
+  it("places every visible and hidden stem in its own pillar, in the original order", () => {
     render(<TenGodChartReading revision={revision} guidance={guidance} />);
     const chart = buildTenGodChartReading(revision, guidance);
     const saved = formatTenGodChartReadingMarkdown(revision, guidance);
-    expect(screen.getAllByRole("button")).toHaveLength(10);
-    expect(screen.getByRole("button", { name: chart.initial }).getAttribute("aria-pressed")).toBe("true");
+    const table = screen.getByRole("table", { name: "命盘里的天干和藏干" });
+    const rows = within(table).getAllByRole("row");
+    expect(within(table).getAllByRole("columnheader").map(node => node.textContent)).toEqual(["年柱", "月柱", "日柱", "时柱"]);
+    expect(table.querySelector('[aria-expanded="true"]')).toBeNull();
+    for (const [i, position] of TEN_GOD_PILLAR_POSITIONS.entries()) {
+      const pillar = revision.facts.pillars[position];
+      const god = position === "day" ? "日主" : canonicalizeStrengthTenGod(pillar.stemTenGod);
+      const stem = within(rows[1]!.children[i + 1] as HTMLElement).getByRole("button", { name: `${pillar.label}天干${pillar.stem}，${god}` });
+      const hidden = within(rows[3]!.children[i + 1] as HTMLElement).getAllByRole("button");
+      expect(hidden).toHaveLength(pillar.hiddenStems.length);
+      expect(rows[2]!.children[i + 1]!.textContent).toBe(pillar.branch);
+      hidden.forEach((button, idx) => expect(button.getAttribute("aria-label")).toBe(
+        `${pillar.label}${pillar.branch}中第${idx + 1}个藏干${pillar.hiddenStems[idx]}，${canonicalizeStrengthTenGod(pillar.branchTenGods[idx]!)}`
+      ));
+      const slots = [chart.pillars[i]!.visible, ...chart.pillars[i]!.hidden];
+      [stem, ...hidden].forEach((button, idx) => {
+        fireEvent.click(button);
+        const spot = slots[idx]!;
+        const panel = document.getElementById(button.getAttribute("aria-controls")!)!;
+        expect(panel.querySelector("h4")).toBe(document.activeElement);
+        expect(document.activeElement?.textContent).toBe(spot.title);
+        expect(table.querySelectorAll('[aria-expanded="true"]')).toHaveLength(1);
+        expect(button.getAttribute("aria-expanded")).toBe("true");
+        expect(panel.textContent).toContain(spot.location);
+        expect(panel.textContent).toContain(spot.derivation);
+        expect(table.querySelector(".ten-god-reference")?.textContent).toBe(spot.name === "日主" ? undefined : "日主·对照");
+        expect(saved).toContain(spot.location);
+        expect(saved).toContain(spot.derivation);
+        fireEvent.click(within(panel).getByRole("button", { name: "回到这个字" }));
+        expect(document.activeElement).toBe(button);
+        expect(panel.hidden).toBe(true);
+      });
+    }
+
+    const missing = screen.getByText("本盘没出现的十神").closest("details")!;
+    expect(missing.open).toBe(false);
+    fireEvent.click(missing.querySelector("summary")!);
     for (const name of TEN_GOD_NAMES) {
-      selectGod(name);
-      const item = chart.items.find(item => item.name === name)!;
-      const heading = screen.getByRole("heading", { level: 4 }).textContent!;
-      expect(saved).toContain("### " + heading);
-      expect(screen.getByText(item.explain)).toBeTruthy();
+      const item = chart.items.find(entry => entry.name === name)!;
+      expect(Boolean(within(missing).queryByText(name, { selector: "dt" }))).toBe(!item.present);
       expect(saved).toContain(item.explain);
-      const selected = screen.getByRole("heading", { level: 4 }).parentElement!;
-      const details = selected.querySelector("details");
-      let count = 0;
-      for (const pos of TEN_GOD_PILLAR_POSITIONS) {
-        const pillar = revision.facts.pillars[pos];
-        const title = pillar.label + " · " + pillar.ganZhi;
-        const visible = pos !== "day" && !!pillar.stemTenGod && canonicalizeStrengthTenGod(pillar.stemTenGod) === name;
-        const hidden = pillar.hiddenStems.filter((_, i) => canonicalizeStrengthTenGod(pillar.branchTenGods[i]!) === name);
-        const expected = visible || hidden.length > 0;
-        expect(!!within(selected).queryByRole("heading", { name: title })).toBe(expected);
-        if (expected) {
-          count++;
-          const source = [...details!.querySelectorAll("p")].find(p => p.textContent?.startsWith(title))!.textContent;
-          if (visible) expect(source).toContain("写在天干上的" + pillar.stem);
-          for (const stem of hidden) expect(source).toContain(pillar.branch + "中藏" + stem);
-          expect(saved).toContain(item.positions.find(p => p.title === title)!.scene);
-        }
-      }
-      expect(!!details).toBe(count > 0);
-      if (!count) {
-        expect(selected.textContent).toContain("没有见到");
-        expect(within(selected).queryByText("在这张盘里怎么起作用")).toBeNull();
-      }
-      if (item.balance) expect(saved).toContain(item.balance);
-      if (item.role) {
-        expect(saved).toContain(item.role);
-        expect(screen.getByText(item.role)).toBeTruthy();
-      }
     }
   });
 
-  it.each(["unknown_hour", "date_only"] as const)("excludes the stored hour probe when the input precision is %s", precision => {
+  it("preserves the originating stem when entering directly and backs out one step at a time", () => {
+    const onClose = vi.fn();
+    render(<TenGodChartReading revision={revision} initialPosition="month" onClose={onClose} />);
+    const heading = screen.getByRole("heading", { name: "月干甲 · 正财" });
+    expect(document.activeElement).toBe(heading);
+    fireEvent.keyDown(heading, { key: "Escape" });
+    const original = screen.getByRole("button", { name: "月柱天干甲，正财" });
+    expect(document.activeElement).toBe(original);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(original, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it.each(["unknown_hour", "date_only"] as const)("omits the hour column and its interpretations with %s", precision => {
     const partial = { ...revision, input: { ...revision.input, time: null, timePrecision: precision } };
-    render(<TenGodChartReading revision={partial} guidance={guidance} />);
+    render(<TenGodChartReading revision={partial} guidance={guidance} initialPosition="hour" />);
     expect(screen.getByText(/出生时辰未确定/)).toBeTruthy();
-    const chart = buildTenGodChartReading(partial, guidance);
-    for (const item of chart.items) {
-      selectGod(item.name);
-      expect(screen.queryByRole("heading", { name: /^时柱/ })).toBeNull();
-      expect(item.judgment).toBeUndefined();
-    }
+    expect(screen.queryByRole("columnheader", { name: "时柱" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^时柱/ })).toBeNull();
+    expect(screen.getByText("已知三柱里没出现的十神")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "回到这个字" })).toBeNull();
+    expect(buildTenGodChartReading(partial, guidance).items.every(item => !item.judgment)).toBe(true);
     expect(formatTenGodChartReadingMarkdown(partial, guidance)).not.toContain("**时柱");
   });
 
-  it("recognizes which partner is hidden and retains the sensitivity disagreement in the actual example", () => {
+  it("keeps the original calculation context behind a disclosure and clears it when the chart changes", () => {
+    const view = render(<TenGodChartReading revision={revision} guidance={guidance} initialPosition="month" />);
     const chart = buildTenGodChartReading(revision, guidance);
     const wealth = chart.items.find(item => item.name === "正财")!;
     expect(wealth.explain).toContain("甲木是这张盘的正财。它写在月柱的天干上，也藏在年柱的地支里。");
     expect(wealth.role).toContain("甲正财和壬伤官、癸食神");
     expect(wealth.role).toContain("癸食神只藏在地支里");
     expect(wealth.balance).toContain("换一种方法衡量强弱");
-    expect(chart.items.find(item => item.name === "比肩")?.present).toBe(false);
-    expect(chart.items.find(item => item.name === "七杀")?.role).toBeNull();
-  });
-
-  it("opens the conditions for the current chart only and switches selections when a different chart opens", () => {
-    const view = render(<TenGodChartReading revision={revision} guidance={guidance} />);
-    const entry = guidance.entries.find(item => item.presence !== "absent" && item.conditions.length > 0)!;
-    selectGod(entry.tenGod as TenGodName);
-    const details = screen.getByText("看" + entry.tenGod + "的判断依据").closest("details")!;
-    expect(details.open).toBe(false);
-    fireEvent.click(details.querySelector("summary")!);
-    expect(details.open).toBe(true);
-    expect(within(details).getByText(entry.judgment)).toBeTruthy();
-    expect(within(details).getByText(entry.conditions[0]!)).toBeTruthy();
-    expect(formatTenGodChartReadingMarkdown(revision, guidance)).toContain(entry.conditions[0]!);
+    const disclosure = screen.getByText("看正财的完整解读").closest("details")!;
+    expect(disclosure.open).toBe(false);
+    fireEvent.click(disclosure.querySelector("summary")!);
+    for (const paragraph of [wealth.role!, wealth.balance!, wealth.judgment!, ...wealth.conditions]) {
+      expect(within(disclosure).getByText(paragraph)).toBeTruthy();
+      expect(formatTenGodChartReadingMarkdown(revision, guidance)).toContain(paragraph);
+    }
     for (const binding of [{ revisionId: other.id }, { chartResultHash: other.manifest.resultHash }, { includeHour: false }]) {
       const mismatched = { ...guidance, sourceBinding: { ...guidance.sourceBinding, ...binding } };
-      expect(formatTenGodChartReadingMarkdown(revision, mismatched)).not.toContain(entry.judgment);
+      expect(formatTenGodChartReadingMarkdown(revision, mismatched)).not.toContain(wealth.judgment);
     }
-    view.rerender(<TenGodChartReading revision={other} guidance={guidance} />);
-    expect(screen.queryByText(entry.judgment)).toBeNull();
-    const second = buildTenGodChartReading(other);
-    expect(screen.getByRole("button", { name: second.initial }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText(second.introduction)).toBeTruthy();
+    view.rerender(<TenGodChartReading revision={{ ...other, id: revision.id }} guidance={guidance} />);
+    expect(screen.queryByText(wealth.judgment!)).toBeNull();
+    expect(screen.queryByRole("button", { name: "回到这个字" })).toBeNull();
   });
 
-  it("shows a readable fallback instead of reporting absence for inconsistent source facts", () => {
+  it("shows a readable fallback for inconsistent source facts", () => {
     const broken = structuredClone(revision);
     broken.facts.pillars.month.hiddenStems = [];
     render(<TenGodChartReading revision={broken} />);

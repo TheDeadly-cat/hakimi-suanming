@@ -99,7 +99,7 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, chi
       {range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" compact={Boolean(annualRows)} canLoadYear={canLoadYear}
         onChange={year => { if (year !== undefined) onYearChange(year); }} />}
     </div>
-    {birthChartId && range === "year" && <a className="reading-jump-to-pillars" href={`#${birthChartId}`}>看四柱和神煞 ↓</a>}
+    {birthChartId && range === "year" && <a className="reading-jump-to-pillars" href={`#${birthChartId}`}>看出生盘，查十神和神煞 ↓</a>}
     <div className="reading-main-route-summary">
       {annualRows ? <div className="reading-annual-domains">{annualRows.map((line, n) => {
         const domain = annualDomains[n]!, separator = line.indexOf("："), label = line.slice(0, separator), meaning = line.slice(separator + 1);
