@@ -78,7 +78,8 @@ export function readNatalPillarStars(revision: RevisionRecord) {
       stars.push({
         key: pillar.name + "-" + hit.ruleId, name, title: pillar.label + "的" + name,
         meaning: meanings[hit.ruleId], example: example ?? "",
-        basis: `看年柱${revision.facts.pillars.year.ganZhi}，从${hit.basisLabel}“${hit.basisValue}”起查，对应${hit.targetBranches.map(s => "“" + s + "”").join("或")}。${pillar.label}是${pillar.ganZhi}，第二个字正是“${pillar.branch}”，所以${name}标在${pillar.label}。`,
+        basis: `看年柱${revision.facts.pillars.year.ganZhi}，从${hit.basisLabel}“${hit.basisValue}”起查，对应${hit.targetBranches.map(s => "“" + s + "”").join("或")}。${pillar.label}是${pillar.ganZhi}，第二个字正是“${pillar.branch}”，所以${name}标在${pillar.label}。`
+          + (hit.ruleId === "yima" ? "有的排盘还会从日支再查另外三柱，所以同一张盘可能多标一处驿马。" : ""),
         location: { fromPillar: "year", fromField: hit.basis === "year_branch" ? "branch" : "stem", atPillar: pillar.name },
         source: { title: source.title + "〈" + chapter + "〉", url: source.url + "#" + chapter }
       });

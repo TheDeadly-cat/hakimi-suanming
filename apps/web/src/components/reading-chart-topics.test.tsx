@@ -31,7 +31,8 @@ describe("出生时的命盘", () => {
     ] as const) expect(readPillarNayin(pillar, LunarUtil.NAYIN[pillar]!)?.sourceUrl).toContain("#" + heading);
   });
   it("reads the actual four pillars and shows how the same two stems yield a ten-god name", async () => {
-    render(<ReadingChartTopics revision={await fixture("1995-08-18")} sample="intro" />);
+    const chart = await fixture("1995-08-18");
+    render(<ReadingChartTopics revision={chart} sample="intro" />);
     const pillars = screen.getByLabelText("四柱与神煞");
     expect([...pillars.querySelectorAll("dd > strong")].map(cell => cell.textContent)).toEqual(["乙亥", "甲申", "辛巳", "壬辰"]);
     const palace = within(pillars).getByRole("button", { name: "日柱辛巳的巳，查看夫妻宫" });
@@ -48,6 +49,10 @@ describe("出生时的命盘", () => {
     await userEvent.keyboard("{Enter}");
     const horseReading = within(screen.getByRole("region", { name: "日柱辛巳的驿马" }));
     expect(horseReading.getByText(/年支“亥”起查，对应“巳”/)).toBeTruthy();
+    const otherMethod = "有的排盘还会从日支再查另外三柱，所以同一张盘可能多标一处驿马。";
+    expect(horseReading.getByText(otherMethod, { exact: false })).toBeTruthy();
+    expect(natalPillarStarsMarkdown(chart)).toContain(otherMethod);
+    expect(within(pillars).getAllByRole("button", { name: /的驿马$/ })).toEqual([horse]);
     expect(pillars.querySelector("mark[data-star-origin]")?.textContent).toBe("亥");
     expect(pillars.querySelector("mark[data-star-match]")?.textContent).toBe("巳");
     expect(pillars.querySelectorAll("mark")).toHaveLength(2);

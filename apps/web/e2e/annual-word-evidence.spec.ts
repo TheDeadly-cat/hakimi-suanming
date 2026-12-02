@@ -75,6 +75,7 @@ test("小林盘逐柱看神煞，再查本盘为什么没有桃花和红艳", as
   await checkPillarStar(natal, "月柱甲申的天乙贵人", "乙", "申");
   await checkPillarStar(natal, "日柱辛巳的驿马", "亥", "巳");
   await grid.getByRole("button", { name: "日柱辛巳的驿马" }).click();
+  await expect(natal.getByRole("region", { name: "日柱辛巳的驿马" })).toContainText(/年支“亥”起查，对应“巳”.*从日支再查另外三柱.*可能多标一处驿马/u);
   await page.screenshot({ path: info.outputPath("xiaolin-horse.png") });
   await page.keyboard.press("Escape");
   await expect(grid.getByRole("button", { name: "日柱辛巳的驿马" })).toBeFocused();
