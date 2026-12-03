@@ -17,7 +17,7 @@ export async function drawChartImage(revision: RevisionRecord): Promise<Blob> {
   const columns = chartImageContent(revision);
   await document.fonts?.ready;
   const canvas = document.createElement("canvas");
-  const starLines = Math.max(1, ...columns.map(column => Math.ceil(column.stars.length / 2)));
+  const starLines = Math.max(1, ...columns.map(column => column.stars.length));
   canvas.width = 1080;
   canvas.height = 700 + 37 * starLines;
   const context = canvas.getContext("2d");
@@ -59,9 +59,7 @@ export async function drawChartImage(revision: RevisionRecord): Promise<Blob> {
     write(column.elements, x(i), 518, `31px ${sans}`);
     write(column.hidden, x(i), 571, `30px ${sans}`);
     if (!column.stars.length) write(column.stem === "待定" ? "—" : "未见", x(i), 624, `27px ${sans}`, muted);
-    for (let index = 0; index < column.stars.length; index += 2) {
-      write(column.stars.slice(index, index + 2).join("、"), x(i), 624 + index / 2 * 37, `27px ${sans}`);
-    }
+    column.stars.forEach((star, index) => write(star, x(i), 624 + index * 37, `27px ${sans}`));
   });
   rule(canvas.height - 82);
   const note = columns[3]?.stem === "待定" ? "出生时刻不详，时柱留空。" : "日柱的天干叫日主。";

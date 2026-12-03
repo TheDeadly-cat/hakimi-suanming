@@ -71,11 +71,15 @@ export function compareTrialPillars(revision: RevisionRecord, chart: CalculatedC
   // is local to this comparison and never enters the case or report store.
   const oldStars = readNatalPillarStars(revision);
   const newStars = readNatalPillarStars({ ...revision, ...chart });
-  const starLabels = (rows: typeof oldStars) => rows.flatMap(row => row.stars.map(star => row.label + "的" + star.name));
-  const previous = starLabels(oldStars), next = starLabels(newStars);
-  const removed = previous.filter(label => !next.includes(label)), added = next.filter(label => !previous.includes(label));
-  if (added.length || removed.length) {
-    differences.push([added.length ? "试排多了" + added.join("、") : "", removed.length ? "试排少了" + removed.join("、") : ""].filter(Boolean).join("，") + "。");
+  for (const position of positions) {
+    const previous = oldStars.find(row => row.name === position)?.stars.map(star => star.name) ?? [];
+    const next = newStars.find(row => row.name === position)?.stars.map(star => star.name) ?? [];
+    const added = next.filter(name => !previous.includes(name));
+    const removed = previous.filter(name => !next.includes(name));
+    const changes = [];
+    if (added.length) changes.push("多了" + added.join("、"));
+    if (removed.length) changes.push("少了" + removed.join("、"));
+    if (changes.length) differences.push(a[position].label + changes.join("，") + "。");
   }
   return { columns, differences, retained };
 }

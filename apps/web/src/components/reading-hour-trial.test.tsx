@@ -24,7 +24,9 @@ describe("相邻时辰试排", () => {
     expect(after.clock).toBe("1995-08-18 10:26");
     expect(after.comparison.columns.filter(p => p.changed)).toEqual([{ label: "时柱", before: "壬辰", after: "癸巳", changed: true }]);
     expect(after.comparison.differences.join(" ")).toContain("壬（伤官）变为癸（食神）");
-    expect(after.comparison.differences.join(" ")).toContain("多了时柱的驿马");
+    const changes = after.comparison.differences.join(" ");
+    expect(changes).toContain("时柱多了国印贵人、福星贵人、金舆、驿马、词馆");
+    expect(changes).toContain("少了月德贵人、天罗地网、红鸾、元辰、血刃");
     expect(after.comparison.retained.join(" ")).toContain("夫妻宫仍在日支“巳”");
     expect(JSON.stringify(revision)).toBe(frozen);
   });

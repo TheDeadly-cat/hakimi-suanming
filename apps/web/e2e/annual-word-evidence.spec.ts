@@ -71,7 +71,7 @@ test("小林盘逐柱看神煞，再查本盘为什么没有桃花和红艳", as
   const grid = natal.locator(".reading-pillar-stars");
   await expect(grid.locator("dt")).toHaveText(["年柱", "月柱", "日柱", "时柱"]);
   const stars = grid.locator("dd > button").filter({ hasNotText: "纳音" });
-  await expect(stars).toHaveCount(16);
+  await expect(stars).toHaveCount(24);
   await checkPillarStar(natal, "月柱甲申的天乙贵人", "乙", "申");
   for (const [target, origin, from, to, source] of [
     ["年柱乙亥", "日柱辛巳", "巳", "亥", /新命理探原/],
@@ -165,7 +165,8 @@ test("小林在原柱读七处同名神煞，起查的字、落点和返回位�
   }
 });
 
-test("小林年柱和月柱的神煞在原位说明各自从哪里查起", async ({ page }) => {
+test("小林四柱的神煞能定位到起查和落点所用的单字、整柱或纳音", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
   await openXiaolin(page);
   await page.getByRole("link", { name: /看出生盘，查十神和神煞/ }).click();
   const natal = page.getByRole("region", { name: "出生时的命盘", exact: true });
@@ -175,7 +176,15 @@ test("小林年柱和月柱的神煞在原位说明各自从哪里查起", async
     ["月柱甲申", "羊刃", "日柱", "辛", "申"],
     ["月柱甲申", "劫煞", "年柱", "亥", "申"],
     ["月柱甲申", "披麻", "年柱", "亥", "申"],
-    ["月柱甲申", "亡神", "日柱", "巳", "申"]
+    ["月柱甲申", "亡神", "日柱", "巳", "申"],
+    ["日柱辛巳", "十恶大败", "日柱", "辛巳", "辛巳"],
+    ["日柱辛巳", "福星贵人", "日柱", "辛", "巳"],
+    ["日柱辛巳", "词馆", "年柱", "乙亥", "巳"],
+    ["时柱壬辰", "月德贵人", "月柱", "申", "壬"],
+    ["时柱壬辰", "天罗地网", "日柱", "巳", "辰"],
+    ["时柱壬辰", "红鸾", "年柱", "亥", "辰"],
+    ["时柱壬辰", "元辰", "年柱", "乙亥", "辰"],
+    ["时柱壬辰", "血刃", "月柱", "申", "辰"]
   ] as const) {
     const label = pillar + "的" + name;
     const trigger = grid.getByRole("button", { name: label, exact: true });
@@ -186,13 +195,32 @@ test("小林年柱和月柱的神煞在原位说明各自从哪里查起", async
     await expect(basis).toContainText(from);
     await expect(basis).toContainText(to);
     await expect(grid.locator("div:has(mark[data-star-origin]) > dt")).toHaveText(origin);
-    await expect(grid.locator("mark[data-star-origin]")).toHaveText(from);
+    await expect(grid.locator("mark[data-star-origin]")).toHaveText([...from]);
     await expect(grid.locator("div:has(mark[data-star-match]) > dt")).toHaveText(pillar.slice(0, 2));
-    await expect(grid.locator("strong > :last-child mark[data-star-match]")).toHaveText(to);
+    await expect(grid.locator("strong mark[data-star-match]")).toHaveText([...to]);
+    await expect(panel.getByRole("link").first()).toHaveAttribute("href", /^https:\/\//u);
+    if (name === "词馆") {
+      await expect(grid.locator("mark[data-star-origin]").first()).toBeInViewport({ ratio: 1 });
+      await expect(basis).toBeInViewport({ ratio: 1 });
+      await expect(grid.locator("mark[data-star-nayin]")).toHaveText("山头火");
+      await expect(basis).toContainText("山头火");
+      const original = await basis.innerText();
+      await grid.getByRole("button", { name: "年柱乙亥的纳音山头火", exact: true }).click();
+      const nayin = natal.getByRole("region", { name: "年柱乙亥的纳音山头火", exact: true });
+      await expect(nayin.getByRole("heading")).toBeFocused();
+      await nayin.getByRole("button", { name: "回到日柱的词馆" }).click();
+      await expect(panel.getByRole("heading")).toBeFocused();
+      await expect(basis).toHaveText(original);
+      await expect(grid.locator("mark[data-star-origin]").first()).toBeInViewport({ ratio: 1 });
+      await expect(basis).toBeInViewport({ ratio: 1 });
+      await expect(grid.locator("mark[data-star-nayin]")).toHaveText("山头火");
+      await expect(grid.locator("strong mark[data-star-match]")).toHaveText("巳");
+    }
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(trigger).toBeFocused();
     await expect(trigger).toBeInViewport();
+    await expect(grid.locator("mark")).toHaveCount(0);
   }
 });
 

@@ -5,6 +5,8 @@ import { buildNatalRelationshipStars, natalRelationshipSources, redCharmTarget }
 import { readDexiuStar } from "./natal-dexiu";
 import { readSealCarriageStars } from "./natal-seal-carriage";
 import { readYearMonthStars } from "./natal-year-month-stars";
+import { readDayStars } from "./natal-day-stars";
+import { readHourStars } from "./natal-hour-stars";
 import { matchingVoidOrigins, natalVoidOrigins, readOwnVoid, referenceSources } from "./pillar-reference-reading";
 
 type StarId = ShenshaRuleDefinition["id"] | "hongyan";
@@ -49,8 +51,9 @@ const scenes = {
 export interface NatalStarLocation {
   fromPillar: "year" | "month" | "day";
   fromField: "stem" | "branch" | "ganZhi";
+  fromNayin?: string;
   atPillar: ShenshaPillarPosition;
-  atField?: "stem" | "branch";
+  atField?: "stem" | "branch" | "ganZhi";
 }
 
 export interface NatalStarTrace {
@@ -70,7 +73,22 @@ export interface NatalStarReading {
 }
 
 export const natalStarsChapter = "四柱里的神煞";
-export const natalStarsScope = "本盘查十五种神煞。点柱下的名字，可以对照起查的字和落点。";
+// Keep the order consistent across the chart, saved text and downloaded image.
+const displayOrder = [
+  "十恶大败", "天乙贵人", "月德贵人", "国印贵人", "太极贵人", "福星贵人", "德秀贵人",
+  "金舆", "空亡", "羊刃", "劫煞", "披麻", "亡神", "驿马", "词馆", "天罗地网", "红鸾",
+  "元辰", "血刃", "将星", "华盖", "桃花", "红艳"
+];
+function starOrder(star: NatalStarReading) {
+  return displayOrder.indexOf(star.name === "正词馆" ? "词馆" : star.name);
+}
+
+export function natalStarsScope(revision: RevisionRecord) {
+  if (revision.input.sex === "unspecified") {
+    return `本盘查 ${displayOrder.length - 1} 种神煞。元辰的查法要用到性别，这份资料没有填写，暂时略过。`;
+  }
+  return `本盘查 ${displayOrder.length} 种神煞。`;
+}
 
 const horseSources = {
   year: { title: "读《三命通会》卷三〈论驿马〉", url: "https://www.shidianguji.com/book/HY1521/chapter/1mgq6ib6dn8ju" },
@@ -157,12 +175,14 @@ export function readNatalPillarStars(revision: RevisionRecord) {
       });
     }
     stars.push(...readYearMonthStars(revision, pillar));
+    stars.push(...readDayStars(revision, pillar), ...readHourStars(revision, pillar));
+    stars.sort((a, b) => starOrder(a) - starOrder(b));
     return { name: pillar.name, label: pillar.label, ganZhi: pillar.ganZhi, stem: pillar.stem, branch: pillar.branch, stars };
   });
 }
 
 export function natalPillarStarsMarkdown(revision: RevisionRecord) {
-  const paragraphs = ["## " + natalStarsChapter, natalStarsScope];
+  const paragraphs = ["## " + natalStarsChapter, natalStarsScope(revision)];
   for (const pillar of readNatalPillarStars(revision)) {
     paragraphs.push("### " + pillar.label + " · " + pillar.ganZhi);
     if (!pillar.stars.length) paragraphs.push("这柱未见所列神煞。");

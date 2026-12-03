@@ -42,10 +42,11 @@ function PillarCharacters({ pillar, locations, stemButton, palaceButton }: {
   const origin = locations.find(location => location.fromPillar === pillar.name)?.fromField;
   const matchedLocation = locations.find(location => location.atPillar === pillar.name);
   const match = matchedLocation ? matchedLocation.atField ?? "branch" : null;
+  const wholePillar = origin === "ganZhi" && match === "ganZhi";
   return <>
     <strong>{(["stem", "branch"] as const).map(field => {
       const fromHere = origin === "ganZhi" || origin === field;
-      const foundHere = match === field;
+      const foundHere = match === "ganZhi" || match === field;
       const character = fromHere || foundHere
         ? <mark data-star-origin={fromHere || undefined} data-star-match={foundHere || undefined}>{pillar[field]}</mark>
         : pillar[field];
@@ -55,8 +56,8 @@ function PillarCharacters({ pillar, locations, stemButton, palaceButton }: {
         : <span key={field}>{character}</span>;
     })}</strong>
     {locations.length > 0 && <small className="reading-pillar-stars__location">
-      {origin && <span>从{pillar[origin]}起查</span>}
-      {match && <span>落在{pillar[match]}</span>}
+      {origin && <span>{wholePillar ? "整柱对照" : `从${pillar[origin]}起查`}</span>}
+      {match && !wholePillar && <span>落在{pillar[match]}</span>}
     </small>}
   </>;
 }
@@ -80,12 +81,14 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
     return { ...pillar, terms };
   }), [revision]);
   const day = revision.facts.pillars.day;
-  const entryKey = open?.split("/")[0];
+  const [entryKey, navigation, previousKey] = open?.split("/") ?? [];
+  const terms = pillars.flatMap(pillar => pillar.terms);
+  const previousTerm = navigation === "from" ? terms.find(item => item.key === previousKey) : undefined;
   const star = open === "day-palace" ? {
     key: open, title: `${day.branch}是这张盘的夫妻宫`,
     traces: [{ basis: `看日柱${day.ganZhi}。上面的“${day.stem}”是日干，下面的“${day.branch}”是日支，夫妻宫就在这里。`, location: null, source: null }],
     meaning: "传统上，看两个人怎样相处会看这个位置。要看某一年感情有没有变化，再把那一年的地支和它对照。", example: ""
-  } : pillars.flatMap(pillar => pillar.terms).find(item => item.key === entryKey);
+  } : terms.find(item => item.key === entryKey);
   const voidEntry = star && "voidPillar" in star && star.voidPillar ? star : null;
   const voidCell = voidEntry ? `references/${voidEntry.voidPillar}/voidHit` : null;
   const referenceOpen = voidEntry ? open?.slice(voidEntry.key.length + 1) || voidCell : open;
@@ -93,12 +96,21 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
   const locations = voidEntry && referenceOpen !== voidCell ? [] : star?.traces.flatMap(trace => trace.location ? [trace.location] : []) ?? [];
   const firstSource = star?.traces[0]?.source;
   const sharedSource = star?.traces.every(trace => trace.source?.url === firstSource?.url) ? firstSource : null;
+  const chartWithExplanation = useRef<HTMLDivElement>(null);
   const starHeading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (!showingGods && tenGodEntry.current) {
       document.getElementById(tenGodEntry.current.trigger)?.focus();
       tenGodEntry.current = null;
-    } else if (selectedKey) starHeading.current?.focus();
+    } else if (selectedKey && starHeading.current) {
+      const chart = chartWithExplanation.current;
+      if (chart?.offsetHeight && chart.offsetHeight + 24 <= window.innerHeight) {
+        starHeading.current.focus({ preventScroll: true });
+        chart.scrollIntoView({ block: "nearest" });
+      } else {
+        starHeading.current.focus();
+      }
+    }
   }, [selectedKey, showingGods]);
   const choose = (key: string) => setOpen(current => current === key ? null : key);
   const returnFromTrial = () => {
@@ -107,6 +119,10 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
   };
   const closeStar = () => {
     if (!star) return;
+    if (previousTerm) {
+      setOpen(previousTerm.key);
+      return;
+    }
     setOpen(null);
     document.getElementById(`${id}-${star.key}`)?.focus();
   };
@@ -128,6 +144,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
       {canSave && <a className="reading-chart-example-link" href="#reading-complete-save">去保存完整报告</a>}
     </Suspense>}</div>
     {!showingGods && <>
+    <div ref={chartWithExplanation} className="reading-pillar-lookup">
     <dl className="reading-pillar-stars" aria-label="四柱与神煞">{pillars.map(pillar => <div key={pillar.name}>
       <dt>{pillar.label}</dt><dd>
         <PillarCharacters pillar={pillar} locations={locations} stemButton={{
@@ -137,11 +154,20 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
           id: `${id}-day-palace`, "aria-label": `日柱${day.ganZhi}的${day.branch}，查看夫妻宫`,
           "aria-controls": `${id}-star-reading`, "aria-expanded": open === "day-palace", onClick: () => choose("day-palace")
         } : undefined} />
-        {pillar.terms.map(item => <button type="button" key={item.key}
-          id={`${id}-${item.key}`} aria-label={pillar.label + pillar.ganZhi + "的" + item.name}
-          aria-expanded={selectedKey === item.key} aria-controls={"voidPillar" in item && item.voidPillar ? `${id}-references` : `${id}-star-reading`}
-          onClick={() => selectedKey === item.key ? closeStar() : choose(item.key)}>
-          {item.key.endsWith("-nayin") ? <><small>纳音 </small>{item.name.slice(2)}</> : item.name}</button>)}
+        {pillar.terms.map(item => {
+          const nayin = item.key.endsWith("-nayin") ? item.name.slice(2) : null;
+          const fromNayin = nayin && locations.some(location =>
+            location.fromPillar === pillar.name && location.fromNayin === nayin);
+          return <button type="button" key={item.key}
+            id={`${id}-${item.key}`} aria-label={pillar.label + pillar.ganZhi + "的" + item.name}
+            aria-expanded={selectedKey === item.key} aria-controls={"voidPillar" in item && item.voidPillar ? `${id}-references` : `${id}-star-reading`}
+            onClick={() => {
+              if (selectedKey === item.key) closeStar();
+              else setOpen(fromNayin ? `${item.key}/from/${selectedKey}` : item.key);
+            }}>
+            {nayin ? <><small>纳音 </small>{fromNayin ? <mark data-star-nayin>{nayin}</mark> : nayin}</> : item.name}
+          </button>;
+        })}
         {!pillar.stars.length && <small className="reading-pillar-stars__empty">这柱未见所列神煞</small>}
       </dd>
     </div>)}</dl>
@@ -155,10 +181,11 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
         </div>)}
         {star.meaning && <p>{star.meaning}</p>}{star.example && <p>{star.example}</p>}
         {sharedSource && <a className="reading-chart-example-link" href={sharedSource.url} target="_blank" rel="noreferrer">{sharedSource.title}</a>}
-        <button className="reading-pillar-stars__close" type="button" onClick={closeStar}>收起讲解</button>
+        <button className="reading-pillar-stars__close" type="button" onClick={closeStar}>{previousTerm ? `回到${previousTerm.title}` : "收起讲解"}</button>
       </>}
     </div>
-    <p className="reading-chart-topics__scope">{natalStarsScope}</p>
+    </div>
+    <p className="reading-chart-topics__scope">{natalStarsScope(revision)}点柱下的名字，可以对照起查的字和落点。</p>
     <ReadingPillarReferences id={`${id}-references`} revision={revision} open={referenceOpen}
       voidEntry={voidEntry} onReturn={closeStar} onChange={next => {
         if (!voidEntry) setOpen(next);
