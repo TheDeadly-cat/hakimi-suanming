@@ -18,7 +18,7 @@
   --ink-650: #52605b;
   --ink-600: #5d6a65;
   --ink-550: var(--ink-600);
-  --ink-500: #66736e;
+  --ink-500: #5b6863;
   --ink-450: var(--ink-500);
   --ink-400: #7c8883;
   --line-100: #ece6dc;
@@ -147,7 +147,8 @@ p { text-wrap: pretty; }
   transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
 }
 
-.primary-action { background: var(--jade-700); color: #fffdf8; border: 1px solid var(--jade-700); }
+/* Enabled and disabled invert text and surface. Switch them together so every frame stays legible. */
+.primary-action { background: var(--jade-700); color: #fffdf8; border: 1px solid var(--jade-700); transition-property: border-color; }
 .primary-action:hover { background: var(--jade-hover); border-color: var(--jade-hover); }
 .primary-action:active { background: var(--jade-pressed); }
 .primary-action:disabled,

@@ -10,7 +10,6 @@ import {
   FolderOpen,
   Home,
   Settings,
-  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import { AppLink, useAppLocation } from "../lib/router";
@@ -30,7 +29,7 @@ const INVISIBLE_ADDRESS_CHARACTER_PATTERN =
 const DASHBOARD_RECOVERY: RecoveryTarget = {
   href: "/",
   label: "返回工作台",
-  detail: "从总览重新进入已登记模块",
+  detail: "从首页继续查看最近的命盘",
   ledgerLabel: "返回工作台重新定位",
   icon: Home,
 };
@@ -38,7 +37,7 @@ const DASHBOARD_RECOVERY: RecoveryTarget = {
 const CASES_RECOVERY: RecoveryTarget = {
   href: "/cases",
   label: "打开案例库",
-  detail: "查找案例与确切 Revision",
+  detail: "按人物查找档案与已保存的报告",
   ledgerLabel: "打开案例库重新定位",
   icon: FolderOpen,
 };
@@ -62,7 +61,7 @@ const COMPARE_RECOVERY: RecoveryTarget = {
 const SETTINGS_RECOVERY: RecoveryTarget = {
   href: "/settings",
   label: "返回设置",
-  detail: "继续检查本地配置与运行状态",
+  detail: "查看个人资料、显示设置或备份",
   ledgerLabel: "返回设置重新定位",
   icon: Settings,
 };
@@ -395,25 +394,11 @@ export function NotFoundPage() {
       data-public-release-authorized="false"
       data-expert-truth-claimed="false"
       aria-labelledby="not-found-title"
-      aria-describedby="not-found-description not-found-footnote"
+      aria-describedby="not-found-description"
     >
       <div className="not-found-page__copy">
-        <p className="not-found-page__kicker">
-          <span>404</span>
-          {hasQuery || hasFragment ? "Address unresolved" : "Route unresolved"}
-        </p>
-        <h1 id="not-found-title">这条研究路径不存在</h1>
-        <p id="not-found-description" className="not-found-page__lead">
-          链接路径或查询参数可能已经变化，但本地案例不会因此被删除。这个页面不读取或改写研究资料，请从已登记入口重新定位。
-        </p>
-        <div className="not-found-page__boundary" role="note">
-          <ShieldCheck aria-hidden="true" />
-          <div>
-            <strong>仅提供只读恢复导航</strong>
-            <span>不自动重定向，不解释执行参数，不触碰本地研究资料。</span>
-          </div>
-        </div>
-
+        <h1 id="not-found-title">找不到这个页面</h1>
+        <p id="not-found-description" className="not-found-page__lead">链接可能已经过期。请从下面的入口继续查找。</p>
         <nav className="not-found-page__actions-nav" aria-labelledby="not-found-actions-title">
           <p id="not-found-actions-title" className="not-found-page__actions-label">重新定位</p>
           <p className="not-found-page__recovery-context">
@@ -459,11 +444,9 @@ export function NotFoundPage() {
           </div>
         </nav>
 
-        <p id="not-found-footnote" className="not-found-page__footnote">
-          如果地址来自旧书签，可保留上方经过安全显示处理的地址用于排查；敏感路径值与参数值会按当前规则默认隐藏，但脱敏结果不能证明原地址适合公开分享。
-        </p>
       </div>
-
+      <details className="personal-extra">
+        <summary>查看地址与诊断信息</summary>
       <aside className="not-found-page__status" aria-labelledby="not-found-ledger-title">
         <div className="not-found-page__orbit" aria-hidden="true">
           <span className="not-found-page__orbit-code">404</span>
@@ -572,6 +555,7 @@ export function NotFoundPage() {
           </dl>
         </div>
       </aside>
+      </details>
     </section>
   );
 }

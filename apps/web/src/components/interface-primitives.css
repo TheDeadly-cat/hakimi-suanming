@@ -246,7 +246,7 @@
 }
 
 .comparison-mode-nav .comparison-mode-nav__header > p small {
-  color: #747d78;
+  color: var(--ink-650);
   font-family: var(--font-mono, "IBM Plex Mono", monospace);
   font-size: 0.7rem;
   font-weight: 750;
@@ -271,7 +271,7 @@
 }
 
 .comparison-mode-nav .comparison-mode-nav__header-current small {
-  color: #747d78;
+  color: var(--ink-650);
   font-size: 0.7rem;
   font-weight: 700;
 }
@@ -304,7 +304,7 @@
   display: grid;
   gap: 4px;
   justify-items: center;
-  color: #77817c;
+  color: var(--ink-650);
   pointer-events: none;
   transform: translate(-50%, -50%);
 }
@@ -424,7 +424,7 @@
 }
 
 .comparison-mode-nav .comparison-mode-nav__copy small {
-  color: #7b827e;
+  color: var(--ink-650);
   font-size: 0.75rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -449,7 +449,7 @@
   border: 1px solid transparent;
   border-radius: 999px;
   background: rgba(91, 101, 96, 0.07);
-  color: #848b87;
+  color: var(--ink-650);
   font-size: 0.72rem;
   font-weight: 700;
 }
@@ -555,7 +555,7 @@
 
 .comparison-mode-nav .comparison-mode-nav__handoff small,
 .comparison-mode-nav .comparison-mode-nav__protocol[data-state="error"] > .comparison-mode-nav__handoff {
-  color: #6f7773;
+  color: var(--ink-650);
   font-size: 0.74rem;
   font-weight: 600;
   line-height: 1.5;

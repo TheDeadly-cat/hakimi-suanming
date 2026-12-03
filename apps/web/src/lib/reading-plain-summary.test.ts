@@ -46,7 +46,7 @@ it("turns only source-bound forbidden inferences into restrictions while preserv
     limitations: ["任何正财都代表工资上涨", "实际发生保证、统计概率"] });
   const before = JSON.stringify(index);
   const result = buildPlainReadingSummary(index, conclusion);
-  expect(result.contentVersion).toBe("hakimi.plain-summary/0.1.3");
+  expect(result.contentVersion).toBe("hakimi.plain-summary/0.1.5");
   expect(result.conditions).toEqual([
     "不能把跨过18岁的整段时间都按成人经历解释，也不能为出生前编写人生事件。",
     "这些线索不保证事情实际发生，也不能用来表示发生概率。",
@@ -97,7 +97,7 @@ it.each(CONDITIONAL_CONTENT_RULES.flatMap(rule => rule.forbiddenInferences.map(r
 it("uses the recorded producer selection and retains all identity, conditions and own evidence without mutating the index", () => {
   const { index, conclusion } = fixture(), before = JSON.stringify(index);
   const result = buildPlainReadingSummary(index, conclusion);
-  expect(result.explanation).toContain("专业积累与实际产出");
+  expect(result.explanation).toContain("有没有机会用上学过的本事");
   expect(result.explanation).not.toContain("原文第一句");
   expect(result.sourceConclusionId).toBe(conclusion.stableId);
   expect(result.sourceRevisionId).toBe(revisionId);
@@ -121,13 +121,13 @@ it("does not borrow another domain, infer a template from prose, or overwrite a 
   expect(unmapped.projectionState).toBe("original_required");
   expect(unmapped.plainTitle).toBe(conclusion.label);
   expect(unmapped.nextAction).toBe("查看原文及条件");
-  expect(unmapped.explanation).not.toMatch(/一定升职|专业积累与实际产出/);
+  expect(unmapped.explanation).not.toMatch(/一定升职|有没有机会用上学过的本事/);
   conclusion.evidence.ruleApplications[0]!.provenance!.selection = "career/resource-output";
   conclusion.origin = "personal";
   const personal = buildPlainReadingSummary(index, conclusion);
   expect(personal.projectionState).toBe("personal_original");
   expect(personal.explanation).toContain("个人文字");
-  expect(personal.explanation).not.toContain("专业积累与实际产出");
+  expect(personal.explanation).not.toContain("有没有机会用上学过的本事");
   expect(personal.evidenceRefs).toEqual([]);
   expect(personal.ruleRefs).toEqual([]);
   expect(conclusion.text).toBe("官印相生，印格泄秀，一定升职。");
@@ -141,7 +141,7 @@ it("preserves a specific month and branch rather than projecting a natal or annu
   expect(result.projectionState).toBe("original_required");
   expect(result.plainTitle).toBe(conclusion.label);
   expect(result.scope).toEqual(conclusion.scope);
-  expect(result.explanation).not.toContain("专业积累与实际产出");
+  expect(result.explanation).not.toContain("有没有机会用上学过的本事");
   expect(() => buildPlainReadingSummary(index, { ...conclusion, stableId: "another-revision/natal:career" })).toThrow("当前索引");
 });
 
@@ -154,8 +154,8 @@ it("uses relationship-specific provenance, preserves separated status, and never
   rule.provenance!.selection = "正印/separated";
   const result = buildPlainReadingSummary(index, conclusion);
   expect(result.projectionState).toBe("mapped");
-  expect(result.explanation).toContain("已记录分开背景");
-  expect(result.explanation).toContain("不据此推断复合");
+  expect(result.explanation).toContain("资料里写的是已经分开");
+  expect(result.explanation).toContain("单凭这一点看不出会不会复合");
   expect(result.explanation).not.toContain("专业积累");
 });
 
@@ -166,7 +166,7 @@ it.each(["hakimi.concrete-natal-prose/0.1.0", "hakimi.concrete-natal-prose/0.3.0
   index.sourceSnapshot.sourceVersions = [...conclusion.sourceVersions];
   const before = JSON.stringify(index), result = buildPlainReadingSummary(index, conclusion);
   expect(result.projectionState).toBe("original_required");
-  expect(result.explanation).not.toContain("专业积累与实际产出");
+  expect(result.explanation).not.toContain("有没有机会用上学过的本事");
   expect(result.sourceVersions).toContain(producerVersion);
   expect(JSON.stringify(index)).toBe(before);
 });
@@ -219,7 +219,7 @@ it("provides a faithful mapped summary for the real synthetic first-use fixture 
   const selected = index.conclusions.filter(item => item.scope.level === "natal" && (item.domain !== "natal" || item.stableId.endsWith("/natal:pattern") || item.stableId.includes("/natal:use:")));
   expect(selected.map(item => buildPlainReadingSummary(index, item).projectionState)).not.toContain("original_required");
   const pattern = selected.find(item => item.stableId.endsWith("/natal:pattern"))!;
-  expect(buildPlainReadingSummary(index, pattern).explanation).toContain("配合尚未齐备");
+  expect(buildPlainReadingSummary(index, pattern).explanation).toContain("暂时说不准平时更习惯哪种做事方式");
   const career = selected.find(item => item.domain === "career")!;
-  expect(buildPlainReadingSummary(index, career).explanation).toContain("尚未形成专门的发挥主线");
+  expect(buildPlainReadingSummary(index, career).explanation).toContain("还说不准哪种工作更适合");
 }, 60_000);

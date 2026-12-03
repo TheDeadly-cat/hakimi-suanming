@@ -1,14 +1,18 @@
 import { z } from "zod";
+import { annualWordsSchema, natalWordPillars, validAnnualWords, wordPillarsSchema } from "./annual-word-evidence";
 import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 import type { RevisionRecord } from "@hakimi/contracts";
 import { canonicalStringify } from "@hakimi/integrity";
 import type { BaziPreliminaryAssessment, PreliminarySource } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
 import { OUTLOOK_CLASSICAL_SOURCES, OUTLOOK_CLASSICAL_SOURCES_VERSION } from "../../../../packages/bazi-interpretation/src/outlook-classical-sources";
-import type { BriefReadingReport } from "./brief-reading-report";
+import type { BriefReadingReport, BriefReadingYearDomain } from "./brief-reading-report";
 import type { LocalReadingSynthesis } from "./local-reading-synthesis";
 import type { ConcreteLifeSentence, ConcretePeriodFact } from "./concrete-period-prose";
 import { lookupConditionalContentRule, type ConditionalContentAssessment } from "./conditional-content-rules";
 import { attachReadingMonthHeadline, bindReadingMonthHeadline } from "./reading-month-preview";
+import { readAnnualMoneyHeading } from "./annual-money-display";
+import { readAnnualRelationshipHeading } from "./annual-relationship-display";
+import { ANNUAL_RELATIONSHIP_TIMING_SOURCES, ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION } from "./annual-relationship-timing-sources";
 
 export const READING_EXPLANATION_INDEX_VERSION = "hakimi.reading-explanation-index/0.1.0" as const;
 export const READING_EXPLANATION_MARKER = "<!-- hakimi-reading-explanation-index-v1 -->";
@@ -34,7 +38,7 @@ const conclusionSchema = z.object({ stableId: boundedText, label: boundedText, t
   domain: z.enum(["natal", "career", "wealth", "relationship", "timing"]), scope: scopeSchema,
   sourceSubjects: texts, direction: nullableText, origin: z.enum(["calculated", "contextual", "personal"]),
   sourceVersions: texts, personalTextIds: texts.default([]), evidence: z.object({ facts: texts, ruleApplications: z.array(applicationSchema).max(150),
-    support: texts, limits: texts, unknowns: texts, citations: texts }).strict() }).strict();
+    support: texts, limits: texts, unknowns: texts, citations: texts, annualExplanation: boundedText.optional(), annualWords: annualWordsSchema.optional() }).strict() }).strict();
 const timeSchema = z.object({ revisionId: boundedText, chartResultHash: boundedText,
   inputReliability: z.literal("user_supplied_not_independently_verified"), inputPrecision: boundedText,
   pillarStatus: z.enum(["not_assessed", "unavailable", "unchanged_at_tested_offsets", "changed_at_tested_offsets", "inconclusive"]),
@@ -45,7 +49,7 @@ const indexSchema = z.object({ version: z.literal(READING_EXPLANATION_INDEX_VERS
     includeHour: z.boolean(), input: z.record(z.string(), z.unknown()), ruleProfile: z.record(z.string(), z.unknown()),
     ruleProfileDigest: boundedText, timeCalibration: z.record(z.string(), z.unknown()),
     engineVersions: z.record(z.string(), z.unknown()), context: z.unknown(), sourceVersions: texts,
-    reportVersion: boundedText, inputRecordedAt: z.string().datetime() }).strict(),
+    reportVersion: boundedText, inputRecordedAt: z.string().datetime(), wordPillars: wordPillarsSchema.optional() }).strict(),
   conclusions: z.array(conclusionSchema).max(2_500),
   sources: z.array(z.object({ id: boundedText, title: boundedText, url: boundedText, locator: boundedText,
     excerpt: boundedText, interpretation: boundedText }).strict()).max(500),
@@ -102,6 +106,62 @@ export async function buildReadingTimeUncertainty(revision: RevisionRecord): Pro
 
 function sourceNotes(sentences: readonly ConcreteLifeSentence[]): string[] {
   return unique(sentences.flatMap(sentence => sentence.sources.map(source => source.detail || `${source.kind}：${source.id}`)));
+}
+
+// The concise heading is a separate field of the annual prose producer. Keep
+// it attached to this exact conclusion instead of cutting its first sentence
+// (which could drop a qualification). Historical indexes keep their own text.
+const liveAnnualHeadings = new WeakMap<ReadingConclusion, { heading: string; binding: string }>();
+// These short readings apply to the adult career headings of the supported
+// annual producer. Keep its original text for the evidence panel and exports.
+const workHeadings: Readonly<Record<string, string>> = {
+  "职责提升与工作变动都值得留意": "工作安排可能会变，也可能有更重要的事交给你。",
+  "地位、授权或重要职责有发展机会": "工作上，有些更重要的事可能会交给你负责。",
+  "工作环境、岗位或业务方式可能调整": "工作上，做的事或做事的方式可能会变。",
+  "职责、考核与职业位置更突出": "工作上，要多留意自己负责什么、按什么标准交差。",
+  "责任压力与发展空间需要重新平衡": "手头的事可能一下子多起来，做起来也更费劲。",
+  "发展更受组织支持与成果认可制约": "工作能不能往下做，要看有没有人支持、做出来的东西能不能得到认可。",
+  "专业路线和工作方式需要取舍": "你擅长的做法，和这份工作的要求可能有出入。",
+  "自主承担与同业竞争更突出": "工作上可能得自己拿主意，也可能有人和你争同一件事。",
+  "合作竞争与业务份额更突出": "跟人合作时，谁负责哪一块、做完怎么算，可能要谈清楚。",
+  "稳住专业产出与现有业务": "这段时间，先把已经接下的活做好。",
+  "能力表现与组织要求容易不一致": "你想换个做法，但对方要的可能还是原来那一套。",
+  "已有业务兑现与职业落实是重点": "已经接下的活，做完还得等对方确认。",
+  "外部机会与实际承接能力要匹配": "可能有人来找你合作，接不接得下，要看手头忙不忙。",
+  "能力和成果另有辅助发挥空间": "之前做过的东西，这段时间也可能用得上。",
+  "更利于凭能力和成果争取发展": "你做得好的事，这段时间可能有更多机会用上。",
+  "外部需求和业务机会更突出": "这段时间可能有人来找你做事，或是谈一份新合作。",
+  "已有业务的确认与落地更突出": "先前谈过的工作，这段时间有机会定下来。",
+  "任务与必要支持有协调空间": "手头的工作有机会得到帮助，做起来可能会顺一些。",
+  "发展关键在任务与必要支持能否衔接": "手头多了事，能用上的帮助可能跟不上。",
+  "任务与必要支持的配合仍有取舍": "有些事有人能帮忙，有些还得自己取舍。",
+  "任务与必要支持的衔接是当前议题": "手头的事怎么做，要看能得到哪些帮助。",
+  "任务与必要支持能否衔接尚待条件": "手头这件事能不能做成，还得看需要的帮助能不能到位。",
+  "专业资历与组织支持是重点": "这段时间会用到以往的经验，也要看身边的人能帮上什么忙。",
+  "专业路线与工作适配是重点": "你熟悉的做法是否合适，要看现在这份工作需要什么。",
+  "职责、考核与正式安排是重点": "工作上，要留意分到哪些事、做完由谁来确认。",
+  "集中任务与责任要求是重点": "工作上，要先理清哪些事需要你负责。",
+};
+function annualWorkHeading(domain: BriefReadingYearDomain): string | undefined {
+  if (domain.domain !== "career" || domain.title !== "事业") return undefined;
+  if (domain.headline === "职责、考核与职业位置更突出" && domain.verdict.direction === "pressured") {
+    return "这段时间要担的责任可能更多，做事也更费劲。";
+  }
+  return Object.hasOwn(workHeadings, domain.headline) ? workHeadings[domain.headline] : undefined;
+}
+const annualHeadingBinding = (item: ReadingConclusion) => canonicalStringify([item.stableId, item.domain, item.scope,
+  item.origin, item.direction, item.text, item.sourceSubjects, item.sourceVersions]);
+export function readAnnualLifeHeading(conclusion: ReadingConclusion): string | undefined {
+  const entry = liveAnnualHeadings.get(conclusion);
+  return entry && entry.binding === annualHeadingBinding(conclusion) ? entry.heading : undefined;
+}
+/** The annual topic and its newly saved copy must open with the same words. */
+export function annualReadingOpening(item: ReadingConclusion) {
+  const heading = readAnnualLifeHeading(item);
+  if (heading) return { text: heading, usesOriginal: false };
+  if (item.origin === "personal") return { text: "这里保存了你对这一年的个人解读。", usesOriginal: false };
+  if (item.domain === "wealth" || item.domain === "relationship") return { text: item.text, usesOriginal: true };
+  return { text: readingDirectionLabel(item.direction), usesOriginal: false };
 }
 function periodFacts(facts: readonly ConcretePeriodFact[]): string[] {
   return unique(facts.map(fact => `${fact.actor || "未单列角色"} · ${fact.visibility || "未单列透藏"} · ${fact.mechanism}（作用轴 ${fact.axisId}）`));
@@ -204,17 +264,28 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
         ...(domain.origin === "personal" ? { support: [], unknowns: ["这是明确采用的个人原文，不作为自动计算或古籍已证明的结论。"] } : {}) }
     }, domain.origin === "personal" ? [] : appliedSources, finalDomain?.sourceIds !== undefined ? `plainReading.domains.${domain.id}.sourceIds` : `synthesis.sections.${domain.id}.sourceIds`, domain.personalTextIds);
   }
+  const annualHeadings = new Map<string, string>();
   const monthHeadlines = new Map<string, ReadingRuleApplication>();
   for (const branch of report.plainReading?.outlook.branches ?? []) for (const year of branch.years) for (const segment of year.segments) {
     const scope: ReadingConclusion["scope"] = { level: "year", year: year.year, branchId: branch.id, startInstant: segment.startInstant, endExclusiveInstant: segment.endExclusiveInstant };
     for (const domain of segment.domains) {
+      const key = `year:${branch.id}:${year.year}:${segment.id}:${domain.domain}`;
+      if (domain.origin !== "personal" && report.plainReading!.outlook.version === "hakimi.plain-ten-year-reading/0.4.1") {
+        const heading = annualWorkHeading(domain) ?? readAnnualRelationshipHeading(domain, scope, input.generatedAt)
+          ?? readAnnualMoneyHeading(domain, scope) ?? domain.headline;
+        if (heading && !/(?:支内|食神|伤官|七杀|官杀|透干|财星|正印|偏印|比肩|劫财|正官|[格命]局|救应|调候|顺逆)/u.test(heading)) {
+          annualHeadings.set(`${revision.id}/${key}`, heading);
+        }
+      }
       const producer = segment.domainEvidence.find(item => item.domain === domain.domain);
       const sentences = producer?.sentences ?? [];
-      add(`year:${branch.id}:${year.year}:${segment.id}:${domain.domain}`, { label: `${year.year}年 · ${domain.title}`, text: domain.text,
+      add(key, { label: `${year.year}年 · ${domain.title}`, text: domain.text,
         domain: domain.domain, scope, direction: domain.verdict.direction, origin: domain.origin, sourceSubjects: domain.sourceSubjects,
-        evidence: baseEvidence(sourceNotes(sentences), [segment.monthCoverageText, report.plainReading!.outlook.scopeText],
-          [`该领域作用：${domain.verdict.label}；取用依据：${domain.verdict.basis === "relationship_signals" ? "独立关系线索" : "本段结构作用"}。`,
-            ...(domain.verdict.backgroundPressure ? ["同时保留较长期的压力背景，不能只读眼前有利作用。"] : [])], ruleApplications(producer?.contentRules, sentences)) }, [], "", domain.personalTextIds);
+        evidence: { ...baseEvidence(sourceNotes(sentences), [segment.monthCoverageText, report.plainReading!.outlook.scopeText],
+          [`该领域作用：${domain.verdict.label}；取用依据：${domain.verdict.basis === "relationship_signals" ? "独立关系线索" : "本段结构作用"}。`, ...(producer?.basis ?? []),
+            ...(domain.verdict.backgroundPressure ? ["同时保留较长期的压力背景，不能只读眼前有利作用。"] : [])], ruleApplications(producer?.contentRules, sentences)),
+          ...(producer?.explanation && domain.origin !== "personal" ? { annualExplanation: producer.explanation,
+            ...(producer.annualWords ? { annualWords: producer.annualWords } : {}) } : {}) } }, [], "", domain.personalTextIds);
     }
     for (const window of segment.monthWindows) for (const member of window.members) for (const topic of member.topics) {
       const key = `month:${branch.id}:${year.year}:${member.periodId}:${topic.domain}`;
@@ -232,17 +303,27 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
   // assessment's smaller source set. Carry only those actually referenced
   // catalog records; the original rule.sourceIds remain the precise binding.
   const requiredRuleSources = new Set(index.conclusions.flatMap(item => item.evidence.ruleApplications.flatMap(rule => rule.sourceIds)));
-  const supplemental = OUTLOOK_CLASSICAL_SOURCES.filter(source => requiredRuleSources.has(source.id) && !sources.has(source.id));
-  if (supplemental.length) {
+  for (const [catalog, catalogVersion] of [
+    [OUTLOOK_CLASSICAL_SOURCES, OUTLOOK_CLASSICAL_SOURCES_VERSION],
+    [ANNUAL_RELATIONSHIP_TIMING_SOURCES, ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION],
+  ] as const) {
+    const supplemental = catalog.filter(source => requiredRuleSources.has(source.id) && !sources.has(source.id));
+    if (!supplemental.length) continue;
+    for (const source of supplemental) sources.set(source.id, source);
     const addedIds = new Set(supplemental.map(source => source.id));
     index.sources.push(...supplemental.map(({ id, title, url, locator, excerpt, interpretation }) => ({ id, title, url, locator, excerpt, interpretation })));
-    index.sourceSnapshot.sourceVersions = unique([...index.sourceSnapshot.sourceVersions, OUTLOOK_CLASSICAL_SOURCES_VERSION]);
+    index.sourceSnapshot.sourceVersions = unique([...index.sourceSnapshot.sourceVersions, catalogVersion]);
     for (const conclusion of index.conclusions) if (conclusion.evidence.ruleApplications.some(rule => rule.sourceIds.some(id => addedIds.has(id)))) {
-      conclusion.sourceVersions = unique([...conclusion.sourceVersions, OUTLOOK_CLASSICAL_SOURCES_VERSION]);
+      conclusion.sourceVersions = unique([...conclusion.sourceVersions, catalogVersion]);
     }
+  }
+  if (index.conclusions.some(conclusion => conclusion.evidence.annualWords)) {
+    index.sourceSnapshot.wordPillars = natalWordPillars(revision, index.sourceSnapshot.includeHour);
   }
   const validated = validateReadingExplanationIndex(index);
   for (const conclusion of validated.conclusions) {
+    const annualHeading = annualHeadings.get(conclusion.stableId);
+    if (annualHeading) liveAnnualHeadings.set(conclusion, { heading: annualHeading, binding: annualHeadingBinding(conclusion) });
     const headline = monthHeadlines.get(conclusion.stableId);
     if (headline) attachReadingMonthHeadline(conclusion, headline);
   }
@@ -263,6 +344,9 @@ export function validateReadingExplanationIndex(raw: unknown): ReadingExplanatio
   for (const binding of value.citationBindings) if (!ids.has(binding.conclusionId) || !value.sources.some(source => source.id === binding.sourceId)) throw new Error("引文关联没有对应的结论或来源。");
   for (const conclusion of value.conclusions) {
     if (!conclusion.stableId.startsWith(`${value.sourceSnapshot.revisionId}/`)) throw new Error("结论不属于保存修订。");
+    if (conclusion.evidence.annualExplanation !== undefined && (conclusion.scope.level !== "year" || conclusion.origin === "personal"
+      || !["career", "wealth", "relationship"].includes(conclusion.domain))) throw new Error("年度讲解与结论范围不符。");
+    if (!validAnnualWords(value.sourceSnapshot, conclusion)) throw new Error("年度讲解的词与当时的柱位或区间不符。");
     const linked = unique(value.citationBindings.filter(item => item.conclusionId === conclusion.stableId).map(item => item.sourceId)).sort();
     if (!same([...conclusion.evidence.citations].sort(), linked)) throw new Error("引文真实存在也不能支持未关联的结论。");
     if (conclusion.scope.level !== "natal" && (conclusion.scope.year === null || !conclusion.scope.branchId
@@ -456,7 +540,7 @@ export function queryReadingExplanation(index: ReadingExplanationIndex, query: R
   }
   if (topic === "month") {
     if (!query.monthId && !year) return answer("needs_selection", "请选择年份和关键月份，再看该月对应领域的原判断与依据。", []);
-    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份报告有两套结果，请在“先分别查看”中选择一套来阅读月份；选择仅用于查看，不代表确认哪套正确。", []);
+    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份资料有两套可能的月份解读。可以先补充资料，或展开专业查看来比较。", []);
     const selected = index.conclusions.filter(item => item.scope.level === "month" && inBranch(item)
       && (!year || item.scope.year === year) && (!query.monthId || item.stableId === query.monthId || item.stableId.includes(`:${query.monthId}:`)));
     const monthHint = query.question && /(?:^|[^0-9])(?:1[0-2]|[1-9])月/u.test(query.question) && !query.monthId
@@ -466,7 +550,7 @@ export function queryReadingExplanation(index: ReadingExplanationIndex, query: R
   if (topic === "year_comparison") {
     const previousYear = query.comparisonYear ?? detectedYears[1] ?? (!query.topic && year ? year - 1 : undefined);
     if (!year || !previousYear || year === previousYear) return answer("needs_selection", "请选择两个不同年份作对照。", []);
-    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "请在“先分别查看”中选择一套结果，再比较这套结果中的两个年份。", []);
+    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "请先补充资料以确定阶段顺序。也可以展开专业查看，在同一假设下比较两个年份。", []);
     const left = index.conclusions.filter(item => item.scope.level === "year" && item.scope.year === previousYear && inBranch(item));
     const right = index.conclusions.filter(item => item.scope.level === "year" && item.scope.year === year && inBranch(item));
     if (!left.length || !right.length) return answer("unavailable", "至少一个年份不在已计算范围内，不能用邻年代替。", []);
@@ -475,7 +559,7 @@ export function queryReadingExplanation(index: ReadingExplanationIndex, query: R
   }
   if (topic === "summary") return answer("answered", "先看格局、喜用和三个生活领域的重点，完整原文与限制可逐项展开。",
     index.conclusions.filter(item => item.scope.level === "natal"), contextualNote);
-  if (year && branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份报告有两套结果，请在“先分别查看”中选择一套来阅读这一年；选择仅用于查看，不代表确认哪套正确。", []);
+  if (year && branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份资料有两套可能的年度解读。可以先补充资料，或展开专业查看来比较。", []);
   const selected = index.conclusions.filter(item => item.domain === topic && (year ? item.scope.level === "year" && item.scope.year === year && inBranch(item) : item.scope.level === "natal"));
   return answer(selected.length ? "answered" : "unavailable", selected.length ? "以下来自这份报告的同一领域，不借其他领域的有利作用作结论。" : "当前范围没有这一领域的已计算结论。", selected, contextualNote);
 }

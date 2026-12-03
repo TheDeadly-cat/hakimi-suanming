@@ -329,7 +329,7 @@ export function HelpPage() {
             <li><span><strong>用演示值排盘</strong><small>先熟悉时间、规则、Revision（修订快照）与 CandidateSet（候选组）。</small></span><AppLink href="/new?demo=1">打开演示排盘<ArrowRight aria-hidden="true" /></AppLink></li>
             <li><span><strong>确认输入语义</strong><small>公历/农历、地点、时区、换日与真太阳时都会影响结果。</small></span></li>
             <li><span><strong>导出完整备份</strong><small>真实录入后尽早保存 full {FULL_BACKUP_FORMAT_VERSION} 文件，并确认已经落盘、大小非零且能够打开。</small></span><AppLink href="/settings/data">前往数据管理<ArrowRight aria-hidden="true" /></AppLink></li>
-            <li><span><strong>记住证据边界</strong><small>工程复算一致不等于专家真值，当前状态以设置页总账为准。</small></span><AppLink href="/settings">查看版本与诊断<ArrowRight aria-hidden="true" /></AppLink></li>
+            <li><span><strong>记住证据边界</strong><small>工程复算一致不等于专家真值，当前状态以设置页总账为准。</small></span><AppLink href="/settings/diagnostics">查看版本与诊断<ArrowRight aria-hidden="true" /></AppLink></li>
           </ol>
         </div>
       </section>
@@ -371,7 +371,7 @@ export function HelpPage() {
             </span>
             <ArrowRight aria-hidden="true" />
           </AppLink>
-          <AppLink className="help-task-route" href="/settings">
+          <AppLink className="help-task-route" href="/settings/diagnostics">
             <span className="help-task-route-icon"><Settings aria-hidden="true" /></span>
             <span className="help-task-route-copy">
               <small>IDENTITY</small>
@@ -491,7 +491,7 @@ export function HelpPage() {
               <li>设置与诊断页的金标准总账、引擎、规则、时区数据库和 DB 版本是当前状态的权威入口；发布门未通过时，不应把工程候选称为已验证结论。</li>
             </ul>
             <div className="help-inline-actions">
-              <AppLink href="/settings" className="secondary-action">查看规则、版本与金标总账</AppLink>
+              <AppLink href="/settings/diagnostics" className="secondary-action">查看规则、版本与金标总账</AppLink>
               <AppLink href="/compare" className="secondary-action">打开正式对照台</AppLink>
             </div>
           </div>
@@ -532,7 +532,7 @@ export function HelpPage() {
             </ol>
             <div className="help-inline-actions">
               <AppLink href="/settings/data" className="primary-action">先做完整备份</AppLink>
-              <AppLink href="/settings" className="secondary-action">导出诊断 JSON</AppLink>
+              <AppLink href="/settings/diagnostics" className="secondary-action">导出诊断 JSON</AppLink>
             </div>
           </div>
         </section>

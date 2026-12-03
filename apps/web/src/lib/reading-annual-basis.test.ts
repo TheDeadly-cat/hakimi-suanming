@@ -1,0 +1,133 @@
+import { expect, it } from "vitest";
+import { calculateChart } from "@hakimi/bazi-core";
+import { storedRevisionRecordSchema } from "@hakimi/contracts";
+import { WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
+import { buildBaziPreliminaryAssessment } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
+import { buildBaziComprehensiveReading } from "../../../../packages/bazi-interpretation/src/comprehensive-reading";
+import { buildLocalAnnualOutlookRange } from "./local-annual-outlook";
+import { buildAnnualDomainReading, ANNUAL_DOMAIN_READING_VERSION } from "./local-annual-domain-reading";
+import { buildReadingAnnualEvents } from "./local-annual-event-record";
+import { buildReadingAnnualLifeStories } from "./annual-life-story";
+import { buildReadingSynthesis } from "./local-reading-synthesis";
+import { buildBriefReadingReport } from "./brief-reading-report";
+import { appendReadingExplanationIndex, buildReadingExplanationIndex, readReadingExplanationIndex, validateReadingExplanationIndex } from "./reading-explanation-index";
+import { exampleBirthInput } from "./example-birth-input";
+import { annualWordScopeKey, finishAnnualExplanation, natalWordPillars, readAnnualWordEvidence } from "./annual-word-evidence";
+
+it("traces the public example through its three annual conclusions", async () => {
+  const chart = await calculateChart(exampleBirthInput, WORKING_DEFAULT_RULE_PROFILE);
+  const revision = storedRevisionRecordSchema.parse({ ...chart, schemaVersion: "1.0.0", id: "11111111-1111-4111-8111-111111111111",
+    caseId: "22222222-2222-4222-8222-222222222222", revisionNumber: 1, createdAt: "2026-12-01T00:00:00Z" });
+  const assessment = buildBaziPreliminaryAssessment(revision), comprehensive = buildBaziComprehensiveReading(revision, assessment);
+  const annual = await buildLocalAnnualOutlookRange(revision, assessment, 2026, 2035);
+  const annualDomains = { version: ANNUAL_DOMAIN_READING_VERSION, revisionId: revision.id, chartResultHash: revision.manifest.resultHash,
+    includeHour: assessment.sourceBinding.includeHour, startYear: 2026, endYear: 2035,
+    years: annual.years.map(year => buildAnnualDomainReading({ revision, assessment, year })) };
+  const annualEvents = buildReadingAnnualEvents({ revision, assessment, annual, annualDomains });
+  const annualLifeStories = buildReadingAnnualLifeStories({ revision, assessment, annual, annualDomains, annualEvents });
+  const synthesis = buildReadingSynthesis({ revision, assessment, comprehensive, annual });
+  const report = buildBriefReadingReport(assessment, annual, { sourceRevision: revision, comprehensive, synthesis, annualDomains, annualEvents, annualLifeStories })!;
+  const index = buildReadingExplanationIndex({ revision, assessment, report, synthesis, generatedAt: revision.createdAt });
+  const conclusions = index.conclusions.filter(item => item.scope.level === "year" && item.scope.year === 2026);
+  const facts = (domain: string) => conclusions.find(item => item.domain === domain)!.evidence.facts.join("\n");
+  expect(facts("career")).toContain("火克金，阴阳不同");
+  expect(facts("career")).toContain("本段把它读作多了一层要求");
+  expect(facts("career")).toContain("对该分支增加阻碍或负荷");
+  expect(facts("career")).not.toContain("丁（七杀）");
+  expect(facts("wealth")).toContain("天干丙是正官，地支本气丁是七杀");
+  expect(facts("wealth")).toContain("分别查了进账和额外开销");
+  expect(facts("wealth")).not.toContain("对该分支增加阻碍或负荷");
+  expect(facts("relationship")).toContain("日柱是辛巳");
+  expect(facts("relationship")).toContain("没有记到丙午年的午与巳有这两种关系");
+  expect(facts("relationship")).toContain("较长时期的背景：同段辛巳大运");
+  expect(facts("relationship")).not.toContain("对该分支增加阻碍或负荷");
+  const explanation = (domain: string) => conclusions.find(item => item.domain === domain)!.evidence.annualExplanation;
+  expect(explanation("career")).toContain("谁负责、按什么要求交差");
+  expect(explanation("career")).toContain("举个例子");
+  expect(explanation("wealth")).toMatch(/年干乙是偏财.*月干甲是正财/u);
+  expect(explanation("wealth")).toContain("多接一份活，报酬还照旧");
+  expect(explanation("relationship")).toMatch(/出生盘里.*巳亥冲对应年支亥.*巳申合对应月支申/u);
+  expect(explanation("relationship")).toMatch(/桃花要找“子”.*红艳煞要找“酉”.*四柱里都没见到/u);
+  expect(explanation("relationship")).toMatch(/。\n到了2026年.*流年的午.*巳与午没有六合，也没有六冲/u);
+  expect(explanation("relationship")).toContain("流年天干丙与甲也没有合或冲");
+  const saved = readReadingExplanationIndex(appendReadingExplanationIndex("", index))!;
+  for (const item of saved.conclusions) {
+    const words = readAnnualWordEvidence(saved, item);
+    for (const match of (item.evidence.annualExplanation ?? "").matchAll(/正官|七杀|正财|偏财|正印|偏印|比肩|劫财|食神|伤官|夫妻宫/gu)) {
+      expect(words.some(word => word.start === match.index && word.word === match[0]), item.evidence.annualExplanation).toBe(true);
+    }
+  }
+  const words = (domain: string, year: number) => {
+    const conclusion = saved.conclusions.find(item => item.domain === domain && item.scope.year === year && item.scope.level === "year")!;
+    return readAnnualWordEvidence(saved, conclusion);
+  };
+  for (const entry of words("career", 2026)) {
+    expect(entry.word).toBe("正官");
+    expect(entry.marks).toEqual([{ position: "day", part: "stem", char: "辛" }, { position: "annual", part: "stem", char: "丙" }]);
+    expect(entry.explanation).toContain("火克金，两字阴阳不同");
+  }
+  expect(words("career", 2026)).toHaveLength(2);
+  expect(words("career", 2027)[0]).toMatchObject({word:"七杀", marks:[{char:"辛"},{position:"annual",char:"丁"}]});
+  expect(words("wealth", 2026).map(word => [word.word, word.marks.at(-1)])).toEqual([
+    ["偏财", { position: "year", part: "stem", char: "乙" }], ["正财", { position: "month", part: "stem", char: "甲" }]
+  ]);
+  const relationshipWords = words("relationship", 2026);
+  const palaces = relationshipWords.filter(entry => entry.word === "夫妻宫");
+  expect(palaces.map(word => word.word)).toEqual(["夫妻宫","夫妻宫"]);
+  expect(palaces[0]!.marks).toEqual([{position:"day",part:"branch",char:"巳"}]);
+  expect(palaces[1]!.start).toBeGreaterThan(palaces[0]!.end);
+  const marksFor = (entries: typeof relationshipWords, word: string) => entries.filter(entry => entry.word === word)
+    .map(entry => entry.marks.map(mark => [mark.position, mark.part, mark.char]));
+  expect(marksFor(relationshipWords, "巳亥冲")).toEqual([[["day", "branch", "巳"], ["year", "branch", "亥"]]]);
+  expect(marksFor(relationshipWords, "巳申合")).toEqual([[["day", "branch", "巳"], ["month", "branch", "申"]]]);
+  expect(marksFor(relationshipWords, "巳与午")).toEqual([[["day", "branch", "巳"], ["annual", "branch", "午"]]]);
+  expect(marksFor(relationshipWords, "桃花")).toEqual([[["year", "branch", "亥"]]]);
+  expect(marksFor(relationshipWords, "红艳煞")).toEqual([[["day", "stem", "辛"]]]);
+  const otherYear = words("relationship", 2028);
+  expect(marksFor(otherYear, "巳申合")).toEqual([[["day", "branch", "巳"], ["month", "branch", "申"]], [["day", "branch", "巳"], ["annual", "branch", "申"]]]);
+  // In 甲寅 the partner star appears, although 寅 and the day branch form neither of the two checked pairs.
+  const partnerYear = words("relationship", 2034);
+  expect(marksFor(partnerYear, "巳与寅")).toEqual([[["day", "branch", "巳"], ["annual", "branch", "寅"]]]);
+  expect(marksFor(partnerYear, "正财")).toContainEqual([["day", "stem", "辛"], ["annual", "stem", "甲"]]);
+  const alteredPair = structuredClone(saved);
+  const relationship = alteredPair.conclusions.find(c => c.scope.year === 2026 && c.domain === "relationship")!;
+  relationship.evidence.annualWords!.anchors.find(a => a.word === "巳亥冲")!.position = "month";
+  expect(readAnnualWordEvidence(alteredPair, relationship)).toEqual([]);
+  expect(readAnnualWordEvidence(saved, conclusions[0]!)).toEqual([]);
+  // The same 甲 is visible in the month and hidden in the year. Never pick whichever 甲 is first on the chart.
+  const money = structuredClone(conclusions.find(item => item.domain === "wealth")!);
+  const snapshot = { ...saved.sourceSnapshot, includeHour: false, wordPillars: natalWordPillars(revision, false) };
+  const reported = finishAnnualExplanation(["月干甲是", {word:"正财", position:"month", part:"stem", char:"甲"},
+    "，年支亥中所藏的甲也是", {word:"正财", position:"year", part:"hidden", char:"甲"}, "。"],
+  "丙午", annualWordScopeKey(snapshot, money.scope, money.domain));
+  money.evidence.annualExplanation = reported.text;
+  money.evidence.annualWords = reported.words;
+  const noHour = { ...saved, conclusions: [money], sourceSnapshot: snapshot };
+  const distinct = readAnnualWordEvidence(noHour, money);
+  expect(distinct.map(entry => entry.marks.at(-1))).toEqual([
+    { position: "month", part: "stem", char: "甲" }, { position: "year", part: "hidden", char: "甲" }
+  ]);
+  expect(distinct[0]!.pillars.map(pillar => pillar.position)).not.toContain("hour");
+  money.evidence.annualWords!.anchors[0]!.position = "hour";
+  expect(readAnnualWordEvidence(noHour, money)).toEqual([]);
+  const moved = structuredClone(saved);
+  const stale = moved.conclusions.find(item => item.evidence.annualWords)!;
+  stale.scope.endExclusiveInstant = "2026-11-01T00:00:00Z";
+  expect(readAnnualWordEvidence(moved, stale)).toEqual([]);
+  expect(() => validateReadingExplanationIndex(moved)).toThrow(/柱位或区间/u);
+  const handover = index.conclusions.filter(item => item.scope.year === 2028 && item.domain === "wealth");
+  expect(handover).toHaveLength(2);
+  for (const item of handover) {
+    expect(item.evidence.annualExplanation).toContain("劫财");
+    expect(item.evidence.annualExplanation).toContain("垫了材料费");
+    expect(item.evidence.annualExplanation).not.toContain("正印");
+  }
+  expect(saved.conclusions.map(item => item.evidence.annualExplanation)).toEqual(index.conclusions.map(item => item.evidence.annualExplanation));
+  const older = structuredClone(index);
+  for (const item of older.conclusions) { delete item.evidence.annualExplanation; delete item.evidence.annualWords; }
+  delete older.sourceSnapshot.wordPillars;
+  expect(readReadingExplanationIndex(appendReadingExplanationIndex("", older))!.conclusions.every(item => item.evidence.annualExplanation === undefined)).toBe(true);
+  const edited = structuredClone(index);
+  edited.conclusions.find(item => item.evidence.annualExplanation)!.origin = "personal";
+  expect(() => validateReadingExplanationIndex(edited)).toThrow("年度讲解与结论范围不符");
+});

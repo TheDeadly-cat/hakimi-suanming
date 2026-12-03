@@ -1,4 +1,6 @@
 .reading-saved-record { min-width: 0; }
+.reading-saved-more { margin-top: 1rem; border-top: 1px solid var(--reading-line, #deded5); }
+.reading-saved-more > summary { width: fit-content; padding: 8px 4px; cursor: pointer; }
 .reading-saved-record pre { max-height: 65vh; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.8; padding: 12px 10px; border: 1px solid #deded5; border-radius: 6px; background: #fbfaf6; color: #182b2c; }
 .reading-saved-record pre:focus-visible { outline: 2px solid #216b61; outline-offset: 3px; }
 .reading-saved-record summary, .reading-saved-record > button { min-height: 44px; }

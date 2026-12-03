@@ -107,7 +107,7 @@ it("puts directly available topics and year before two initial cards while keepi
   fireEvent.click(within(more).getByText("展开其余 3 条摘要、条件与原文"));
   expect(within(groups as HTMLElement).getAllByRole("button", { name: "查看原文及条件" })).toHaveLength(5);
   expect(groups.querySelectorAll("[data-reading-conclusion]")).toHaveLength(index.conclusions.filter(item => item.scope.level === "natal").length);
-  fireEvent.click(screen.getByText("展开这份报告的完整限制"));
+  fireEvent.click(screen.getByText("这些话是根据什么说的？"));
   expect(screen.getByText(index.limitations[0]!, { exact: true })).toBeTruthy();
 });
 
@@ -119,6 +119,8 @@ it("retains 2030 and the chosen branch across income, career, months and overvie
   expect(onSelectionChange.mock.lastCall?.[0].isReady).toBe(false);
   fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "forward" } });
   expect(screen.getByText("2030年收入的独立原文与限制。", { exact: true })).toBeTruthy();
+  expect(screen.getByText("2030年收入的独立原文与限制。").className).toBe("reading-summary-explanation");
+  expect(screen.queryByText("要结合这一段实际发生的投入和收支来读。")).toBeNull();
   for (const label of ["事业发展", "关键月份", "一页摘要", "收入与开支"]) {
     fireEvent.click(screen.getByRole("button", { name: label }));
     expect(screen.getByLabelText("年份", { exact: true })).toHaveProperty("value", "2030");
@@ -232,8 +234,8 @@ it.each([false, true])("explains actual recorded direction conditions and search
     : <ReadingExplanationWorkbench index={index} revision={revision} records={[]}/>);
   fireEvent.click(screen.getByRole("button", { name: "事业发展" }));
   expect(screen.getByText(/这份报告的性别未填写/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "补充资料" }).getAttribute("href")).toBe(`/cases/${revision.caseId}/revisions/${revision.id}/revise`);
-  fireEvent.click(screen.getByText("先分别查看", { exact: true }));
+  expect(screen.getByRole("link", { name: "补充资料" }).getAttribute("href")).toBe(`/cases/${revision.caseId}/revisions/${revision.id}/revise?focus=sex`);
+  fireEvent.click(screen.getByText("专业查看 · 比较两种假设", { exact: true }));
   expect(screen.getByText(/年干为阴且性别为女，对应结果一/)).toBeTruthy();
   expect((screen.getByLabelText("分别查看结果") as HTMLSelectElement).value).toBe("");
   fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "backward" } });
@@ -276,7 +278,7 @@ it("does not invent direction conditions when a saved profile did not record the
   index.sourceSnapshot.ruleProfile = {};
   render(<ReadingSavedExplanation index={index}/>);
   fireEvent.click(screen.getByRole("button", { name: "事业发展" }));
-  fireEvent.click(screen.getByText("先分别查看", { exact: true }));
+  fireEvent.click(screen.getByText("专业查看 · 比较两种假设", { exact: true }));
   expect(screen.getByText(/未记录可说明的顺逆规则/)).toBeTruthy();
   expect(screen.queryByText(/本报告采用的成立条件/)).toBeNull();
 });
@@ -434,13 +436,33 @@ it("preserves adopted personal prose literally and does not display automatic ci
   expect(node.textContent).not.toContain("事业完整第二句必须保留");
 });
 
+it("shows the original annual relationship text once when an older report has no display heading", () => {
+  const index = fixture();
+  const scope = index.conclusions.find(item => item.scope.level === "year" && item.scope.year === 2029)!.scope;
+  const original = "这一年，两个人原先的安排可能要再商量。";
+  index.conclusions.push(conclusion("year:forward:2029:relationship", "relationship", "2029年 · 感情", original, scope, "unknown"));
+  render(<ReadingExplanationWorkbench index={index} revision={revision} records={[]} saveScopeAction={<button>保存这段解读</button>} />);
+  fireEvent.click(screen.getByRole("button", { name: "感情与婚姻" }));
+  fireEvent.change(screen.getByLabelText("年份", { exact: true }), { target: { value: "2029" } });
+  fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "forward" } });
+  const item = article("2029年 · 感情");
+  expect(item.querySelector(".reading-summary-explanation")?.textContent).toBe(original);
+  expect(within(item).getAllByText(original, { exact: true })).toHaveLength(1);
+  expect(item.textContent).not.toContain("尚不能判断");
+  for (const name of ["保存这段解读", "查找报告"]) {
+    const tool = screen.getByRole("button", { name });
+    expect(item.compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+});
+
 it("requires an explicit direction for a year and displays only that branch with its original range", () => {
   const index = fixture(), before = JSON.stringify(index);
   render(<ReadingExplanationWorkbench index={index} revision={revision} records={[]} />);
   fireEvent.click(screen.getByRole("button", { name: "事业发展" }));
   fireEvent.change(screen.getByLabelText("年份", { exact: true }), { target: { value: "2028" } });
-  expect(screen.getByText("这份报告有两套结果，请在“先分别查看”中选择一套来阅读这一年；选择仅用于查看，不代表确认哪套正确。", { exact: true })).toBeTruthy();
+  expect(screen.getByText("这份资料有两套可能的年度解读。可以先补充资料，或展开专业查看来比较。", { exact: true })).toBeTruthy();
   expect(screen.queryByText("顺行年段原文，具有自身机会。", { exact: true })).toBeNull();
+  fireEvent.click(screen.getByText("专业查看 · 比较两种假设"));
   fireEvent.change(screen.getByLabelText("分别查看结果"), { target: { value: "backward" } });
   expect(screen.getByText("逆行年段原文，保留自身压力。", { exact: true })).toBeTruthy();
   expect(screen.queryByText("顺行年段原文，具有自身机会。", { exact: true })).toBeNull();

@@ -13,7 +13,7 @@ test("运限候选审核包在桌面与安卓宽度下保持只读双审门禁",
   });
   page.on("pageerror", (error) => consoleProblems.push(`pageerror: ${error.message}`));
 
-  await page.goto("/settings", { waitUntil: "domcontentloaded" });
+  await page.goto("/settings/diagnostics", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "设置与诊断" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "运限查询专家审核" })).toBeVisible();
   const reviewA = page.getByRole("button", { name: "预检独立审核 A" });

@@ -1,4 +1,5 @@
 .reading-explanation-workbench { min-width: 0; line-height: 1.75; }
+.reading-annual-topic .reading-summary-explanation:focus-visible { outline: 2px solid var(--reading-jade); outline-offset: 4px; }
 .reading-explanation-intro, .reading-explanation-scope { color: var(--reading-muted); }
 .reading-explanation-topics { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .reading-explanation-workbench button, .reading-explanation-workbench select, .reading-explanation-workbench input {
@@ -27,6 +28,7 @@
 .reading-explanation-evidence cite { font-style: normal; color: var(--reading-muted); }
 .reading-explanation-workbench dl { margin: 12px 0; }
 .reading-explanation-workbench dt { font-weight: 600; }
+.reading-more-methods > summary { display: list-item; width: fit-content; min-height: 44px; padding: 8px 0; cursor: pointer; color: var(--reading-jade); }
 .reading-explanation-workbench dd { margin: 0 0 12px; }
 @media (max-width: 680px) {
   .reading-explanation-summary { grid-template-columns: minmax(0, 1fr); }
@@ -34,3 +36,21 @@
   .reading-explanation-question input { flex-basis: 100%; }
   .reading-explanation-selectors > label { width: 100%; }
 }
+
+.reading-person-navigation { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
+.reading-person-navigation:last-child { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--reading-line); }
+.reading-person-navigation :is(a,button) { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 0; border: 0; background: transparent; color: var(--reading-jade); font: inherit; font-size: .94rem; text-decoration: none; cursor: pointer; }
+.reading-person-navigation [aria-pressed="true"] { font-weight: 650; color: var(--reading-ink); }
+.reading-person-navigation :is(a,button):hover { text-decoration: underline; text-underline-offset: 4px; }
+.reading-person-navigation :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.reading-topic-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-bottom: 16px; }
+.reading-topic-toolbar .reading-primary-selectors { margin: 0; }
+.reading-topic-toolbar .reading-return-button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 0;
+  border: 0; background: transparent; color: var(--reading-jade); font-size: .94rem;
+}
+.reading-topic-toolbar .reading-return-button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.reading-annual-topic .reading-explanation-results h3 { font: 600 clamp(1.75rem, 3vw, 2.4rem)/1.45 var(--reading-serif); }
+.reading-annual-topic .reading-summary-explanation { font: 500 clamp(1.1rem, 2vw, 1.34rem)/1.75 var(--reading-serif); }
+.reading-annual-topic .reading-explanation-scope { font-size: .94rem; }
+.reading-annual-topic .reading-explanation-results article > details > summary { padding-block: 10px; color: var(--reading-jade); cursor: pointer; }

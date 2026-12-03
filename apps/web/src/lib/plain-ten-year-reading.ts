@@ -1,6 +1,9 @@
 import type { BaziPreliminaryAssessment } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
 import type { BriefReadingReport, BriefReadingYearDomain, BriefReadingPersonalText } from "./brief-reading-report";
 import type { LocalAnnualOutlook } from "./local-annual-outlook";
+import { annualReadingBasis } from "./annual-reading-basis";
+import { explainAnnualReading } from "./annual-reading-explanation";
+import type { AnnualWords } from "./annual-word-evidence";
 import type { LocalReadingSnapshotExtras } from "./local-reading-record";
 import { createOutlookRescueVerifier, type OutlookEffect } from "./local-outlook-judgment";
 import type { KeyMonthEventTendency } from "./key-month-event-tendencies";
@@ -15,6 +18,8 @@ import { buildLocalReadingAgeContext, type LocalReadingAgeContext } from "./loca
 import { readingContextDraftSchema, READING_CONTEXT_FORMAT, type ReadingContextWork, type ReadingContextRelationship } from "./local-reading-context";
 import { CONTEXTUAL_READING_VERSION } from "./local-contextual-reading";
 import { createAnnualRelationshipTimingBuilder } from "./annual-relationship-timing";
+import { attachAnnualMoneyHeading } from "./annual-money-display";
+import { attachAnnualRelationshipHeading } from "./annual-relationship-display";
 import { CONDITIONAL_CONTENT_RULES_VERSION, type ConditionalContentAssessment } from "./conditional-content-rules";
 
 export const PLAIN_TEN_YEAR_READING_VERSION = "hakimi.plain-ten-year-reading/0.4.1" as const;
@@ -46,7 +51,7 @@ export interface PlainTenYearSegment {
   id: string; branchId: string; startInstant: string; endExclusiveInstant: string; ageLabel: string;
   headline: string; judgmentText: string; origin: "calculated" | "contextual" | "personal";
   domains: BriefReadingYearDomain[]; events: PlainTenYearEvent[]; monthWindows: PlainTenYearMonthWindow[];
-  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment}[];mechanisms:ConcreteLifeSentence[];
+  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment;basis?:string[];explanation?:string;annualWords?:AnnualWords}[];mechanisms:ConcreteLifeSentence[];
   monthCoverageText: string; sourceSubjects: string[]; personalTextIds: string[];
 }
 export interface PlainTenYearReading {
@@ -266,8 +271,19 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
           else {
             const prose = buildConcretePeriodProse({judgment:actual.judgment,domain:domain.domain,age,work,verdict:domain.verdict,task:extras.comprehensive?.patternDiagnosis?.wealthResourceTask,lifeSignals});
             domain.headline=prose.headline;domain.text=prose.text;
+            if (domain.domain === "relationship" && prose.contentRules) {
+              attachAnnualRelationshipHeading(domain, year, lifeSignals.relationshipTiming, lifeSignals.events, prose.contentRules);
+            }
+            if (prose.annualMoneyHeading) {
+              attachAnnualMoneyHeading(domain, { year: year.year, branchId: row.branchId, startInstant: row.startInstant, endExclusiveInstant: row.endExclusiveInstant }, prose.annualMoneyHeading);
+            }
             annualFacts.push(...prose.facts);
-            domainEvidence.push({domain:domain.domain,sentences:prose.sentences??[],contentRules:prose.contentRules});
+            const sentences = prose.sentences ?? [];
+            const input = { day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming,
+              judgment: actual.judgment, events: lifeSignals.events, rescues: rescueTrace, domain: domain.domain, sentences };
+            const explanation = explainAnnualReading(input, revision, age.stage, extras.comprehensive?.relationshipFoundation);
+            domainEvidence.push({ domain: domain.domain, sentences, contentRules: prose.contentRules, basis: annualReadingBasis(input),
+              explanation: explanation?.text, ...(explanation?.words ? { annualWords: explanation.words } : {}) });
           }
           domain.showInBrief=true;
         }
@@ -425,7 +441,8 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
         out.push(`#### ${range(segment.startInstant, segment.endExclusiveInstant)}`, segment.ageLabel, segment.judgmentText);
         for (const domain of segment.domains) {
           const title = domain.headline.startsWith(domain.title) ? domain.headline : `${domain.title}：${domain.headline}`;
-          out.push(`**${title}**`, domain.text);
+          const explanation = segment.domainEvidence.find(entry => entry.domain === domain.domain)?.explanation;
+          out.push(`**${title}**`, ...(explanation && explanation !== domain.text ? [explanation] : []), domain.text);
         }
         for (const event of segment.events.filter(event=>event.showInMain&&(!event.months.length||event.origin === "personal"))) out.push(`- ${event.title} · ${event.levelLabel}：${event.text}`);
         out.push("**这一年的月份节奏**", segment.monthCoverageText);

@@ -4,6 +4,7 @@ import { KnowledgePage } from "../pages/knowledge-page";
 import { LEARNING_ENTRIES, readLearningReportLocator } from "../lib/reading-learning";
 import { READING_GLOSSARY } from "../lib/reading-plain-summary";
 import { READING_NAVIGATION_STORAGE_KEY } from "../lib/reading-navigation-context";
+import { LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-version";
 
 const caseId = "11111111-1111-4111-8111-111111111111";
 const revisionId = "22222222-2222-4222-8222-222222222222";
@@ -12,7 +13,7 @@ const { getCase, listDocuments } = vi.hoisted(() => ({ getCase: vi.fn(), listDoc
 vi.mock("@hakimi/storage", () => ({ caseRepository: { getCase }, knowledgeRepository: { listDocuments } }));
 
 function currentNavigation(overrides: unknown[] = []) {
-  const identity = [caseId, revisionId, resultHash, ruleProfileDigest, "hakimi.local-reading-edition/0.22.3", "hakimi.reading-explanation-index/0.1.0", true];
+  const identity = [caseId, revisionId, resultHash, ruleProfileDigest, LOCAL_READING_EDITION_VERSION, "hakimi.reading-explanation-index/0.1.0", true];
   overrides.forEach((value, index) => { identity[index] = value as string; });
   return JSON.stringify({ version: 1, identity: JSON.stringify(identity), selection: { topic: "wealth", year: 2030 } });
 }

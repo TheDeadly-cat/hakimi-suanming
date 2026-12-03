@@ -1,0 +1,26 @@
+.reading-pillar-references { margin: .35rem 0; }
+.reading-pillar-references > summary { width: fit-content; padding-block: .5rem; min-height: 44px; color: var(--reading-jade); cursor: pointer; }
+.reading-pillar-references table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: center; }
+.reading-pillar-references th { padding: .3rem .1rem; font-size: .9rem; font-weight: 500; }
+.reading-pillar-references th[scope="row"] { text-align: start; }
+.reading-pillar-references thead { border-block: 1px solid var(--reading-line); }
+.reading-pillar-references thead td { width: 3rem; }
+.reading-pillar-references tbody { border-bottom: 1px solid var(--reading-line); }
+.reading-reference-pair { display: block; font: 600 1.15rem/1.75 var(--reading-serif); }
+.reading-reference-pair mark { color: var(--reading-jade); background: transparent; outline: 1px solid currentColor; }
+.reading-reference-pair mark[data-star-origin] { outline: 0; text-decoration: underline; text-underline-offset: .17em; }
+.reading-reference-pair mark[data-star-match] { outline-width: 2px; }
+.reading-chart-topics .reading-pillar-references button[data-void-origin] { font-weight: 700; }
+.reading-reference-hit { text-decoration: underline dashed; text-underline-offset: .2em; }
+.reading-pillar-references th small { display: block; font-size: .75rem; }
+.reading-pillar-references :is(button, a) { min-height: 44px; padding: .3rem .2rem; font: inherit; color: var(--reading-jade); }
+.reading-chart-topics .reading-pillar-references button { min-width: min(44px, 100%); border: 0; background: transparent; cursor: pointer; text-decoration: underline dotted; text-underline-offset: .2em; }
+.reading-chart-topics .reading-pillar-references button[aria-expanded="true"] { outline: 2px solid currentColor; outline-offset: -3px; border-radius: 3px; }
+.reading-reference-explanation { margin-block: .8rem; border-inline-start: 2px solid var(--reading-line); padding-inline-start: .85rem; }
+.reading-reference-explanation h4 { margin: 0; font: 600 1.1rem/1.65 var(--reading-serif); }
+.reading-reference-explanation p { margin: .4rem 0; }
+.reading-reference-explanation a { display: inline-flex; align-items: center; margin-inline-start: .9rem; text-underline-offset: .2em; }
+.reading-reference-explanation h4:focus-visible { outline: 2px solid var(--reading-jade); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .reading-reference-pair mark { color: MarkText; background: Mark; }
+}

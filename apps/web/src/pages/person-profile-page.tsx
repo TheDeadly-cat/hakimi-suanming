@@ -51,6 +51,8 @@ export function PersonProfilePage({ caseId }: { caseId: string }) {
   const [retry, setRetry] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(20);
+  const [personalLimit, setPersonalLimit] = useState(20);
+  const [personalOpen, setPersonalOpen] = useState(false);
   const [revisionLimit, setRevisionLimit] = useState(20);
   const [state, setState] = useState<ProfileState>(() => emptyState(caseId));
   useEffect(() => {
@@ -58,6 +60,8 @@ export function PersonProfilePage({ caseId }: { caseId: string }) {
     setState(emptyState(caseId));
     setHistoryOpen(false);
     setHistoryLimit(20);
+    setPersonalLimit(20);
+    setPersonalOpen(false);
     setRevisionLimit(20);
     if (!CASE_PROFILE_ROUTE.test(`/cases/${caseId}`)) {
       setState({ ...emptyState(caseId, "error"), error: "档案地址无效，请从档案列表重新打开。" });
@@ -96,6 +100,11 @@ export function PersonProfilePage({ caseId }: { caseId: string }) {
   const revisions = bundle ? [...bundle.revisions].sort((a, b) => b.revisionNumber - a.revisionNumber) : [];
   const alias = bundle ? safeVisibleText(bundle.caseRecord.alias, "我的命盘", 80) : "个人档案";
   const olderReports = active.reports.slice(1);
+  const revisionIds = new Set(revisions.map(revision => revision.id));
+  const personalRecords = active.records.filter(record =>
+    !record.tags.includes(LOCAL_READING_SNAPSHOT_TAG)
+    && (record.anchor.kind !== "revision" || revisionIds.has(record.anchor.revisionId))
+  ).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
   return <div className="page page--person-profile">
     <PageHeading eyebrow="个人档案" title={bundle ? `${alias}的档案` : "个人档案"}
       description="查看资料、每次修订，以及当时保存的解读。"
@@ -110,7 +119,7 @@ export function PersonProfilePage({ caseId }: { caseId: string }) {
       <section className="person-profile-section" aria-labelledby="person-profile-current">
         <header><div><p className="eyebrow">最近一次资料 · 第 {latestRevision.revisionNumber} 次修订</p><h2 id="person-profile-current">当前资料与阅读</h2></div>
           <AppLink className="primary-action" href={revisionHref(caseId, latestRevision.id)}>继续当前阅读<ArrowRight aria-hidden="true" /></AppLink></header>
-        <p className="person-profile-help">按当前资料打开解读；已保存报告中的原文保留在下方。</p>
+        <p className="person-profile-help">当前解读使用最近一次出生资料和现在的规则。</p>
         <dl className="person-profile-facts">
           <div><dt>出生记录</dt><dd>{birthCaption(latestRevision)}</dd></div>
           <div><dt>采用时区</dt><dd>{safeVisibleText(latestRevision.input.timeZone, "未记录", 120)}</dd></div>
@@ -122,7 +131,7 @@ export function PersonProfilePage({ caseId }: { caseId: string }) {
       </section>
       <section className="person-profile-section" aria-labelledby="person-profile-saved">
         <header><div><p className="eyebrow">保存时的内容</p><h2 id="person-profile-saved">已保存的报告</h2></div><span>{active.reports.length} 份可查看</span></header>
-        <p className="person-profile-help">打开保存时原文，保留当时的文字、范围和依据；不会用当前阅读覆盖旧报告。</p>
+        <p className="person-profile-help">打开一份报告，可以重读保存时的文字、年份和判断依据。</p>
         {active.reportsError ? <p role="alert" className="inline-error">{active.reportsError}</p> : null}
         {active.reports[0] ? <ReadingSavedRecord key={active.reports[0].id} record={active.reports[0]} relatedRecords={active.records} reportLabel="打开保存时原文 · 最新报告" /> : !active.reportsError ? <p>还没有保存报告。继续当前阅读后，可保存需要的解读。</p> : null}
         {olderReports.length ? <details className="person-profile-history" open={historyOpen} onToggle={event => setHistoryOpen(event.currentTarget.open)}>
@@ -130,6 +139,18 @@ export function PersonProfilePage({ caseId }: { caseId: string }) {
           {historyOpen ? <>{olderReports.slice(0, historyLimit).map(record => <ReadingSavedRecord key={record.id} record={record} relatedRecords={active.records} reportLabel="打开保存时原文 · 历史报告" />)}
             {olderReports.length > historyLimit ? <button type="button" className="secondary-action" onClick={() => setHistoryLimit(value => value + 20)}>再显示 {Math.min(20, olderReports.length - historyLimit)} 份报告</button> : null}</> : null}
         </details> : null}
+      </section>
+      <section className="person-profile-section" aria-labelledby="person-profile-notes">
+        <h2 id="person-profile-notes">个人记录</h2>
+        {active.records.length === 0 && active.reportsError ? <p>个人记录暂时无法读取，请重新读取档案。</p> :
+          personalRecords.length === 0 ? <p>这里会收录你写下的反馈和笔记。</p> :
+          <details className="person-profile-history" open={personalOpen} onToggle={event => setPersonalOpen(event.currentTarget.open)}>
+            <summary>查看 {personalRecords.length} 条反馈和笔记</summary>
+            {personalOpen && personalRecords.slice(0, personalLimit).map(record => <ReadingSavedRecord key={record.id}
+              record={record} relatedRecords={active.records} reportLabel="个人笔记" />)}
+            {personalRecords.length > personalLimit && <button type="button" className="secondary-action"
+              onClick={() => setPersonalLimit(value => value + 20)}>查看更多个人记录</button>}
+          </details>}
       </section>
       <section className="person-profile-section" aria-labelledby="person-profile-revisions">
         <header><div><p className="eyebrow">资料变化</p><h2 id="person-profile-revisions">修订记录</h2></div><span>{revisions.length} 次修订</span></header>

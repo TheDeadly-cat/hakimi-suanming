@@ -7,7 +7,7 @@ import { buildBaziPreliminaryAssessment } from "../../../../packages/bazi-interp
 import { buildBaziComprehensiveReading } from "../../../../packages/bazi-interpretation/src/comprehensive-reading";
 import { syntheticReviewIndex } from "../test/reading-case-review-fixture";
 import type { ReadingConclusion, ReadingExplanationIndex, ReadingExplanationQuery } from "./reading-explanation-index";
-import { appendReadingExplanationIndex, buildReadingExplanationIndex } from "./reading-explanation-index";
+import { annualReadingOpening, appendReadingExplanationIndex, buildReadingExplanationIndex } from "./reading-explanation-index";
 import { buildLocalAnnualOutlookRange } from "./local-annual-outlook";
 import { buildAnnualDomainReading, ANNUAL_DOMAIN_READING_VERSION } from "./local-annual-domain-reading";
 import { buildReadingAnnualEvents } from "./local-annual-event-record";
@@ -74,6 +74,25 @@ async function resign(value: any): Promise<string> {
 }
 
 describe("current scoped reading selection and frozen presentation", () => {
+  it("reopens a previous 0.1.4 wording alongside the new reader wording", async () => {
+    const historical = structuredClone(await build());
+    historical.source.presentationVersion = "hakimi.plain-summary/0.1.4";
+    const priorSentence = "按原标题查看完整原文、成立条件与依据。";
+    for (const entry of historical.presentations) {
+      if (entry.kind !== "plain_summary") throw new Error("Expected a natal summary");
+      entry.contentVersion = "hakimi.plain-summary/0.1.4";
+      entry.literal.contentVersion = entry.contentVersion;
+      historical.reading = historical.reading.replace(
+        `${entry.literal.plainTitle}\n${entry.literal.explanation}`, `${entry.literal.plainTitle}\n${priorSentence}`
+      );
+      entry.literal.explanation = priorSentence;
+    }
+    const restored = await decodeScopedReadingReport(await encodeScopedReadingReport(historical));
+    expect(restored?.presentations).toEqual(historical.presentations);
+    const current = await build();
+    expect(current.source.presentationVersion).toBe("hakimi.plain-summary/0.1.5");
+    expect(current.presentations).not.toEqual(historical.presentations);
+  });
   it("preserves an actual synthetic 0.1.2 saved record byte-exactly after the 0.1.3 condition correction", async () => {
     const captured = structuredClone(legacyScopedRecord);
     const stored = captured.record.body as string;
@@ -109,9 +128,16 @@ describe("current scoped reading selection and frozen presentation", () => {
     const month = index.conclusions.find(item => item.scope.level === "month" && item.domain === "wealth" && item.scope.branchId === "forward")!;
     const measurements = [];
     for (const query of [{ topic: "summary" }, { topic: "career" }, { topic: "wealth", year: 2030, branchId: "forward" },
-      { topic: "month", year: 2028, branchId: "forward", monthId: month.stableId }] satisfies ReadingExplanationQuery[]) {
+      { topic: "relationship", year: 2032, branchId: "forward" }, { topic: "month", year: 2028, branchId: "forward", monthId: month.stableId }] satisfies ReadingExplanationQuery[]) {
       const report = await build(index, query), encoded = await encodeScopedReadingReport(report);
-      expect(await decodeScopedReadingReport(encoded)).toEqual(report);
+      const reopened = await decodeScopedReadingReport(encoded);
+      expect(reopened).toEqual(report);
+      if (query.year && (query.topic === "wealth" || query.topic === "relationship")) {
+        for (const part of reopened!.presentations) {
+          const live = index.conclusions.find(item => item.stableId === part.conclusionId)!;
+          expect(part.kind === "plain_summary" && part.literal.explanation).toBe(annualReadingOpening(live).text);
+        }
+      }
       expect(report.index.conclusions.length).toBeLessThan(index.conclusions.length);
       expect(report.index.conclusions.every(item => report.scope.conclusionIds.includes(item.stableId))).toBe(true);
       measurements.push({ selection: report.scope.selection, savedConclusions: report.index.conclusions.length, savedSources: report.index.sources.length, bytes: bytes(encoded) });

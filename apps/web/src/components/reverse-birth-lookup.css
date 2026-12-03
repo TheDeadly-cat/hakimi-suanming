@@ -1,0 +1,11 @@
+.reverse-birth-lookup { margin: 0 0 1rem; }
+.reverse-birth-toggle { border: 0; background: transparent; color: var(--cinnabar-750, #803b33); padding: .5rem 0; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: .24em; cursor: pointer; }
+.reverse-birth-body { display: grid; gap: .85rem; max-width: 42rem; padding: 1rem 0; }
+.reverse-birth-body p, .reverse-birth-body ul { margin: 0; line-height: 1.65; }
+.reverse-birth-body .button-row { align-items: center; gap: 1rem; }
+.reverse-birth-years { display: grid; grid-template-columns: repeat(2, minmax(0, 10rem)); gap: 1rem; }
+.reverse-birth-body ul { list-style: none; padding: 0; }
+.reverse-birth-body li { border-bottom: 1px solid var(--line-200); padding: .25rem 0; }
+.reverse-birth-body li small { display: block; margin-bottom: .5rem; }
+.reverse-birth-result { width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem 1rem; padding: .65rem .25rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.reverse-birth-result span:last-child { color: var(--cinnabar-750, #803b33); text-decoration: underline; text-underline-offset: .24em; }

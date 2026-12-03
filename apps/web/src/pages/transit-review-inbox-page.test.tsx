@@ -132,7 +132,7 @@ describe("TransitReviewInboxPage", () => {
     expect(screen.getAllByText("尚无结构通过的审核")).toHaveLength(18);
     expect(screen.getAllByText("当前候选包")).toHaveLength(3);
     expect(screen.getByText(/原件进入完整备份/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /返回设置/ }).getAttribute("href")).toBe("/settings");
+    expect(screen.getByRole("link", { name: /返回设置/ }).getAttribute("href")).toBe("/settings/diagnostics");
   });
 
   it("统一导入、内容重复反馈、原件导出与摘要 CAS 双步删除都可操作", async () => {

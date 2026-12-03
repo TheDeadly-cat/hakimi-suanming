@@ -1,12 +1,30 @@
 import {expect,it} from "vitest";
 import {buildConcretePeriodProse,concretePeriodCaption,concreteDirectionExplanation,concreteFinancialYearMonthContrast} from "./concrete-period-prose";
 import {buildLocalReadingAgeContext} from "./local-reading-age-context";
+import {annualMoneyHeading} from "./annual-money-display";
 import type {LocalOutlookJudgment,OutlookAxisFinding,OutlookStemAction,OutlookEffect} from "./local-outlook-judgment";
 import type {BriefAnnualDomainVerdict} from "./brief-annual-reading";
 import type {NatalWealthResourceTask} from "../../../../packages/bazi-interpretation/src/natal-wealth-resource-task";
 
 const age=buildLocalReadingAgeContext("1990-01-01T00:00:00.000Z","2026-02-04T00:00:00.000Z","2027-02-04T00:00:00.000Z");
 const action=(tenGod:string,effect:OutlookEffect,visibility:OutlookStemAction["visibility"]="visible"):OutlookStemAction=>({tenGod,effect,visibility,stem:visibility === "visible"?"丙":"庚",evidenceIndexes:[],blockerIndexes:[],satisfiedConditionIndexes:[],summaryBasis:true});
+
+it("keeps a chance to earn, a delayed payment and an extra cost distinct in everyday annual wording", () => {
+  const possible = { level: "possible" as const, counterEvidenceIds: [] };
+  const base = { supportOnly: false, lossActors: [] };
+  expect(annualMoneyHeading(base)).toBe("这段没看出收入或开销有什么特别的变化。");
+  const extra = annualMoneyHeading({ ...base, inflow: possible, incomeActor: action("偏财", "assists") });
+  expect(extra).toBe("有机会接点额外的活，多挣一笔。");
+  expect(annualMoneyHeading({ ...base, inflow: { ...possible, level: "weak" }, incomeActor: action("偏财", "assists", "main_hidden") }))
+    .toBe("如果已经接了额外的活，可以留意这笔钱怎么分。");
+  const costs = annualMoneyHeading({ ...base, loss: possible, lossActors: [action("食神", "obstructs")] });
+  expect(costs).toContain("材料费");
+  expect(costs).not.toMatch(/收入|难赚|挣得少/);
+  expect(annualMoneyHeading({ ...base, inflow: possible, incomeActor: action("偏财", "assists"), loss: possible, lossActors: [action("食神", "obstructs")] }))
+    .toBe(extra + costs);
+  const both = annualMoneyHeading({ ...base, inflow: { ...possible, counterEvidenceIds: ["counter"] }, incomeActor: action("正财", "mixed"), loss: possible, lossActors: [action("正财", "mixed")] });
+  expect(both).toBe("之前做的活有机会结账，拿到钱可能还得等一等。再碰上临时开销，手头就会紧些。");
+});
 function judgment(actions:OutlookStemAction[],pathId="resource-output",effect:OutlookEffect="mixed"):LocalOutlookJudgment {
   const axis:OutlookAxisFinding={id:`pattern:${pathId}`,axis:"pattern",effect,ruleId:"test",pathId,summary:"",sourceIds:[],evidence:[],blockers:[],satisfiedConditions:[],unresolvedConditions:[],rescues:[],stemActions:{version:"hakimi.outlook-stem-actions/0.1.0",items:actions}};
   // Projection inputs deliberately contain no reusable prose. Every tested

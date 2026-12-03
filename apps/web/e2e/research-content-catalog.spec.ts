@@ -24,7 +24,7 @@ test("跨术数内容总目录只开放八字入口，并保留来源与零批�
   });
   page.on("pageerror", (error) => consoleProblems.push(`pageerror: ${error.message}`));
 
-  await page.goto("/help", { waitUntil: "domcontentloaded" });
+  await page.goto("/help/reference", { waitUntil: "domcontentloaded" });
   await waitForReady(page);
   await expect(page.getByText("Dexie 13", { exact: true })).toBeVisible();
 

@@ -417,7 +417,10 @@ const DATA_MANAGEMENT_SECTION_IDS = [
 
 type DataManagementSectionId = typeof DATA_MANAGEMENT_SECTION_IDS[number];
 
-export function DataManagementPage() {
+type DataManagementView = "all" | "profile" | "display" | "backup";
+
+export function DataManagementPage({ view = "all" }: { view?: DataManagementView } = {}) {
+  const overview = view === "all";
   const updateLocalAppSettings = useUpdateLocalAppSettings();
   const [activeOperation, setActiveOperation] = useState<Operation | null>("loading");
   const [localStateStatus, setLocalStateStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -1230,14 +1233,14 @@ export function DataManagementPage() {
       } catch (reason) {
         setProfileFeedback({
           tone: "info",
-          title: "研究者资料已保存，概览刷新失败",
+          title: overview ? "研究者资料已保存，概览刷新失败" : "资料已保存，请重新打开核对",
           message: `${errorMessage(reason, "页面未能重新读取本地概览。")} 请重新打开本页确认显示；不要因本提示重复保存。`
         });
         return;
       }
-      setProfileFeedback({ tone: "success", title: "研究者资料已保存", message: "资料仅保存在本机，并会进入完整 ZIP/JSON 备份。" });
+      setProfileFeedback({ tone: "success", title: overview ? "研究者资料已保存" : "我的资料已保存", message: "资料仅保存在本机，并会进入完整 ZIP/JSON 备份。" });
     } catch (reason) {
-      setProfileFeedback({ tone: "error", title: "研究者资料未保存", message: errorMessage(reason, "请检查姓名和字段长度。") });
+      setProfileFeedback({ tone: "error", title: overview ? "研究者资料未保存" : "我的资料未保存", message: errorMessage(reason, "请检查姓名和字段长度。") });
     } finally {
       finishOperation("profile");
     }
@@ -1259,7 +1262,7 @@ export function DataManagementPage() {
         });
         return;
       }
-      setSettingsFeedback({ tone: "success", title: "本机偏好已保存", message: "默认时区、历法和信息密度会进入完整备份。" });
+      setSettingsFeedback({ tone: "success", title: overview ? "本机偏好已保存" : "显示设置已保存", message: overview ? "默认时区、历法和信息密度会进入完整备份。" : "同一个浏览器下次打开也会使用这项设置。" });
     } catch (reason) {
       setSettingsFeedback({ tone: "error", title: "本机偏好未保存", message: errorMessage(reason, "请检查 IANA 时区和选项。") });
     } finally {
@@ -1602,6 +1605,7 @@ export function DataManagementPage() {
           onClose={closePreparedDelivery}
         />
       ) : null}
+      {overview ? <>
       <div className="data-management-masthead">
         <PageHeading
           eyebrow="Local data control"
@@ -1609,7 +1613,7 @@ export function DataManagementPage() {
           description="十六个用户数据分区统一进入版本化备份。导入先做只读的结构与内部一致性检查；它不认证来源。恢复前必须下载当前安全备份并完成两项明确确认。"
           actions={(
             <AppLink
-              href="/settings"
+              href="/settings/diagnostics"
               className="secondary-action data-management-back-link"
               aria-disabled={busy ? true : undefined}
               title={activeOperation ? `请等待：${OPERATION_LABELS[activeOperation]}` : undefined}
@@ -1676,6 +1680,15 @@ export function DataManagementPage() {
         </div>
       </section>
 
+      </> : <header className="personal-data-heading">
+        <AppLink href="/settings" aria-disabled={busy || undefined} onClick={busy ? event => event.preventDefault() : undefined}>返回我的</AppLink>
+        <h1>{view === "backup" ? "备份与恢复" : view === "display" ? "显示设置" : "我的资料"}</h1>
+        {localStateStatus === "loading" && <p role="status">正在读取本机资料…</p>}
+        {localStateStatus === "error" && <div role="alert"><p>资料暂时打不开。请重试后再操作。</p>
+          <button type="button" className="secondary-action" disabled={busy} onClick={retryLocalState}>重新读取</button>
+        </div>}
+      </header>}
+
       {destructiveCommitIssue ? (
         <section
           className="data-destructive-commit-receipt"
@@ -1699,17 +1712,18 @@ export function DataManagementPage() {
         </section>
       ) : null}
 
+      {(overview || view === "backup") && (
       <section className="data-card data-backup-card" aria-labelledby="full-backup-title" aria-busy={activeOperation ? BACKUP_OPERATIONS.has(activeOperation) : false}>
         <header className="data-card-heading">
           <div className="data-card-icon"><FileArchive aria-hidden="true" /></div>
           <div>
-            <p className="eyebrow">Full backup v1.2</p>
-            <h2 id="full-backup-title">完整 ZIP 导出与事务恢复</h2>
-            <p>
+            {overview && <p className="eyebrow">Full backup v1.2</p>}
+            <h2 id="full-backup-title">{overview ? "完整 ZIP 导出与事务恢复" : "保存或恢复全部档案"}</h2>
+            {overview ? <p>
               ZIP 是主格式，压缩文件上限 {Math.round(DEFAULT_MAX_FULL_BACKUP_ARCHIVE_BYTES / 1024 / 1024)} MiB；
               JSON 只用于兼容，上限 {Math.round(DEFAULT_MAX_FULL_BACKUP_JSON_BYTES / 1024 / 1024)} MiB。
               生成、解压、JSON 解析和完整性预检在独立 Worker 中完成；任何损坏、未知字段、摘要、关联或容量错误都会在写库前拒绝。
-            </p>
+            </p> : <p>先生成备份文件，再选择保存位置。恢复以前的备份会替换当前资料，请按提示先另存一份。</p>}
           </div>
         </header>
 
@@ -1733,19 +1747,20 @@ export function DataManagementPage() {
             </button>
           ) : null}
           <button type="button" className="primary-action" disabled={busy || !localStateReadable || deleteAllOpen} aria-busy={activeOperation === "export_zip"} onClick={() => void exportZip()}>
-            <FileArchive aria-hidden="true" />{activeOperation === "export_zip" ? "正在生成 ZIP" : "准备完整 ZIP"}
+            <FileArchive aria-hidden="true" />{activeOperation === "export_zip" ? "正在生成 ZIP" : overview ? "准备完整 ZIP" : "生成完整备份"}
           </button>
-          <button type="button" className="secondary-action" disabled={busy || !localStateReadable || deleteAllOpen} aria-busy={activeOperation === "export_json"} onClick={() => void exportJson()}>
+          {overview && <button type="button" className="secondary-action" disabled={busy || !localStateReadable || deleteAllOpen} aria-busy={activeOperation === "export_json"} onClick={() => void exportJson()}>
             <FileText aria-hidden="true" />{activeOperation === "export_json" ? "正在生成 JSON" : "准备兼容 JSON"}
-          </button>
+          </button>}
           <button type="button" className="secondary-action" disabled={busy || !localStateReadable || deleteAllOpen || destructiveCommitIssue !== null} aria-busy={activeOperation === "preflight"} onClick={() => void chooseBackup()}>
-            <Upload aria-hidden="true" />{activeOperation === "preflight" ? "正在预检" : "选择 ZIP / JSON 预检"}
+            <Upload aria-hidden="true" />{activeOperation === "preflight" ? "正在预检" : overview ? "选择 ZIP / JSON 预检" : "选择备份文件"}
           </button>
         </div>
 
         <FeedbackMessage feedback={backupFeedback} focusRef={backupFeedbackRef} />
 
-        {backupExportReceipt ? (
+        {backupExportReceipt && !overview && <p role="status">{backupExportReceipt.deliveryStatus === "saved" ? "备份文件已经保存。" : "已请求下载，请确认文件已保存并可以打开。"}</p>}
+        {backupExportReceipt && overview ? (
           <section
             className="data-backup-receipt"
             data-delivery={backupExportReceipt.deliveryStatus}
@@ -1892,38 +1907,44 @@ export function DataManagementPage() {
             </div>
           </div>
         ) : null}
-      </section>
+      </section>)}
 
-      <div className="data-two-column">
-        <section className="data-card data-profile-card" aria-labelledby="researcher-profile-title" aria-busy={activeOperation === "profile"}>
+      {view !== "backup" && (
+      <div className={overview ? "data-two-column" : undefined}>
+        {(overview || view === "profile") && <section className="data-card data-profile-card" aria-labelledby="researcher-profile-title" aria-busy={activeOperation === "profile"}>
           <header className="data-card-heading data-card-heading--compact">
             <div className="data-card-icon"><UserRound aria-hidden="true" /></div>
-            <div><p className="eyebrow">Researcher profile</p><h2 id="researcher-profile-title">研究者资料</h2></div>
+            <div>{overview && <p className="eyebrow">Researcher profile</p>}<h2 id="researcher-profile-title">{overview ? "研究者资料" : "本机使用者"}</h2></div>
           </header>
           <form className="data-form" onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
             <label className="field"><span>显示名称</span><input required maxLength={80} disabled={dataMutationLocked} value={profile.displayName} onChange={(event) => setProfile((current) => ({ ...current, displayName: event.target.value }))} /></label>
+            {overview && <>
             <label className="field"><span>机构（可选）</span><input maxLength={120} disabled={dataMutationLocked} value={profile.organization} onChange={(event) => setProfile((current) => ({ ...current, organization: event.target.value }))} /></label>
             <label className="field data-form-span"><span>研究方向（可选）</span><textarea maxLength={500} rows={3} disabled={dataMutationLocked} value={profile.researchFocus} onChange={(event) => setProfile((current) => ({ ...current, researchFocus: event.target.value }))} /></label>
-            <button type="submit" className="primary-action" disabled={dataMutationLocked || !profile.displayName.trim()} aria-busy={activeOperation === "profile"}><Save aria-hidden="true" />{activeOperation === "profile" ? "正在保存" : "保存研究者资料"}</button>
+            </>}
+            <button type="submit" className="primary-action" disabled={dataMutationLocked || !profile.displayName.trim()} aria-busy={activeOperation === "profile"}><Save aria-hidden="true" />{activeOperation === "profile" ? "正在保存" : overview ? "保存研究者资料" : "保存我的资料"}</button>
           </form>
           <FeedbackMessage feedback={profileFeedback} />
-        </section>
+        </section>}
 
-        <section className="data-card data-preferences-card" aria-labelledby="app-settings-title" aria-busy={activeOperation === "settings"}>
+        {(overview || view === "display") && <section className="data-card data-preferences-card" aria-labelledby="app-settings-title" aria-busy={activeOperation === "settings"}>
           <header className="data-card-heading data-card-heading--compact">
             <div className="data-card-icon"><Settings2 aria-hidden="true" /></div>
-            <div><p className="eyebrow">Local preferences</p><h2 id="app-settings-title">本机研究偏好</h2></div>
+            <div>{overview && <p className="eyebrow">Local preferences</p>}<h2 id="app-settings-title">{overview ? "本机研究偏好" : "阅读排版"}</h2></div>
           </header>
           <form className="data-form" onSubmit={(event) => { event.preventDefault(); void saveSettings(); }}>
+            {overview && <>
             <label className="field data-form-span"><span>默认 IANA 时区</span><input required maxLength={100} disabled={dataMutationLocked} placeholder="Asia/Shanghai" value={settings.defaultTimeZone} onChange={(event) => setSettings((current) => ({ ...current, defaultTimeZone: event.target.value }))} /></label>
             <label className="field"><span>默认历法</span><select value={settings.defaultCalendarType} disabled={dataMutationLocked} onChange={(event) => setSettings((current) => ({ ...current, defaultCalendarType: event.target.value as SettingsForm["defaultCalendarType"] }))}><option value="gregorian">公历</option><option value="lunar">农历</option></select></label>
+            </>}
             <label className="field"><span>信息密度</span><select value={settings.preferredDensity} disabled={dataMutationLocked} onChange={(event) => setSettings((current) => ({ ...current, preferredDensity: event.target.value as SettingsForm["preferredDensity"] }))}><option value="comfortable">舒适</option><option value="compact">紧凑</option></select></label>
-            <button type="submit" className="primary-action" disabled={dataMutationLocked || !settings.defaultTimeZone.trim()} aria-busy={activeOperation === "settings"}><Save aria-hidden="true" />{activeOperation === "settings" ? "正在保存" : "保存本机偏好"}</button>
+            <button type="submit" className="primary-action" disabled={dataMutationLocked || !settings.defaultTimeZone.trim()} aria-busy={activeOperation === "settings"}><Save aria-hidden="true" />{activeOperation === "settings" ? "正在保存" : overview ? "保存本机偏好" : "保存显示设置"}</button>
           </form>
           <FeedbackMessage feedback={settingsFeedback} />
-        </section>
-      </div>
+        </section>}
+      </div>)}
 
+      {overview && <>
       <section className="data-card data-attachments-card" aria-labelledby="attachments-title" aria-busy={activeOperation ? activeOperation.startsWith("attachment_") : false}>
         <header className="data-card-heading">
           <div className="data-card-icon"><Paperclip aria-hidden="true" /></div>
@@ -2063,6 +2084,7 @@ export function DataManagementPage() {
         )}
         <FeedbackMessage feedback={deleteFeedback} focusRef={deleteFeedbackRef} />
       </section>
+      </>}
     </div>
   );
 }

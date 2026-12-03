@@ -1,0 +1,4 @@
+.reading-chart-image { display: flex; gap: 0 .8rem; align-items: baseline; flex-wrap: wrap; }
+.reading-chart-image > button { min-height: 44px; padding: .3rem 0; background: transparent; border: 0; color: var(--reading-jade); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.reading-chart-image > small, .reading-chart-image > p { color: var(--reading-muted); font-size: .9rem; }
+.reading-chart-image > p { flex-basis: 100%; margin: .2rem 0; }

@@ -12,9 +12,11 @@ import {
   MoveHorizontal,
   RefreshCw
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ComponentProps, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AppLink } from "../lib/router";
+import { periodHistoryIdentity, readPeriodStep, writePeriodStep } from "../lib/reading-period-history";
 import { useResearchSubjectPage } from "../lib/use-cases";
+import { useDashboardReadingContext } from "../lib/use-dashboard-reading-context";
 import { RECENT_SAVED_VIEW_INDEX_LIMIT, useRecentSavedViews } from "../lib/use-recent-saved-views";
 import { formatDateTime } from "../lib/format";
 import { safeVisibleText } from "../lib/visible-text";
@@ -28,9 +30,52 @@ import {
   presentBaziSavedView
 } from "../lib/research-workspace-presentation";
 import { PageHeading } from "../components/page-heading";
-import { StatusPill } from "../components/status-pill";
+import readingMountainsUrl from "../assets/reading-mountains-v1.png";
 import "./dashboard-page.css";
 
+const DashboardRecentReport = lazy(() => import("../components/dashboard-recent-report").then(module => ({ default: module.DashboardRecentReport })));
+const DashboardMainRoute = lazy(() => import("../components/dashboard-main-route").then(module => ({ default: module.DashboardMainRoute })));
+
+function YearPreview({ caseRecord, revision, href }: ComponentProps<typeof DashboardMainRoute>) {
+  const identity = periodHistoryIdentity(revision, false);
+  const [expanded, setExpanded] = useState(() => readPeriodStep(identity)?.view === "overview");
+  const [requested, setRequested] = useState(expanded);
+  return <details className="dashboard-year-preview" open={expanded} onToggle={event => {
+    if (event.target !== event.currentTarget) return;
+    const open = event.currentTarget.open;
+    setExpanded(open);
+    if (open) setRequested(true);
+    else if (readPeriodStep(identity)) writePeriodStep(identity, null, "replace");
+  }}>
+    <summary>在这里翻看年份</summary>
+    {requested && <Suspense fallback={<p role="status">正在打开解读…</p>}>
+      <DashboardMainRoute caseRecord={caseRecord} revision={revision} href={href} />
+    </Suspense>}
+  </details>;
+}
+
+function FirstReading() {
+  return <>
+    <section className="dashboard-opening" aria-labelledby="empty-title">
+      <img className="dashboard-opening__landscape" src={readingMountainsUrl} alt="" />
+      <div className="dashboard-opening__copy">
+        <h1 id="empty-title">读一读你的八字</h1>
+        <p>从今年的工作、收入和感情说起。</p>
+        <div className="dashboard-reading-context__actions">
+          <AppLink href="/new" className="primary-action">用我的出生资料 <ArrowRight aria-hidden="true" /></AppLink>
+          <AppLink href="/example" className="text-link">先看一个例子</AppLink>
+        </div>
+      </div>
+    </section>
+    <article className="dashboard-excerpt" aria-labelledby="dashboard-peach-title">
+      <header><p>小禾的解读节选 · 虚构示例</p><h2 id="dashboard-peach-title">“桃花”是什么意思？</h2></header>
+      <div>
+        <p>见面聊得投缘，分开后还想再约，这就是两个人之间的吸引力。小禾的八字里，出生那一天带“桃花”，传统上就用它来谈这种感觉。</p>
+        <AppLink href="/example?sample=day-stars" className="text-link">读小禾的例子 <ArrowRight aria-hidden="true" /></AppLink>
+      </div>
+    </article>
+  </>;
+}
 const DASHBOARD_RECENT_SUBJECT_LIMIT = 4;
 const DASHBOARD_RECENT_SAVED_VIEW_DISPLAY_LIMIT = 6;
 const DASHBOARD_SUBJECT_TAG_LIMIT = 256;
@@ -133,17 +178,6 @@ function dashboardSavedViewName(value: unknown): string {
   return safeVisibleText(value, "未命名保存视图", 120);
 }
 
-function dashboardTagsCaption(values: readonly string[]): string {
-  if (!values.length) return "尚未添加标签";
-  const visibleTags = values
-    .map((value) => safeVisibleText(value, "", 80))
-    .filter(Boolean);
-  if (!visibleTags.length) return "标签内容不可显示";
-  const displayedTags = visibleTags.slice(0, 12);
-  const remaining = visibleTags.length - displayedTags.length;
-  return `${displayedTags.join(" · ")}${remaining ? ` · 另 ${remaining} 项` : ""}`;
-}
-
 function shortDashboardReference(value: string): string {
   const visible = safeVisibleText(value, "不可显示", 240);
   return visible.length > 24 ? `${visible.slice(0, 12)}…${visible.slice(-8)}` : visible;
@@ -184,6 +218,7 @@ function dashboardBackupMarkerIssueDetail(marker: FullBackupExportMarkerInspecti
 
 export function DashboardPage() {
   const { subjects, total, loading, error, refresh: refreshSubjects } = useResearchSubjectPage(DASHBOARD_SUBJECT_PAGE_QUERY);
+  const { context: readingContext, refresh: refreshReadingContext } = useDashboardReadingContext();
   const {
     savedViews,
     loading: savedViewsLoading,
@@ -285,7 +320,6 @@ export function DashboardPage() {
   );
   const visibleSavedViews = orderedSavedViews.slice(0, DASHBOARD_RECENT_SAVED_VIEW_DISPLAY_LIMIT);
   const latest = subjectError ? undefined : orderedSubjects[0];
-  const latestPresentation = latest ? presentBaziResearchSubject(latest) : null;
   const [backupMarker, setBackupMarker] = useState<FullBackupExportMarkerInspection>(readDashboardBackupMarker);
   const lastFullBackupExportedAt = backupMarker.exportedAt;
   const backupMarkerUnavailable = backupMarker.status === "storage_unavailable"
@@ -333,6 +367,7 @@ export function DashboardPage() {
   const refreshDashboardIndexes = () => {
     void refreshSubjects();
     void refreshSavedViews();
+    void refreshReadingContext();
   };
 
   const recordsPulse = loading ? "读取中" : subjectError ? "不可用" : total;
@@ -421,24 +456,101 @@ export function DashboardPage() {
             icon: HardDriveDownload,
             tone: "attention"
           }
-        : latest && latestPresentation
+        : readingContext.status === "ready"
           ? {
-              href: latestPresentation.href,
+              href: readingContext.href,
               code: "CONTINUE",
-              title: `继续「${dashboardRecordAlias(latest.alias)}」`,
-              detail: `${latestPresentation.detail} · 继续阅读判断、年度变化与之前的反馈。`,
-              icon: latestPresentation.kind === "candidate_set" ? Layers3 : Database,
+              title: `继续「${dashboardRecordAlias(readingContext.caseRecord.alias)}」`,
+              detail: "继续上次查看的这份资料，人物和资料版本已核对。",
+              icon: Database,
               tone: "continue"
             }
+          : total > 0
+            ? {
+                href: "/reports",
+                code: "CHOOSE",
+                title: "选择要查看的人",
+                detail: "从档案选择一人后开始阅读。",
+                icon: FileSearch,
+                tone: "quiet"
+              }
           : {
-              href: "/new?demo=1",
+              href: "/example",
               code: "START",
               title: "先看一份示例解读",
-              detail: "用合成资料体验命局、大运流年和反馈记录。",
+              detail: "看看一份解读怎么讲工作、收入和感情。",
               icon: FilePlus2,
               tone: "quiet"
             };
   const DashboardNextActionIcon = dashboardNextAction.icon;
+
+  const chooseReport = <>
+    <div>
+      <h1 id="dashboard-reading-person-title">{readingContext.status === "checking" ? "正在打开上次的阅读" : "继续上次的阅读"}</h1>
+      <p role="status">{readingContext.status === "checking" ? "正在读取出生资料…"
+        : readingContext.status === "unavailable" ? "上次阅读的资料已不可用或暂时无法核对，请重新选择。"
+          : "到「我的报告」里按名字找人，继续看解读。"}</p>
+    </div>
+    {readingContext.status !== "checking" && <div className="dashboard-reading-context__actions">
+      <AppLink href="/reports" className="primary-action">打开我的报告 <ArrowRight aria-hidden="true" /></AppLink>
+      <AppLink href="/example" className="text-link">先看一个例子</AppLink>
+    </div>}
+  </>;
+  const currentReadingPanel = <section className="dashboard-reading-context" aria-label={readingContext.status === "ready" ? dashboardRecordAlias(readingContext.caseRecord.alias) : undefined}
+    aria-labelledby={readingContext.status === "ready" ? undefined : "dashboard-reading-person-title"} data-reading-context-state={readingContext.status}>
+        {readingContext.status === "ready" ? <>
+          <Suspense fallback={<p role="status">正在打开上次的阅读…</p>}>
+            <DashboardRecentReport key={readingContext.caseRecord.id} caseId={readingContext.caseRecord.id}>
+              <p className="dashboard-reading-caption">上次阅读</p>
+              <h1>{dashboardRecordAlias(readingContext.caseRecord.alias)}的解读</h1>
+            </DashboardRecentReport>
+          </Suspense>
+          {readingContext.revision.id !== readingContext.caseRecord.latestRevisionId
+            ? <p className="dashboard-reading-history-note">这是上次查看的旧资料，不会自动切到新资料。</p> : null}
+          <div className="dashboard-reading-context__actions">
+            <AppLink href={readingContext.href} className="dashboard-continue-link">回到上次读到的地方 <ArrowRight aria-hidden="true" /></AppLink>
+            <AppLink href={`/reports?case=${encodeURIComponent(readingContext.caseRecord.id)}`} className="text-link">这个人的报告</AppLink>
+            <AppLink href="/example" className="text-link">先看一个例子</AppLink>
+          </div>
+          <YearPreview key={readingContext.revision.id} caseRecord={readingContext.caseRecord} revision={readingContext.revision} href={readingContext.href} />
+        </> : readingContext.status === "none" ? <Suspense fallback={chooseReport}><DashboardRecentReport>{chooseReport}</DashboardRecentReport></Suspense> : chooseReport}
+      </section>;
+
+  const availabilityPanel = loading ? (
+        <div className="dashboard-skeleton" role="status" aria-label="正在读取本地案例">
+          <span />
+          <span />
+          <span />
+        </div>
+      ) : subjectError ? (
+        <section className="dashboard-library-unavailable" aria-labelledby="dashboard-library-unavailable-title">
+          <div className="empty-mark" aria-hidden="true"><Database /></div>
+          <div>
+            <h1 id="dashboard-library-unavailable-title">资料暂时打不开</h1>
+            <p role="alert">请先重试。如果仍然打不开，可以检查备份或查看诊断信息。</p>
+            <details className="dashboard-library-error-detail">
+              <summary>查看诊断信息</summary>
+              <p>{visibleSubjectError}</p>
+              <AppLink href="/settings/diagnostics">打开诊断页面</AppLink>
+            </details>
+            <div className="button-row">
+              <button
+                type="button"
+                className="secondary-action dashboard-library-retry"
+                data-retry-scope="subject-and-saved-view-indexes"
+                disabled={loading || savedViewsLoading}
+                aria-busy={loading || savedViewsLoading}
+                onClick={refreshDashboardIndexes}
+              >
+                <RefreshCw aria-hidden="true" />{loading || savedViewsLoading ? "正在读取资料" : "重试"}
+              </button>
+              <AppLink href="/settings/data" className="secondary-action">检查数据与备份</AppLink>
+              <AppLink href="/example" className="text-link">先看一个例子</AppLink>
+              <AppLink href="/help" className="text-link">查看本地数据说明</AppLink>
+            </div>
+          </div>
+        </section>
+      ) : total === 0 ? <FirstReading /> : null;
 
   return (
     <div
@@ -449,10 +561,15 @@ export function DashboardPage() {
       data-backup-marker-status={backupMarker.status}
       data-backup-evidence-state={backupPanelStateClass}
       data-known-updates-after-export={String(knownUpdatesAfterBackup)}
-      data-dashboard-authority="index-summary-only"
+      data-dashboard-authority="source-bound-reading-and-index-summary"
       {...DASHBOARD_SAFETY_ATTRIBUTES}
       aria-busy={loading || savedViewsLoading}
     >
+      {loading || subjectError ? availabilityPanel
+        : readingContext.status === "ready" ? currentReadingPanel
+          : total === 0 && readingContext.status !== "checking" ? availabilityPanel : currentReadingPanel}
+      <details className="dashboard-more-tools"><summary>专业工具</summary>
+      <details className="dashboard-overview-tools"><summary>工作台概览与资料统计</summary>
       <div className="dashboard-masthead">
         <PageHeading
           eyebrow="哈基米 · 八字"
@@ -466,7 +583,7 @@ export function DashboardPage() {
               <AppLink href="/cases" className="secondary-action">
                 <FileSearch aria-hidden="true" /> 我的命盘
               </AppLink>
-              <AppLink href="/new" className="primary-action">
+              <AppLink href="/new" className="secondary-action">
                 <FilePlus2 aria-hidden="true" /> 新建排盘
               </AppLink>
             </>}
@@ -486,8 +603,8 @@ export function DashboardPage() {
           </div>
         </dl>
       </div>
+      </details>
 
-      <details className="dashboard-more-tools"><summary>资料管理与专业工具</summary>
       <div className="dashboard-route-guide">
         <p id="dashboard-route-guide-copy">
           <strong>研究路径</strong>
@@ -533,80 +650,19 @@ export function DashboardPage() {
           <ArrowRight className="dashboard-route-card__arrow" aria-hidden="true" />
         </AppLink>
       </nav>
-      </details>
-
-      {loading ? (
-        <div className="dashboard-skeleton" role="status" aria-label="正在读取本地案例">
-          <span />
-          <span />
-          <span />
-        </div>
-      ) : subjectError ? (
-        <section className="dashboard-library-unavailable" aria-labelledby="dashboard-library-unavailable-title">
-          <div className="empty-mark" aria-hidden="true"><Database /></div>
-          <div>
-            <p className="eyebrow">Case library unavailable</p>
-            <h2 id="dashboard-library-unavailable-title">没有把读取失败解释成空库</h2>
-            <p>首页未取得可靠的案例数量，因此不会建议新建记录或显示“暂无资料”。现有浏览器数据没有被清空、迁移或近似恢复。</p>
-            <div className="dashboard-library-error-detail" role="alert">
-              <strong>案例索引诊断</strong>
-              <p>{visibleSubjectError}</p>
+          <section className="dashboard-panel dashboard-panel--actions" aria-labelledby="quick-action-title">
+            <div className="dashboard-panel-heading">
+              <div><p className="eyebrow">Local workflow</p><h2 id="quick-action-title">本机资料入口</h2></div>
             </div>
-            <div className="button-row">
-              <button
-                type="button"
-                className="secondary-action dashboard-library-retry"
-                data-retry-scope="subject-and-saved-view-indexes"
-                disabled={loading || savedViewsLoading}
-                aria-busy={loading || savedViewsLoading}
-                onClick={refreshDashboardIndexes}
-              >
-                <RefreshCw aria-hidden="true" />{loading || savedViewsLoading ? "正在读取首页索引" : "重新读取首页索引"}
-              </button>
-              <AppLink href="/settings/data" className="secondary-action">检查数据与备份</AppLink>
-              <AppLink href="/help" className="text-link">查看本地数据说明</AppLink>
-            </div>
-          </div>
-        </section>
-      ) : latest && latestPresentation ? (
-        <section className={`continue-research continue-research--${latestPresentation.kind}`} aria-labelledby="continue-title">
-          <div className="section-label"><span className="spine-dot" />继续阅读</div>
-          <div className="continue-row">
-            <div className="continue-row__copy">
-              <StatusPill tone={latestPresentation.kind === "candidate_set" ? "warning" : "info"}>{safeVisibleText(latestPresentation.status, "记录状态不可显示", 120)}</StatusPill>
-              <h2 id="continue-title">{dashboardRecordAlias(latest.alias)}</h2>
-              <dl className="continue-row__ledger" aria-label="继续研究记录绑定">
-                <div><dt>记录类型</dt><dd>{safeVisibleText(latestPresentation.detail, "记录类型不可显示", 160)}</dd></div>
-                <div><dt>标签</dt><dd>{dashboardTagsCaption(latest.tags)}</dd></div>
-                <div><dt>最近更新</dt><dd><time dateTime={latest.updatedAt}>{formatDateTime(latest.updatedAt)}</time></dd></div>
-                <div><dt>本地引用</dt><dd><code title={safeVisibleText(latest.id, "", 512)}>{shortDashboardReference(latest.id)}</code></dd></div>
-              </dl>
-            </div>
-            <AppLink href={latestPresentation.href} className="secondary-action">
-              {latestPresentation.kind === "candidate_set" ? "打开候选组" : "打开命盘"} <ArrowRight aria-hidden="true" />
-            </AppLink>
-          </div>
-        </section>
-      ) : (
-        <section className="empty-workspace" aria-labelledby="empty-title">
-          <div className="empty-mark" aria-hidden="true"><Layers3 /></div>
-          <div>
-            <p className="eyebrow">欢迎使用免费初解试用版</p>
-            <h2 id="empty-title">建立你的第一张命盘</h2>
-            <p>填写出生日期和时间，就能查看命局特点与年度变化。也可以先载入合成示例，熟悉如何读解读、查看依据和留下反馈。</p>
-            <div className="button-row">
-              <AppLink href="/new" className="primary-action">从空白开始</AppLink>
-              <AppLink href="/new?demo=1" className="secondary-action">载入演示值</AppLink>
-              <AppLink href="/cases?import=csv" className="secondary-action">导入 CSV</AppLink>
-            </div>
-          </div>
-        </section>
-      )}
-
+            <nav className="dashboard-quick-list" aria-label="本机资料操作">
+              <AppLink href="/cases?import=csv" className="dashboard-quick-row"><FileUp aria-hidden="true" /><span><strong>CSV 批量导入</strong><small>先映射、预检，再逐行写入</small></span><ArrowRight aria-hidden="true" /></AppLink>
+              <AppLink href="/settings/data" className="dashboard-quick-row"><HardDriveDownload aria-hidden="true" /><span><strong>完整备份与恢复</strong><small>十六分区、摘要和恢复前安全快照</small></span><ArrowRight aria-hidden="true" /></AppLink>
+            </nav>
+          </section>
       <div className="dashboard-grid">
         <section className="flat-section dashboard-recent" aria-labelledby="dashboard-recent-title">
           <div className="section-heading-row">
-            <div><p className="eyebrow">最近打开</p><h2 id="dashboard-recent-title">{loading ? "正在读取本地记录" : subjectError ? "案例库不可用" : total ? `${total} 条本地记录` : "等待第一条记录"}</h2></div>
+            <div><p className="eyebrow">最近更新的档案</p><h2 id="dashboard-recent-title">{loading ? "正在读取本地记录" : subjectError ? "案例库不可用" : total ? `${total} 条本地记录` : "等待第一条记录"}</h2></div>
             <AppLink href="/cases" className="text-link">查看案例库 <ArrowRight aria-hidden="true" /></AppLink>
           </div>
           {!loading && !subjectError && total > orderedSubjects.length ? <p className="dashboard-recent-scope">首页按更新时间仅展示最近 {orderedSubjects.length} 条；完整的 {total} 条记录请进入案例库核对。</p> : null}
@@ -658,7 +714,7 @@ export function DashboardPage() {
               ) : (
                 <div className="dashboard-panel-message is-warning" role="status">
                   <strong>尚未确认完整备份</strong>
-                  <small>已存在本地研究记录；浏览器数据可能被系统清理，请尽快导出完整备份并确认文件可打开。</small>
+                  <small>要换电脑或清理浏览器，先导出完整备份，并确认文件能打开。平时重读保存的解读，点「我的报告」。</small>
                 </div>
               )}
               <AppLink href="/settings/data" className="text-link">导出完整备份 <ArrowRight aria-hidden="true" /></AppLink>
@@ -667,7 +723,7 @@ export function DashboardPage() {
 
           <section className="dashboard-panel dashboard-panel--saved" aria-labelledby="saved-view-title">
             <div className="dashboard-panel-heading">
-              <div><p className="eyebrow">Saved research</p><h2 id="saved-view-title">最近保存视图</h2></div>
+              <div><p className="eyebrow">Saved research</p><h2 id="saved-view-title">保存的研究筛选条件</h2></div>
               <Bookmark aria-hidden="true" />
             </div>
             {savedViewsLoading ? <p className="dashboard-panel-message" role="status">正在读取本机保存视图…</p> : null}
@@ -699,17 +755,9 @@ export function DashboardPage() {
             <AppLink href="/cases/research" className="text-link">打开专业研究检索 <ArrowRight aria-hidden="true" /></AppLink>
           </section>
 
-          <section className="dashboard-panel dashboard-panel--actions" aria-labelledby="quick-action-title">
-            <div className="dashboard-panel-heading">
-              <div><p className="eyebrow">Local workflow</p><h2 id="quick-action-title">本机资料入口</h2></div>
-            </div>
-            <nav className="dashboard-quick-list" aria-label="本机资料操作">
-              <AppLink href="/cases?import=csv" className="dashboard-quick-row"><FileUp aria-hidden="true" /><span><strong>CSV 批量导入</strong><small>先映射、预检，再逐行写入</small></span><ArrowRight aria-hidden="true" /></AppLink>
-              <AppLink href="/settings/data" className="dashboard-quick-row"><HardDriveDownload aria-hidden="true" /><span><strong>完整备份与恢复</strong><small>十六分区、摘要和恢复前安全快照</small></span><ArrowRight aria-hidden="true" /></AppLink>
-            </nav>
-          </section>
         </aside>
       </div>
+      </details>
     </div>
   );
 }

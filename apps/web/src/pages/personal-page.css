@@ -1,0 +1,28 @@
+.app-main > .personal-page {
+  max-width: 46rem;
+  display: grid;
+  justify-items: stretch;
+  gap: 1.2rem;
+  margin-inline: auto;
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+.personal-page h1, .personal-page h2 { margin-block: 0 .5rem; font-family: var(--font-editorial); }
+.personal-page h1 { font-size: clamp(2rem, 6vw, 3rem); }
+.personal-page h2 { font-size: 1.3rem; }
+.personal-page p, .personal-steps { line-height: 1.7; margin: .35rem 0; }
+.personal-page a, .personal-extra summary { color: var(--jade-750); }
+.personal-page a { text-underline-offset: .16em; }
+.personal-menu { border-top: 1px solid var(--line-200); }
+.personal-menu a, .personal-extra summary, .personal-extra > a, .personal-page > a, .personal-page section > a {
+  display: flex; align-items: center; min-height: 48px; padding-block: .5rem;
+}
+.personal-menu a { padding-inline: .75rem; border-bottom: 1px solid var(--line-200); font-weight: 600; }
+.personal-extra summary { display: list-item; align-content: center; cursor: pointer; }
+.personal-versions { margin: 0; }
+.personal-versions div { display: grid; grid-template-columns: minmax(5em, 1fr) minmax(0, 2fr); gap: .75rem; padding-block: .75rem; border-bottom: 1px solid var(--line-200); }
+.personal-versions dd { margin: 0; }
+.personal-steps { padding-inline-start: 1.4rem; }
+.personal-steps li { margin-block: .5rem; }
+
+.personal-steps a { display: inline-block; align-content: center; min-height: 44px; }

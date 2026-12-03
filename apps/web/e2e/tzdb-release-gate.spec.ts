@@ -11,7 +11,7 @@ const TZDB_SHA256 = "43f7878a298740ff6acabb9c726c7e5431a94bdca79abad274a6fe6e355
 
 test("production Edge binds charts and diagnostics to the bundled IANA 2026c artifact", async ({ page }) => {
   const consoleProblems = collectConsoleProblems(page);
-  await page.goto("/settings", { waitUntil: "domcontentloaded" });
+  await page.goto("/settings/diagnostics", { waitUntil: "domcontentloaded" });
   await waitForAppReady(page);
 
   await expect(page.getByText("IANA 2026c · 随应用锁定")).toBeVisible();

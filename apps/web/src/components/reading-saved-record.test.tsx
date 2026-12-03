@@ -43,6 +43,7 @@ describe("saved reading text publication", () => {
       text: "保存时八月的独立结论，不从新版补写。", scope: { ...annual.scope, level: "month", startInstant: "2027-08-08T01:23:00.000Z", endExclusiveInstant: "2027-09-08T01:23:00.000Z" } });
     const record = await syntheticIndexedReport(index), before = JSON.stringify(record), recalculate = vi.spyOn(explanationIndex, "buildReadingTimeUncertainty");
     const view = render(<ReadingSavedRecord record={record} defaultOpen/>);
+    await userEvent.click(await screen.findByText("更多", { exact: true }));
     await userEvent.click(await screen.findByText("按当时的专题与依据阅读"));
     const section = await screen.findByRole("region", { name: "已保存报告的专题与依据" });
     expect(section.textContent).toContain("当时的本命事业原句");
@@ -64,11 +65,13 @@ describe("saved reading text publication", () => {
     await screen.findByRole("article", { name: "已保存的通读报告" });
     expect(screen.getByRole("alert").textContent).toContain("位置或时间不一致");
     expect(screen.queryByText("按当时的专题与依据阅读")).toBeNull();
+    await userEvent.click(await screen.findByText("更多", { exact: true }));
     expect(screen.getByRole("button", { name: "导出这份完整档案" })).toBeTruthy();
     const damagedIndex = await reportBundle.encodeReadingReportBundle({ reading: "# 原始阅读仍在", archive: `${explanationIndex.READING_EXPLANATION_MARKER}\n{broken`, version: "edition/old" });
     view.rerender(<ReadingSavedRecord record={note(damagedIndex)} defaultOpen/>);
     await screen.findByRole("heading", { name: "原始阅读仍在" });
     expect(screen.getByRole("alert")).toBeTruthy(); expect(screen.queryByText("按当时的专题与依据阅读")).toBeNull();
+    await userEvent.click(await screen.findByText("更多", { exact: true }));
     expect(screen.getByRole("button", { name: "导出这份通读报告" })).toBeTruthy();
   });
   it("scrolls chapter and condition targets only inside their reader while focus never scrolls the page", () => {
@@ -160,6 +163,7 @@ describe("saved reading text publication", () => {
     expect(view.container.textContent).toContain("最后一项🌿");
     expect(view.container.querySelector("script")).toBeNull();
     expect(screen.queryByLabelText("已保存完整档案全文")).toBeNull();
+    await userEvent.click(await screen.findByText("更多", { exact: true }));
     await userEvent.click(screen.getByText("查看已保存的完整档案"));
     await waitFor(() => expect(screen.getByLabelText("已保存完整档案全文").textContent).toBe(report.archive));
     await toggle(view.container);

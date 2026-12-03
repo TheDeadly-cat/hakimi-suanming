@@ -45,6 +45,9 @@ describe("个人档案", () => {
     expect(await screen.findByText("第一版保存的原文与条件。")).toBeTruthy();
     expect(screen.queryByText("其他人的报告不得出现。")).toBeNull();
     expect(screen.queryByText("这只是反馈")).toBeNull();
+    fireEvent.click(screen.getByText("查看 1 条反馈和笔记"));
+    fireEvent.click(await screen.findByText("用户反馈"));
+    expect(await screen.findByText("这只是反馈")).toBeTruthy();
     expect((await researchRepository.getResearchNote(old.id))?.body).toBe(old.body);
     expect((await researchRepository.getResearchNote(latest.id))?.body).toBe(latest.body);
   });

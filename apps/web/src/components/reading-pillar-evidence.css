@@ -1,0 +1,53 @@
+.reading-pillar-evidence {
+  width: min(34rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: clamp(1rem, 3.5vw, 2rem);
+  background: var(--paper-raised);
+  color: var(--ink-900);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow-popover);
+}
+.reading-pillar-evidence::backdrop { background: var(--scrim); }
+.reading-pillar-evidence h2 { margin: 0; font: 650 clamp(1.3rem, 3.5vw, 1.6rem)/1.45 var(--font-editorial); }
+.reading-pillar-evidence__explanation { margin: .7rem 0 1.2rem; line-height: 1.8; }
+.reading-pillar-evidence table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: center; }
+.reading-pillar-evidence__with-year colgroup:last-of-type { width: 20%; }
+.reading-pillar-evidence :is(th, td) { padding: .33rem .1rem; overflow-wrap: anywhere; }
+.reading-pillar-evidence th { color: var(--ink-650); font-size: .86rem; font-weight: 500; }
+.reading-pillar-evidence thead { border-block: 1px solid var(--line-strong); }
+.reading-pillar-evidence th[scope="colgroup"] { padding-bottom: .1rem; color: var(--ink-900); font-weight: 650; }
+.reading-pillar-evidence th[scope="row"] { text-align: left; }
+.reading-pillar-evidence__with-year tr > :last-child { border-left: 1px solid var(--line-strong); }
+.reading-pillar-evidence tbody { border-bottom: 1px solid var(--line-strong); }
+.reading-pillar-evidence td { font: 500 clamp(1.1rem, 3vw, 1.45rem)/1.8 var(--font-editorial); }
+.reading-pillar-evidence mark {
+  display: inline-block;
+  min-inline-size: 1.65em;
+  color: var(--jade-750);
+  background: var(--jade-100);
+  border: 2px solid currentColor;
+  border-radius: .2em;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.reading-pillar-evidence__note { margin: .5rem 0 0; color: var(--ink-650); font-size: .9rem; }
+.reading-pillar-evidence__return {
+  min-height: 44px;
+  margin-top: 1.1rem;
+  padding: .45rem 1.05rem;
+  border: 1px solid var(--jade-700);
+  border-radius: 4px;
+  color: var(--jade-750);
+  background: transparent;
+  cursor: pointer;
+}
+.reading-pillar-evidence__return:hover { background: var(--jade-selection); }
+@media (forced-colors: active) {
+  .reading-pillar-evidence mark { color: MarkText; background: Mark; border-color: MarkText; }
+  .reading-pillar-evidence::backdrop { background: Canvas; opacity: .65; }
+}

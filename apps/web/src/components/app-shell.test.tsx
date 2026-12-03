@@ -25,8 +25,8 @@ describe("AppShell candidate-set navigation", () => {
       </AppShell>
     );
 
-    const desktopCreate = within(screen.getByRole("complementary", { name: "命盘侧栏" }))
-      .getByRole("link", { name: "新建排盘" });
+    const desktopCreate = within(screen.getByRole("banner", { name: "哈基米八字" }))
+      .getByRole("link", { name: "填出生资料" });
     const mobileCreate = within(screen.getByRole("navigation", { name: "手机主导航" }))
       .getByRole("link", { name: "首页" });
     expect(desktopCreate.getAttribute("aria-current")).toBe("page");
@@ -37,7 +37,7 @@ describe("AppShell candidate-set navigation", () => {
         <h1>设置与诊断</h1>
       </AppShell>
     );
-    const settingsLinks = screen.getAllByRole("link", { name: "设置与诊断" });
+    const settingsLinks = screen.getAllByRole("link", { name: "我的" });
     expect(settingsLinks).toHaveLength(2);
     expect(settingsLinks.every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
 
@@ -56,10 +56,10 @@ describe("AppShell candidate-set navigation", () => {
       </AppShell>
     );
 
-    const helpLinks = screen.getAllByRole("link", { name: "帮助与安全边界" });
-    expect(helpLinks).toHaveLength(2);
+    const helpLinks = screen.getAllByRole("link", { name: "使用帮助" });
+    expect(helpLinks).toHaveLength(1);
     expect(helpLinks.every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
-    expect(screen.getAllByRole("link", { name: "设置与诊断" }).every((link) => !link.hasAttribute("aria-current"))).toBe(true);
+    expect(screen.getAllByRole("link", { name: "个人设置" }).every((link) => !link.hasAttribute("aria-current"))).toBe(true);
 
     const mobileNavigation = screen.getByRole("navigation", { name: "手机主导航" });
     expect(within(mobileNavigation).getAllByRole("link")).toHaveLength(4);
@@ -112,7 +112,8 @@ describe("AppShell candidate-set navigation", () => {
     expect(within(nav).getByRole("link", { name: "已保存报告" }).getAttribute("href")).toBe("/reports");
     expect(within(nav).getByRole("link", { name: "命盘资料" }).getAttribute("aria-current")).toBe("page");
     rerender(<AppShell pathname="/reports"><p>原文报告列表</p></AppShell>);
-    expect(within(screen.getByRole("navigation", { name: "档案内容" })).getByRole("link", { name: "已保存报告" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("navigation", { name: "档案内容" })).toBeNull();
+    expect(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("link", { name: "我的报告" }).getAttribute("aria-current")).toBe("page");
     expect(within(screen.getByRole("navigation", { name: "手机主导航" })).getByRole("link", { name: "档案" }).getAttribute("aria-current")).toBe("page");
   });
 
@@ -146,25 +147,25 @@ describe("AppShell candidate-set navigation", () => {
         <h1>工作台</h1>
       </AppShell>
     );
-    const getDesktopCasesLink = () => within(screen.getByRole("navigation", { name: "主导航" }))
-      .getByRole("link", { name: "我的命盘" });
+    const getDesktopReportsLink = () => within(screen.getByRole("navigation", { name: "主导航" }))
+      .getByRole("link", { name: "我的报告" });
 
-    fireEvent.pointerOver(getDesktopCasesLink());
+    fireEvent.pointerOver(getDesktopReportsLink());
     expect(firstPreload).toHaveBeenCalledTimes(1);
-    expect(firstPreload).toHaveBeenCalledWith("/cases");
+    expect(firstPreload).toHaveBeenCalledWith("/reports");
 
     rerender(
       <AppShell pathname="/" onPreloadRoute={secondPreload}>
         <h1>工作台</h1>
       </AppShell>
     );
-    fireEvent.pointerOver(getDesktopCasesLink());
+    fireEvent.pointerOver(getDesktopReportsLink());
     expect(secondPreload).toHaveBeenCalledTimes(1);
 
     rejectFirst(new Error("旧预加载端口迟到失败"));
     await Promise.resolve();
     await Promise.resolve();
-    fireEvent.pointerOver(getDesktopCasesLink());
+    fireEvent.pointerOver(getDesktopReportsLink());
     expect(secondPreload).toHaveBeenCalledTimes(1);
   });
 

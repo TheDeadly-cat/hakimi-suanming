@@ -28,6 +28,14 @@
 .candidate-set-reading-details > section { margin-bottom: 24px; }
 .birth-uncertainty-guide .button-row { margin-top: 16px; }
 
+.birth-daylight-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: .65rem 1rem;
+  border-inline-start: 3px solid #417d6f;
+  line-height: 1.65;
+}
+
 @media (max-width: 767px) {
   .birth-uncertainty-guide { font-size: 16px; padding: 16px; }
 }

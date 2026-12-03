@@ -1,0 +1,19 @@
+.reading-saved-main-route { min-width: 0; color: #203a34; line-height: 1.8; }
+.reading-saved-main-route :is(p, li, summary, cite) { overflow-wrap: anywhere; white-space: pre-wrap; }
+.reading-saved-main-route h3 { margin: 16px 0; font-size: clamp(1.25rem, 3vw, 1.6rem); line-height: 1.6; }
+.reading-saved-main-route :is(h4, h5) { margin: 18px 0 8px; font-size: 1rem; }
+.reading-saved-main-route summary { min-height: 44px; box-sizing: border-box; padding: 10px 0; cursor: pointer; }
+.reading-saved-main-route summary:focus-visible { outline: 2px solid #216b61; outline-offset: 3px; }
+.reading-saved-main-route details { min-width: 0; }
+.reading-saved-main-route details > :not(summary) { margin-inline: 10px; }
+.reading-saved-main-route-stages { display: grid; gap: 10px; padding: 0; list-style: none; }
+.reading-saved-main-route-stages > li { min-width: 0; padding: 0 12px; border-left: 3px solid #216b61; background: #eef3ed; }
+.reading-saved-main-route-stages > li[data-state="caution"] { border-color: #8a4c3d; background: #f6eee7; }
+.reading-saved-main-route-stages > li[data-state="mixed"], .reading-saved-main-route-stages > li[data-state="opportunity"] { border-color: #92723e; background: #f5f0e4; }
+.reading-saved-main-route-stages > li[data-state="unclear"], .reading-saved-main-route-stages > li[data-state="theme"] { border-color: #6d7772; background: #f0f0eb; }
+.reading-saved-main-route-stages summary :is(span, strong) { display: block; }
+.reading-saved-main-route :is(.reading-saved-main-route-condition, .reading-saved-main-route-gap) { padding: 10px 14px; border: 1px solid #deded5; background: #f7f7f0; }
+.reading-saved-main-route :is(.reading-saved-main-route-evidence, .reading-saved-main-route-turn) { border-top: 1px solid #deded5; }
+.reading-saved-main-route blockquote { margin: 12px 0; padding: 6px 14px; border-left: 3px solid #8dac98; background: #f0f5ef; }
+.reading-saved-main-route ul { padding-left: 1.25em; }
+@media (max-width: 430px) { .reading-saved-main-route details > :not(summary) { margin-inline: 0; } .reading-saved-main-route-stages > li { padding-inline: 10px; } }
