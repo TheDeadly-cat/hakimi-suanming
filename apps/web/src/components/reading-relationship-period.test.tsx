@@ -48,8 +48,7 @@ it("shows both sides of a handover in the same month, reads shared words once, a
   const onReturn = vi.fn();
   const view = render(<ReadingRelationshipMonth reading={reading} monthId="snow" revision={revision} onReturn={onReturn} />);
   expect(screen.getAllByText("这句话适用于两个时段。")).toHaveLength(1);
-  expect(screen.getByRole("heading", { name: "月初走辛巳大运" })).toBeTruthy();
-  expect(screen.getByRole("heading", { name: /2028-12-21 04:58:00.*走庚辰大运/u })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "流月感情解读" }).textContent).toMatch(/月初走辛巳大运.*2028-12-21 04:58:00 起走庚辰大运/u);
   const different = structuredClone(reading);
   different.months[0]!.periods[1]!.support = ["只属于交运后这句话的依据。"];
   view.rerender(<ReadingRelationshipMonth reading={different} monthId="snow" revision={revision} onReturn={onReturn} />);

@@ -26,6 +26,7 @@ import { buildReadingRelationshipStarsMarkdown } from "./natal-relationship-star
 import { natalPillarsMarkdown } from "./natal-chart-pillars";
 import { pillarReferencesMarkdown } from "./pillar-reference-reading";
 import { natalPillarStarsMarkdown } from "./natal-pillar-stars";
+import { periodPeachSource, readPeriodPeach } from "./period-peach";
 import { natalRelationsMarkdown } from "./natal-chart-relations";
 import { formatTenGodChartReadingMarkdown } from "./ten-god-chart-reading";
 
@@ -130,11 +131,23 @@ export function buildDetailedReadingReport(assessment: BaziPreliminaryAssessment
     summary = domain.summary, examples = domain.examples, commonParagraphs: readonly string[] = []) => {
     const plain = plainMonthlyPresentation({ reading, month, segment, domain, collection: monthlyDomains, contextual, task, revision: extras.sourceRevision,
       annualYear: annual?.years.find(item => item.year === monthlyDomains?.year), personal: extras.personalReading });
-    if (!plain) { domainText(domain, summary, examples, commonParagraphs); return; }
-    text(plain.headline, plain.summary); list("可能对应的情境", plain.displayExamples);
-    conditions(domain.conditions);
-    detail("月份完整原解释", [domain.headline, summary, ...domain.paragraphs, ...examples.map(value => `原情境：${value}`),
-      ...domain.opportunities.map(value => `可发挥之处：${value}`), ...domain.obstacles.map(value => `需要留意：${value}`), ...domain.watchPoints.map(value => `继续观察：${value}`)]);
+    if (!plain) domainText(domain, summary, examples, commonParagraphs);
+    else {
+      text(plain.headline, plain.summary); list("可能对应的情境", plain.displayExamples);
+      conditions(domain.conditions);
+      detail("月份完整原解释", [domain.headline, summary, ...domain.paragraphs, ...examples.map(value => `原情境：${value}`),
+        ...domain.opportunities.map(value => `可发挥之处：${value}`), ...domain.obstacles.map(value => `需要留意：${value}`), ...domain.watchPoints.map(value => `继续观察：${value}`)]);
+    }
+    if (domain.id !== "relationship" || reading.status !== "ready" || !extras.sourceRevision || !monthlyDomains?.yearGanZhi) return;
+    const luckRef = segment.backgroundRefs.find(ref => ref.nodeType === "dayun");
+    const luck = month.branches.find(branch => branch.id === segment.branchId)?.segments.find(part =>
+      part.nodeRef.nodeId === luckRef?.nodeId && part.startInstant <= segment.startInstant && segment.endExclusiveInstant <= part.endExclusiveInstant);
+    if (luckRef && !luck) return;
+    const peach = readPeriodPeach(extras.sourceRevision, monthlyDomains.yearGanZhi, month.ganZhi, luck?.ganZhi ?? null);
+    if (peach) text("**这个月的桃花怎么查**",
+      `${luck ? `${luck.ganZhi}大运、` : ""}${monthlyDomains.yearGanZhi}流年、${month.ganZhi}流月`,
+      peach.summary, peach.explanation, peach.timing,
+      `${periodPeachSource.label} ${periodPeachSource.url}`);
   };
   const summarySubjects = (subjects: readonly string[]) => subjects.includes("chapter-useful_elements")
     ? [...subjects, ...(c?.usefulGuidance?.entries.map((entry) => `useful-stem-${entry.id}`) ?? [])] : [...subjects];

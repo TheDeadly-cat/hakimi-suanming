@@ -70,6 +70,56 @@ test("小林从感情原句读到节令月，前进后退仍回到同一年同�
   await expect(main.getByRole("heading", { name: "小林的2026年" })).toBeVisible();
 });
 
+test("小林从两段相同的原句读大雪月桃花，核对起查字、当段大运和返回位置", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-15T08:00:00Z"));
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
+  await page.locator(".reading-main-route").getByRole("button", { name: "感情", exact: true }).click();
+  await page.getByRole("combobox", { name: "年份", exact: true }).selectOption("2028");
+  const segments = page.locator("article[data-reading-conclusion]").filter({ has: page.getByRole("heading", { name: /2028年.*感情/ }) });
+  await expect(segments).toHaveCount(2);
+  const month = page.getByRole("region", { name: "流月感情解读" });
+  const table = month.getByRole("table", { name: "出生盘、大运、流年和流月的桃花对照" });
+  const current = table.locator("th[aria-current=true]");
+  for (const [index, part] of ["交运前", "交运后"].entries()) {
+    const segment = segments.nth(index);
+    const sentence = segment.locator(".reading-summary-explanation").first();
+    const original = await sentence.innerText();
+    await segment.getByRole("button", { name: "大雪月的桃花", exact: true }).press("Enter");
+    await expect(month.getByRole("heading", { name: /2028.*大雪.*感情/ })).toBeFocused();
+    await expect(month).toContainText(/出生四柱里没见桃花.*甲子月.*年支“亥”.*流月的“子”/s);
+    await expect(month).toContainText(/年支亥.*子.*日支巳.*午.*亥、申、巳、辰/s);
+    await expect(table.locator("mark[data-peach-origin]")).toHaveText("亥");
+    await expect(table.locator("mark[data-peach-month]")).toHaveText("子");
+    await expect(table.locator("tbody tr").first().locator("td")).toHaveText(["乙亥", "甲申", "辛巳", "壬辰", "辛巳", "庚辰", "戊申", "甲子"]);
+    await expect(table).toBeInViewport({ ratio: 1 });
+    await expect(table.getByRole("button", { name: "流月甲子的桃花", exact: true })).toBeVisible();
+    await expect(current).toHaveCount(1);
+    await expect(current).toContainText(part);
+    if (index === 0) {
+      await month.getByRole("button", { name: "回到这段感情原文" }).click();
+    } else {
+      await page.reload();
+      await expect(current).toContainText(part);
+      await page.goBack();
+      await expect(sentence).toBeFocused();
+      await page.goForward();
+      await expect(current).toContainText(part);
+      await page.goBack();
+    }
+    await expect(sentence).toBeFocused();
+    await expect(sentence).toHaveText(original);
+    await expect(sentence).toBeInViewport();
+  }
+  await segments.first().getByRole("button", { name: "芒种月的桃花", exact: true }).click();
+  await expect(table.locator("mark[data-peach-origin]")).toHaveText("巳");
+  await expect(table.locator("mark[data-peach-month]")).toHaveText("午");
+  await page.keyboard.press("Escape");
+  await expect(segments.first().locator(".reading-summary-explanation").first()).toBeFocused();
+  await expect(segments.last().getByRole("button", { name: "芒种月的桃花", exact: true })).toHaveCount(0);
+});
+
 test("从感情专题换到小林的交运年，读同一个大雪月后各自回到原段", async ({ page }, info) => {
   await page.clock.setFixedTime(new Date("2026-08-15T08:00:00Z"));
   await page.setViewportSize({ width: 360, height: 800 });
@@ -100,10 +150,11 @@ test("从感情专题换到小林的交运年，读同一个大雪月后各自�
     await expect(month).toContainText("戊申");
     await expect(month).toContainText("2028-12-06 22:24");
     await expect(month).toContainText("2029-01-05 09:41");
+    await expect(month.locator("mark[data-peach-origin]")).toHaveText("亥");
+    await expect(month.locator("mark[data-peach-month]")).toHaveText("子");
     await expect(month.getByText(/认识、联系或现有关系发展|新相识、主动联系或更明确的好感/).first()).toBeVisible();
     await expect(month.getByText(/月干甲对日干辛叫正财.*正财当作伴侣星/).first()).toBeVisible();
-    await expect(month.getByRole("heading", { name: /辛巳大运/ })).toBeVisible();
-    await expect(month.getByRole("heading", { name: /2028-12-21 04:58.*庚辰大运/ })).toBeVisible();
+    await expect(month).toContainText(/月初走辛巳大运.*2028-12-21 04:58.*起走庚辰大运/s);
     if (segment === second) {
       await month.screenshot({ path: info.outputPath("xiaolin-2028-daxue.png") });
       await page.reload();
@@ -121,6 +172,7 @@ test("从感情专题换到小林的交运年，读同一个大雪月后各自�
   await expect(month.getByRole("heading", { name: /2029.*小寒.*感情/ })).toBeVisible();
   await expect(month).toContainText("戊申");
   await expect(month).toContainText("2029-01-05 09:41");
+  await expect(month.locator("mark[data-peach-month]")).toHaveCount(0);
   await page.goBack();
   await expect(second.locator(".reading-summary-explanation").first()).toBeFocused();
   await page.goBack();
@@ -148,6 +200,20 @@ test("自己的报告按本人日干读节令月，返回后仍可保存相应�
   await month.getByRole("button", { name: "回到这段感情原文" }).click();
   await expect(sentence).toBeFocused();
   await expect(sentence).toHaveText(original);
+  await year.getByRole("button", { name: "芒种月的桃花", exact: true }).click();
+  const comparison = month.getByRole("table", { name: "出生盘、大运、流年和流月的桃花对照" });
+  const from = comparison.locator("mark[data-peach-origin]");
+  const target = comparison.locator("mark[data-peach-target]");
+  await expect(from).toHaveText("酉");
+  await expect(target).toHaveText("午");
+  await comparison.getByRole("button", { name: "流年壬子的桃花", exact: true }).click();
+  await expect(from).toHaveText("亥");
+  await expect(target).toHaveText("子");
+  await comparison.getByRole("button", { name: "流月丙午的桃花", exact: true }).click();
+  await expect(from).toHaveText("酉");
+  await expect(target).toHaveText("午");
+  await month.getByRole("button", { name: "回到这段感情原文" }).click();
+  await expect(sentence).toBeFocused();
   await page.getByRole("button", { name: "保存2032年感情解读", exact: true }).click();
   await page.getByRole("link", { name: "打开刚保存的原文", exact: true }).click();
   await expect(page.locator("article.reading-saved-record .reading-summary-explanation").first()).toHaveText(original);

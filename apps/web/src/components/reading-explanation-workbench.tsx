@@ -23,7 +23,7 @@ import { matchesReadingStage } from "../lib/reading-stage-groups";
 import { AppLink } from "../lib/router";
 import { periodHistoryIdentity, readPeriodStep, writePeriodStep, type ReadingPeriodStep } from "../lib/reading-period-history";
 import { readRelationshipYear, type ReadingTimeSource, type RelationshipYearReading } from "../lib/reading-relationship-year";
-import { ReadingRelationshipPeriod, ReadingRelationshipMonth } from "./reading-relationship-period";
+import { ReadingPeachMonths, ReadingRelationshipPeriod, ReadingRelationshipMonth } from "./reading-relationship-period";
 import { ReadingBranchGuide } from "./reading-branch-guide";
 import { ReadingPlainSummaryCard } from "./reading-plain-summary-card";
 import { ReadingMonthPreview } from "./reading-month-preview";
@@ -110,7 +110,7 @@ function Evidence({ index, conclusion }: { index: ReadingExplanationIndex; concl
 }
 export { Evidence as ReadingConclusionEvidence };
 
-function AnnualConclusion({ index, item, children }: { index: ReadingExplanationIndex; item: ReadingConclusion; children?: ReactNode }) {
+function AnnualConclusion({ index, item, monthLinks, children }: { index: ReadingExplanationIndex; item: ReadingConclusion; monthLinks?: ReactNode; children?: ReactNode }) {
   const { text: meaning, usesOriginal: useOriginalText } = annualReadingOpening(item);
   const condition = item.origin === "personal" ? "请结合记录时的情况阅读。"
     : item.domain === "wealth" || item.domain === "relationship" ? null
@@ -118,6 +118,7 @@ function AnnualConclusion({ index, item, children }: { index: ReadingExplanation
       : null;
   return <>
     <p className="reading-summary-explanation" tabIndex={-1}>{meaning}</p>
+    {monthLinks}
     {item.scope.startInstant && Number.isFinite(Date.parse(item.scope.startInstant)) &&
       <p className="reading-explanation-scope">从 {formatTime(item.scope.startInstant).slice(0, 10)} 起的这段时间</p>}
     {condition && <p className="reading-explanation-limit">{condition}</p>}
@@ -515,7 +516,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     const findingMonth = loading || timeReadingSource?.loading || timeReadingSource?.requestedYear !== step.year;
     return <section className="reading-explanation-workbench" ref={workbenchRef} aria-label="按问题阅读与查看依据">
       {month && relationshipYear ? <ReadingRelationshipMonth reading={relationshipYear} monthId={month.id}
-        revision={revision} onReturn={returnOnePeriod} /> : <>
+        revision={revision} originStart={step.segmentStart} onReturn={returnOnePeriod} /> : <>
         <p role="status">{timeReadingSource?.error || (findingMonth
           ? `正在找回 ${step.year} 年的这段流月。` : "这份报告里没有找到刚才选的月份。")}</p>
         <button type="button" onClick={returnOnePeriod}>回到这段感情原文</button>
@@ -687,7 +688,11 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       {shown.map(conclusion => <article key={conclusion.stableId} data-reading-conclusion={conclusion.stableId} data-period-start={conclusion.scope.startInstant ?? undefined}>
         <h3 tabIndex={-1}>{conclusion.label}</h3>
         {conclusion.scope.level === "year" && !selected && ["career", "wealth", "relationship"].includes(answer.topic)
-          ? <AnnualConclusion index={index} item={conclusion}>
+          ? <AnnualConclusion index={index} item={conclusion} monthLinks={
+              answer.topic === "relationship" && visibleRelationshipYear && conclusion.scope.startInstant && conclusion.scope.endExclusiveInstant &&
+              <ReadingPeachMonths reading={visibleRelationshipYear} revision={revision} startInstant={conclusion.scope.startInstant}
+                endExclusiveInstant={conclusion.scope.endExclusiveInstant} onOpenMonth={id => openRelationshipMonth(conclusion, id)} />
+            }>
             {answer.topic === "relationship" && timeReadingSource && conclusion.scope.startInstant && conclusion.scope.endExclusiveInstant &&
               <ReadingRelationshipPeriod reading={visibleRelationshipYear} startInstant={conclusion.scope.startInstant}
                 endExclusiveInstant={conclusion.scope.endExclusiveInstant} onOpenMonth={id => openRelationshipMonth(conclusion, id)} />}</AnnualConclusion> : <>

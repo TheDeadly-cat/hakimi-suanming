@@ -12,7 +12,14 @@ const meanings: Record<Star, string> = {
 };
 
 const peachRule = BAZI_SHENSHA_RULE_REGISTRY.find(rule => rule.id === "xianchi")!;
-const peachByYearBranch: Readonly<Record<string, readonly string[]>> = peachRule.targetByBasis;
+const peachByBranch: Readonly<Record<string, readonly string[]>> = peachRule.targetByBasis;
+
+export function peachLookup(branch: string) {
+  const target = peachByBranch[branch]?.[0];
+  if (!target) return null;
+  const group = Object.keys(peachByBranch).filter(key => peachByBranch[key]?.[0] === target).join("");
+  return { target, group };
+}
 // 《三命通会·总论诸神煞》 uses the same 午 target for 甲 and 乙.
 const redByDayStem: Readonly<Record<string, string>> = {
   甲: "午", 乙: "午", 丙: "寅", 丁: "未", 戊: "子",
@@ -51,7 +58,7 @@ export function readNatalStarLookup(word: Star, pillars: ChartWords) {
   const origin = peach
     ? { position: "year", part: "branch", char: pillars.year[1]! } as const
     : { position: "day", part: "stem", char: pillars.day[0]! } as const;
-  const target = peach ? peachByYearBranch[origin.char]?.[0] : redCharmTarget(origin.char);
+  const target = peach ? peachByBranch[origin.char]?.[0] : redCharmTarget(origin.char);
   const checked = positions.flatMap(position => {
     const char = pillars[position]?.[1];
     return char ? [{ position, char }] : [];
