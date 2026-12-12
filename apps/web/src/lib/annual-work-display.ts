@@ -1,4 +1,5 @@
 import type { BriefReadingYearDomain } from "./brief-reading-report";
+import type { AnnualWords } from "./annual-word-evidence";
 
 // These short readings apply to the adult career headings of the supported
 // annual producer. Keep its original text for the evidence panel and exports.
@@ -7,9 +8,9 @@ const workHeadings: Readonly<Record<string, string>> = {
   "地位、授权或重要职责有发展机会": "工作上，有些更重要的事可能会交给你负责。",
   "工作环境、岗位或业务方式可能调整": "工作上，做的事或做事的方式可能会变。",
   "职责、考核与职业位置更突出": "工作上，要多留意自己负责什么、按什么标准交差。",
-  "责任压力与发展空间需要重新平衡": "手头的事可能一下子多起来，做起来也更费劲。",
-  "发展更受组织支持与成果认可制约": "工作能不能往下做，要看有没有人支持、做出来的东西能不能得到认可。",
-  "专业路线和工作方式需要取舍": "你擅长的做法，和这份工作的要求可能有出入。",
+  "责任压力与发展空间需要重新平衡": "手头可能多出几件得赶着办的事。",
+  "发展更受组织支持与成果认可制约": "工作能不能顺利往下做，还得看有没有人支持你。",
+  "专业路线和工作方式需要取舍": "你拿手的办法，这次未必合用。",
   "自主承担与同业竞争更突出": "工作上可能得自己拿主意，也可能有人和你争同一件事。",
   "合作竞争与业务份额更突出": "跟人合作时，谁负责哪一块、做完怎么算，可能要谈清楚。",
   "稳住专业产出与现有业务": "这段时间，先把已经接下的活做好。",
@@ -30,8 +31,19 @@ const workHeadings: Readonly<Record<string, string>> = {
   "职责、考核与正式安排是重点": "工作上，要留意分到哪些事、做完由谁来确认。",
   "集中任务与责任要求是重点": "工作上，要先理清哪些事需要你负责。",
 };
-export function annualWorkHeading(domain: BriefReadingYearDomain): string | undefined {
-  if (domain.domain !== "career" || domain.title !== "事业") return undefined;
+export function annualWorkHeading(domain: BriefReadingYearDomain, words?: AnnualWords): string | undefined {
+  if (domain.domain !== "career" || domain.title !== "事业" || domain.origin === "personal") return undefined;
+  // The producer selects the same heading for two distinct kinds of work.
+  // Use only the role actually cited in this interval's work explanation.
+  const visible = words?.anchors.find(a => a.position === "annual" && a.part === "stem")?.word;
+  if (domain.headline === "更利于凭能力和成果争取发展") {
+    if (visible === "伤官") return "你提出的新办法，有机会被采纳。";
+    if (visible === "食神") return "熟悉的活做得好，可能还会有人请你接着做。";
+  }
+  if (domain.headline === "能力和成果另有辅助发挥空间" && visible === "比肩"
+    && words?.anchors.some(a => a.position === "annual" && a.part === "hidden" && a.word === "伤官")) {
+    return "跟人分工时，你想出的办法也许能帮上忙。";
+  }
   if (domain.headline === "职责、考核与职业位置更突出" && domain.verdict.direction === "pressured") {
     return "这段时间要担的责任可能更多，做事也更费劲。";
   }

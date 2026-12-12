@@ -1,5 +1,6 @@
 import type { AnnualEventTendency } from "./annual-event-tendencies";
 import type { BriefReadingYearDomain } from "./brief-reading-report";
+import type { BriefAnnualDomainVerdict } from "./brief-annual-reading";
 import type { OutlookStemAction } from "./local-outlook-judgment";
 
 type MoneyEvent = Pick<AnnualEventTendency, "level" | "counterEvidenceIds">;
@@ -48,26 +49,45 @@ export function sharedExpense(actors: readonly OutlookStemAction[]) {
   };
 }
 
-function spendingSentence(event: MoneyEvent, actors: readonly OutlookStemAction[], supportOnly: boolean, mentionedDelay: boolean): string {
+// The same hidden resource can describe a cost paid in advance or a useful
+// purchase that still reduces the amount left. Use the actual domain verdict
+// alongside the expense evidence, not an unrelated work or income event.
+export function preparationExpense(verdict?: BriefAnnualDomainVerdict) {
+  if (verdict?.focus === "spending" && verdict.direction === "mixed") return {
+    heading: "有些钱花得值，算下来却未必能多挣。",
+    detail: "比如请人帮忙，活儿做得快了，算自己能留下多少，还得扣掉付给帮手的钱。"
+  };
+  if (verdict?.focus === "support_use" && verdict.direction === "pressured") return {
+    heading: "报酬还没拿到，可能得先付一笔费用。",
+    detail: "比如接下的活要用专门的设备，租金得先付，报酬却要等做完才能拿。"
+  };
+  return {
+    heading: "买工具、找人帮忙，可能要先花一笔钱。",
+    detail: "比如添置了一套工具，要做多少活才能把这笔钱挣回来，还得算一算。"
+  };
+}
+
+function spendingSentence(event: MoneyEvent, actors: readonly OutlookStemAction[], supportOnly: boolean,
+  mentionedDelay: boolean, verdict?: BriefAnnualDomainVerdict): string {
   const has = (...names: string[]) => actors.some(actor => names.includes(actor.tenGod));
   const shared = sharedExpense(actors);
   if (shared) return shared.heading;
   if (has("正财", "偏财")) return supportOnly
     ? "多接一件事，可能就得多备一笔钱。"
     : mentionedDelay ? "再碰上临时开销，手头就会紧些。" : "原本该收的钱可能晚到，要是又碰上临时开销，手头会紧些。";
-  if (has("正印", "偏印")) return "买工具、找人帮忙，可能要先花一笔钱。";
+  if (has("正印", "偏印")) return preparationExpense(verdict).heading;
   if (has("食神", "伤官")) return "有些活可能得返工，再花一笔材料费。";
   if (event.level === "weak") return "先前没收尾的事，可能还要再花点钱。";
   return "这段时间可能有计划外的开销。";
 }
 
-export function annualMoneyHeading({ inflow, incomeActor, loss, lossActors, supportOnly, allocationActor }: {
+export function annualMoneyHeading({ inflow, incomeActor, loss, lossActors, supportOnly, allocationActor, verdict }: {
   inflow?: MoneyEvent; incomeActor?: OutlookStemAction; loss?: MoneyEvent;
-  lossActors: readonly OutlookStemAction[]; supportOnly: boolean; allocationActor?: OutlookStemAction;
+  lossActors: readonly OutlookStemAction[]; supportOnly: boolean; allocationActor?: OutlookStemAction; verdict?: BriefAnnualDomainVerdict;
 }): string {
   const income = inflow ? incomeSentence(inflow, incomeActor) : "";
   const mentionedDelay = incomeActor?.tenGod === "正财" && incomeActor.visibility === "visible" && inflow?.level !== "weak" && Boolean(inflow?.counterEvidenceIds.length);
-  const spending = loss ? spendingSentence(loss, lossActors, supportOnly, mentionedDelay) : "";
+  const spending = loss ? spendingSentence(loss, lossActors, supportOnly, mentionedDelay, verdict) : "";
   if (income || spending) return income + spending;
   if (supportOnly && allocationActor) {
     if (allocationActor.effect === "assists") return "花在工具或帮手上的钱，这段时间更能派上用场。";
@@ -81,6 +101,7 @@ export function annualMoneyHeading({ inflow, incomeActor, loss, lossActors, supp
 type AnnualScope = { year: number | null; branchId: string | null; startInstant: string | null; endExclusiveInstant: string | null };
 const binding = (domain: BriefReadingYearDomain, scope: AnnualScope) => JSON.stringify([
   scope.year, scope.branchId, scope.startInstant, scope.endExclusiveInstant, domain.origin, domain.headline, domain.text, domain.sourceSubjects,
+  domain.verdict.focus, domain.verdict.direction,
 ]);
 const moneyHeadings = new WeakMap<BriefReadingYearDomain, { heading: string; binding: string }>();
 export function attachAnnualMoneyHeading(domain: BriefReadingYearDomain, scope: AnnualScope, heading: string): void {

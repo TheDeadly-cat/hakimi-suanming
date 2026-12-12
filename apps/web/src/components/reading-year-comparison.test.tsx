@@ -66,8 +66,23 @@ describe("小林的年度对照", () => {
     expect(comparison.getByText(/从辛巳大运转入庚辰大运/)).toBeTruthy();
     fireEvent.click(comparison.getByText("对照两年的感情依据"));
     await waitFor(() => expect(comparison.getAllByRole("button", { name: "庚冲甲" }).length).toBeGreaterThan(0));
+    expect(comparison.getAllByText(/日柱辛巳，下面的/)).toHaveLength(1);
+    expect(comparison.getAllByText(/到了2028年/)).toHaveLength(2);
+    expect(comparison.getByText(/到了2029年/)).toBeTruthy();
     expect(onYearChange).not.toHaveBeenCalled();
     fireEvent.click(comparison.getByRole("button", { name: "读 2029 年的原文 →" }));
     expect(onYearChange).toHaveBeenCalledExactlyOnceWith(2029);
+  });
+  it("offers a date explanation only on the bound live chart", () => {
+    const { annual, revision, index } = fixture;
+    const props = { model: modelFor(2028), annual, index, caseName: "小林", range: "year" as const,
+      years: annual.years.map(y => y.year), onYearChange: vi.fn(), onRangeChange: vi.fn(),
+      onOpenPeriods: vi.fn(), onBranchChange: vi.fn(), onOpenYear: vi.fn() };
+    const view = render(<ReadingMainRouteCard {...props} revision={revision} />);
+    const name = /2028年12月21日 04:58，查看庚辰大运的交运日期怎么算/;
+    expect(screen.getByRole("button", { name }).getAttribute("aria-haspopup")).toBe("dialog");
+    view.rerender(<ReadingMainRouteCard {...props} revision={{ ...revision, id: crypto.randomUUID() }} />);
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByText(/从辛巳大运转入庚辰大运/)).toBeTruthy();
   });
 });

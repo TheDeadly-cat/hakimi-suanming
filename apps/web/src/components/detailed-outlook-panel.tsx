@@ -140,7 +140,7 @@ function MonthComparison({ revision, annual, month }: {
       <option value="">请选择方向</option>
       {choices.map(choice => <option key={choice} value={choice}>{choice === "forward" ? "顺行" : "逆行"}</option>)}
     </select></label>}
-    {open && branch && <ReadingTransitChart revision={revision} year={annual.yearGanZhi} month={month.ganZhi} luck={luck} />}
+    {open && branch && <ReadingTransitChart revision={revision} year={annual.yearGanZhi} month={month.ganZhi} luck={luck} branchId={branch} />}
   </details>;
 }
 function Evidence({ items, conditions, readingScope = [], label = "查看命盘依据与条件" }: { items: string[]; conditions: string[]; readingScope?: string[]; label?: string }) {
@@ -323,7 +323,7 @@ export function DetailedOutlookPanel({ revision, assessment, life, lifeStageStor
           <article className="outlook-period-reading" id="reading-life-stage" tabIndex={-1}>
             <PersonalReadingScope subjectId={`decade-${decade.id}`}>
             {selectedLifeStory && life ? <>
-              <LifeStageStoryPanel story={selectedLifeStory} life={life} stageId={decade.id} task={readingTask} personal={personalReading} onFeedback={onFeedbackDomain} onSelectDecade={selectDecade}>
+              <LifeStageStoryPanel revision={revision} story={selectedLifeStory} life={life} stageId={decade.id} task={readingTask} personal={personalReading} onFeedback={onFeedbackDomain} onSelectDecade={selectDecade}>
                 {lifeStageYears !== undefined || onSelectDecade ? <details className="outlook-evidence"><summary>展开这步大运的逐年对照与原判断</summary><LifeStageYearsPanel bridge={selectedStageYears} range={selectedStageRange}
                   loading={stageAnnualRangeLoading || annualLoading} error={lifeStageYearsError || annualError}
                   onLoadAll={onSelectDecade ? () => selectDecade(decade.id) : undefined} onYearChange={(nextYear) => { setMonthId(""); onYearChange(nextYear); }}

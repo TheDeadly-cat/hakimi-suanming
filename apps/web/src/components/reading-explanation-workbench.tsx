@@ -523,7 +523,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     const findingMonth = loading || timeReadingSource?.loading || timeReadingSource?.requestedYear !== step.year;
     return <section className="reading-explanation-workbench" ref={workbenchRef} aria-label="按问题阅读与查看依据">
       {month && relationshipYear ? <ReadingRelationshipMonth reading={relationshipYear} monthId={month.id}
-        revision={revision} originStart={step.segmentStart} onReturn={returnOnePeriod}>{saveScopeAction}</ReadingRelationshipMonth> : <>
+        revision={revision} branchId={periodBranch} originStart={step.segmentStart} onReturn={returnOnePeriod}>{saveScopeAction}</ReadingRelationshipMonth> : <>
         <p role="status">{timeReadingSource?.error || (findingMonth
           ? `正在找回 ${step.year} 年的这段流月。` : "这份报告里没有找到刚才选的月份。")}</p>
         <button type="button" onClick={returnOnePeriod}>回到这段感情原文</button>
@@ -589,7 +589,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   return <section className={`reading-explanation-workbench${annualTopic ? " reading-annual-topic" : ""}`} ref={workbenchRef} tabIndex={-1} aria-label="按问题阅读与查看依据">
     {!annualOverview && !annualTopic && !natalChapter && personNavigation}
     {mainVisible && mainRouteResult.error ? <p role="alert">{mainRouteResult.error}</p> : null}
-    {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} index={index} caseName={mainRouteSource!.caseName} range={overview.range} annual={mainRouteSource!.annual}
+    {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} revision={revision} index={index} caseName={mainRouteSource!.caseName} range={overview.range} annual={mainRouteSource!.annual}
       birthChartId={chartTopics ? `${componentId}-birth-chart` : undefined}
       editHref={mainRouteSource!.canEdit ? `/cases/${encodeURIComponent(revision.caseId)}/revisions/${encodeURIComponent(revision.id)}/revise` : undefined}
       canLoadYear={Boolean(onRequestYear)} moreReadings={annualOverview ? <>{topicMenu}{searchTools}{structureLink}</> : undefined}
@@ -711,7 +711,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
                 endExclusiveInstant={conclusion.scope.endExclusiveInstant} onOpenMonth={id => openRelationshipMonth(conclusion, id)} />
             }>
             {answer.topic === "relationship" && timeReadingSource && conclusion.scope.startInstant && conclusion.scope.endExclusiveInstant &&
-              <ReadingRelationshipPeriod reading={visibleRelationshipYear} startInstant={conclusion.scope.startInstant}
+              <ReadingRelationshipPeriod reading={visibleRelationshipYear} revision={revision} branchId={conclusion.scope.branchId} startInstant={conclusion.scope.startInstant}
                 endExclusiveInstant={conclusion.scope.endExclusiveInstant} onOpenMonth={id => openRelationshipMonth(conclusion, id)} />}</AnnualConclusion> : <>
         {conclusion.scope.level !== "natal" && !compact ? <p className="reading-explanation-scope">{readingConclusionScopeText(conclusion)}</p> : null}
         {compact ? <ReadingMonthPreview index={index} conclusion={conclusion} /> : <p className="reading-explanation-original">{conclusion.text}</p>}

@@ -1,0 +1,31 @@
+button.reading-handover-time,
+.reading-explanation-workbench button.reading-handover-time,
+.reading-transit-chart button.reading-handover-time {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--reading-jade, #215c4c);
+  text-decoration: underline dotted;
+  text-underline-offset: .23em;
+  cursor: pointer;
+}
+button.reading-handover-time:is(:focus-visible, :hover) {
+  text-decoration-style: solid;
+  background: #e7f1e9;
+}
+.reading-handover-note { line-height: 1.75; }
+.reading-handover-note .reading-handover-difference {
+  margin: 1em 0;
+  padding: .7em 1em;
+  border-inline-start: 3px solid #347966;
+  background: #edf4ee;
+  color: #203f32;
+}
+.reading-handover-note ol { padding-inline-start: 1.5em; margin-block: 1em; }
+.reading-handover-note li { margin-block: .5em; }
+.reading-handover-note li::marker { color: var(--reading-jade, #215c4c); }

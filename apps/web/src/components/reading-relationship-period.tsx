@@ -6,6 +6,7 @@ import { describePeach, peachComparison, peachTiming, periodPeachSource } from "
 import type { RelationshipYearReading } from "../lib/reading-relationship-year";
 import { MonthWords } from "./reading-month-words";
 import { ReadingTransitChart } from "./reading-transit-chart";
+import { ReadingHandoverTime } from "./reading-handover-time";
 import "./reading-relationship-period.css";
 
 type Month = RelationshipYearReading["months"][number];
@@ -31,6 +32,8 @@ function monthOption(month: Month, readingYear: number) {
 }
 
 interface PeriodProps extends Interval {
+  revision?: RevisionRecord;
+  branchId?: string | null;
   reading: RelationshipYearReading | null;
   onOpenMonth: (id: string, trigger: HTMLSelectElement) => void;
 }
@@ -53,7 +56,7 @@ export function ReadingPeachMonths({ reading, revision, startInstant, endExclusi
     </button></Fragment>)}每年都能查到。桃花说的是人缘，感情有没有变化，还要看这个月和出生盘有什么关系。</p>;
 }
 
-export function ReadingRelationshipPeriod({ reading, startInstant, endExclusiveInstant, onOpenMonth }: PeriodProps) {
+export function ReadingRelationshipPeriod({ reading, revision, branchId, startInstant, endExclusiveInstant, onOpenMonth }: PeriodProps) {
   if (!reading) return <p className="reading-period-note">这段的大运和流月资料暂未齐全。</p>;
   const interval = { startInstant, endExclusiveInstant };
   const period = reading.periods.find(item => Date.parse(item.startInstant) <= Date.parse(startInstant)
@@ -64,11 +67,11 @@ export function ReadingRelationshipPeriod({ reading, startInstant, endExclusiveI
   return <div className="reading-relationship-period">
     <p>{reading.year} 年是{reading.ganZhi}流年。{period
       ? entersLuck
-        ? <>从 <time dateTime={period.startInstant}>{wallTime(period.startInstant)}</time>（北京时间）起走{period.ganZhi}大运，
+        ? <>从 <ReadingHandoverTime revision={revision} instant={period.startInstant} ganZhi={period.ganZhi} branchId={branchId}>{wallTime(period.startInstant)}</ReadingHandoverTime>（北京时间）起走{period.ganZhi}大运，
           这步运走到{yearMonth(period.sourceEndExclusiveInstant)}。</>
         : <>这段走{period.ganZhi}大运，从{yearMonth(period.sourceStartInstant)}走到{yearMonth(period.sourceEndExclusiveInstant)}。</>
       : "这段没有已确定的大运。"}
-      {next && <>到 <time dateTime={next.startInstant}>{wallTime(next.startInstant)}</time>（北京时间）换入{next.ganZhi}大运。</>}</p>
+      {next && <>到 <ReadingHandoverTime revision={revision} instant={next.startInstant} ganZhi={next.ganZhi} branchId={branchId}>{wallTime(next.startInstant)}</ReadingHandoverTime>（北京时间）换入{next.ganZhi}大运。</>}</p>
     {reading.monthsStatus === "ready" && months.length > 0
       ? <select aria-label="看这段的流月" value="" data-relationship-month-picker onChange={event => {
         if (event.currentTarget.value) onOpenMonth(event.currentTarget.value, event.currentTarget);
@@ -82,6 +85,7 @@ export function ReadingRelationshipPeriod({ reading, startInstant, endExclusiveI
 }
 
 interface MonthProps {
+  branchId?: string;
   reading: RelationshipYearReading;
   monthId: string;
   revision: RevisionRecord;
@@ -90,7 +94,7 @@ interface MonthProps {
   children?: ReactNode;
 }
 
-export function ReadingRelationshipMonth({ reading, monthId, revision, originStart, onReturn, children }: MonthProps) {
+export function ReadingRelationshipMonth({ reading, monthId, revision, branchId, originStart, onReturn, children }: MonthProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [showChart, setShowChart] = useState(false);
   const month = reading.months.find(item => item.id === monthId);
@@ -111,6 +115,10 @@ export function ReadingRelationshipMonth({ reading, monthId, revision, originSta
     && period.personal === first.personal && (period.support?.length ?? 0) === (first.support?.length ?? 0)
     && (period.support ?? []).every((fact, i) => fact === first.support?.[i]));
   const yearLuck = reading.periods.filter(period => overlaps(month, period));
+  const startTime = (part: Month["periods"][number]) => yearLuck.some(p =>
+    p.sourceStartInstant === part.startInstant && p.ganZhi === part.dayunGanZhi)
+    ? <ReadingHandoverTime revision={revision} branchId={branchId} instant={part.startInstant} ganZhi={part.dayunGanZhi}>{wallTime(part.startInstant)}</ReadingHandoverTime>
+    : <time dateTime={part.startInstant}>{wallTime(part.startInstant)}</time>;
   const chart = month.periods.length ? peachComparison(revision) : null;
   const monthHit = chart?.targets.includes(month.ganZhi[1] ?? "");
   const comparison = chart && <PeachTable key={`${revision.id}/${reading.year}/${month.id}/${originStart}`} chart={chart} year={reading.ganZhi} month={month.ganZhi}
@@ -129,7 +137,7 @@ export function ReadingRelationshipMonth({ reading, monthId, revision, originSta
     <p>这段属于{reading.year}年的{reading.ganZhi}流年，流月是{month.ganZhi}。
       {coversMonth && month.periods.length === 1 && first?.dayunGanZhi && <>这段时间走{first.dayunGanZhi}大运。</>}
       {sameText && month.periods.length > 1 && month.periods.map((part, i) => <Fragment key={part.id}>
-        {i === 0 ? "月初" : <>，<time dateTime={part.startInstant}>{wallTime(part.startInstant)}</time> 起</>}
+        {i === 0 ? "月初" : <>，{startTime(part)} 起</>}
         {part.dayunGanZhi ? `走${part.dayunGanZhi}大运` : "还没有大运覆盖"}{i === month.periods.length - 1 && "。"}
       </Fragment>)}</p>
     {monthHit && comparison}
@@ -139,8 +147,8 @@ export function ReadingRelationshipMonth({ reading, monthId, revision, originSta
     {!sameText && (month.periods.length > 1 || (first && !coversMonth)) && <div className="reading-month-segments">{month.periods.map((part, i) =>
       <section key={part.startInstant}>
         <h4>{!coversMonth
-          ? <><time dateTime={part.startInstant}>{wallTime(part.startInstant)}</time> 起至 <time dateTime={part.endExclusiveInstant}>{wallTime(part.endExclusiveInstant)}</time> 前，</>
-          : i === 0 ? "月初" : <><time dateTime={part.startInstant}>{wallTime(part.startInstant)}</time> 起</>}
+          ? <>{startTime(part)} 起至 <time dateTime={part.endExclusiveInstant}>{wallTime(part.endExclusiveInstant)}</time> 前，</>
+          : i === 0 ? "月初" : <>{startTime(part)} 起</>}
           {part.dayunGanZhi ? `走${part.dayunGanZhi}大运` : "还没有大运覆盖"}</h4>
         <MonthWords revision={revision} reading={reading} month={month} period={part} />
       </section>)}</div>}
@@ -148,14 +156,14 @@ export function ReadingRelationshipMonth({ reading, monthId, revision, originSta
     {children}
     <details onToggle={event => setShowChart(event.currentTarget.open)}>
       <summary>对照出生盘和这段年月</summary>
-      {showChart && <ReadingTransitChart revision={revision} year={reading.ganZhi} month={month.ganZhi} luck={yearLuck} />}
+      {showChart && <ReadingTransitChart revision={revision} year={reading.ganZhi} month={month.ganZhi} luck={yearLuck} branchId={branchId} />}
       {!monthHit && comparison}
       <p>{natalPillarLine(revision)}</p>
       <p>按日干{revision.facts.pillars.day.stem}对照，流年{reading.ganZhi}的天干{reading.ganZhi[0]}是{reading.stemTenGod}，
         流月{month.ganZhi}的天干{month.ganZhi[0]}是{month.stemTenGod}。</p>
       {yearLuck.map(period => <p key={period.startInstant}>{period.ganZhi}大运的天干{period.ganZhi[0]}是{period.stemTenGod}。
-        这步大运从 <time dateTime={period.sourceStartInstant}>{wallTime(period.sourceStartInstant)}</time> 起，
-        到 <time dateTime={period.sourceEndExclusiveInstant}>{wallTime(period.sourceEndExclusiveInstant)}</time> 为止（北京时间）。</p>)}
+        这步大运从 <ReadingHandoverTime revision={revision} branchId={branchId} instant={period.sourceStartInstant} ganZhi={period.ganZhi}>{wallTime(period.sourceStartInstant)}</ReadingHandoverTime> 起，
+        到 <ReadingHandoverTime revision={revision} branchId={branchId} instant={period.sourceEndExclusiveInstant}>{wallTime(period.sourceEndExclusiveInstant)}</ReadingHandoverTime> 为止（北京时间）。</p>)}
     </details>
   </section>;
 }

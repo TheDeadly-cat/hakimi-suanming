@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ReadingHandoverTime } from "./reading-handover-time";
 import { readChartBranch, readChartNayin, readChartStage, readChartStem, readTransitChart, transitRelations,
   type TransitChartInput, type TransitColumn } from "../lib/reading-transit-chart";
 import { referenceSources } from "../lib/pillar-reference-reading";
@@ -10,15 +11,15 @@ type Explanation = { key: string; title: string; lines: string[]; marks: Mark[];
 type Row = { name: string; cell: (column: TransitColumn) => ReactNode };
 const date = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
-export function ReadingTransitChart(props: TransitChartInput) {
+export function ReadingTransitChart(props: TransitChartInput & { branchId?: string }) {
   const { revision, year, month, luck } = props;
   const columns = useMemo(() => readTransitChart({ revision, year, month, luck }), [revision, year, month, luck]);
   if (!columns.length) return <p role="status">这段时间的干支还没核对好，暂时无法对照。</p>;
   const identity = [revision.id, revision.manifest.resultHash, ...columns.map(c => c.id + c.pair)].join("/");
-  return <Chart key={identity} columns={columns} />;
+  return <Chart key={identity} columns={columns} revision={revision} branchId={props.branchId} />;
 }
 
-function Chart({ columns }: { columns: TransitColumn[] }) {
+function Chart({ columns, revision, branchId }: { columns: TransitColumn[]; revision: TransitChartInput["revision"]; branchId?: string }) {
   const [selected, setSelected] = useState<Explanation | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
@@ -99,7 +100,8 @@ function Chart({ columns }: { columns: TransitColumn[] }) {
   }}>
     <p>点干支看它跟哪些字有关系，点神煞看从哪里查到。大运、流年和流月都从出生盘起查，其中桃花和驿马同时看年支与日支。</p>
     {columns.filter(c => c.luck).length > 1 &&
-      <p>{columns.filter(c => c.luck).map((c,i) => i === 0 ? `先走${c.pair}大运` : `，${date(c.startInstant!)} 起走${c.pair}大运`)}。交运前后分开看。</p>}
+      <p>{columns.filter(c => c.luck).map((c,i) => i === 0 ? `先走${c.pair}大运` : <Fragment key={c.id}>，
+        <ReadingHandoverTime revision={revision} branchId={branchId} instant={c.startInstant!} ganZhi={c.pair}>{date(c.startInstant!)}</ReadingHandoverTime> 起走{c.pair}大运</Fragment>)}。交运前后分开看。</p>}
     {selected && <div className="reading-transit-note" id={id} role="region" aria-labelledby={id + "-title"}>
       <h4 tabIndex={-1} id={id + "-title"} ref={heading}>{selected.title}</h4>
       {selected.lines.filter(Boolean).map((line,i) => <p key={i}>{line}</p>)}

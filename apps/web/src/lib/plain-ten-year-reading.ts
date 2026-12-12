@@ -294,7 +294,7 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
             }
             annualFacts.push(...prose.facts);
             const sentences = prose.sentences ?? [];
-            const input = { day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming,
+            const input = { day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming, verdict: domain.verdict,
               judgment: actual.judgment, events: lifeSignals.events, rescues: rescueTrace, domain: domain.domain, sentences };
             const explanation = explainAnnualReading(input, revision, age.stage, extras.comprehensive?.relationshipFoundation);
             domainEvidence.push({ domain: domain.domain, sentences, contentRules: prose.contentRules, basis: annualReadingBasis(input),
@@ -465,7 +465,7 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
         for (const domain of segment.domains) {
           const source = segment.domainEvidence.find(entry => entry.domain === domain.domain);
           const scope = { ...segment, year: year.year };
-          const heading = annualWorkHeading(domain) ?? readAnnualRelationshipHeading(domain, scope) ?? readAnnualMoneyHeading(domain, scope);
+          const heading = annualWorkHeading(domain, source?.annualWords) ?? readAnnualRelationshipHeading(domain, scope) ?? readAnnualMoneyHeading(domain, scope);
           if (domain.origin !== "personal" && heading && source?.explanation) {
             // Keep the original event records and both intervals. In the reader
             // copy only, do not repeat the same paragraph at a luck change.

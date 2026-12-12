@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
+import type { RevisionRecord } from "@hakimi/contracts";
 import type { MainRouteDomainNote, MainRouteReading, MainRouteRange, MainRouteStage } from "../lib/main-route-reading";
 import { AppLink } from "../lib/router";
 import { annualDomains } from "../lib/main-route-reading";
@@ -13,6 +14,7 @@ import { ReadingYearComparison } from "./reading-year-comparison";
 import "./reading-main-route-card.css";
 
 interface Props {
+  revision?: RevisionRecord;
   model: MainRouteReading; caseName: string; range: MainRouteRange; years: number[]; index?: ReadingExplanationIndex;
   annual?: LocalAnnualOutlook | null;
   children?: ReactNode; moreReadings?: ReactNode;
@@ -29,7 +31,7 @@ interface Props {
 const date = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 10);
 const time = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
-export function ReadingMainRouteCard({ model, caseName, range, years, index, annual, children, moreReadings, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
+export function ReadingMainRouteCard({ model, revision, caseName, range, years, index, annual, children, moreReadings, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const readings = useMemo(() => comparisonYears(model, annual, index), [model, annual, index]);
@@ -111,6 +113,8 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, ann
     {index && model.primaryYear !== null && readings.length > 0 && <ReadingYearComparison
       key={`${model.sourceBinding.revisionId}/${model.selectedBranchId}/${range}/${model.primaryYear}`}
       years={readings} year={model.primaryYear} index={index} singleYear={range === "year"}
+      revision={revision?.id === model.sourceBinding.revisionId && revision?.manifest.resultHash === model.sourceBinding.chartResultHash ? revision : undefined}
+      branchId={model.selectedBranchId}
       onReadYear={year => {
         if (range !== "year") { onOpenYear(year); return; }
         onYearChange(year);

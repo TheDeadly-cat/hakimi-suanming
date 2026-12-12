@@ -234,14 +234,14 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
     const scope: ReadingConclusion["scope"] = { level: "year", year: year.year, branchId: branch.id, startInstant: segment.startInstant, endExclusiveInstant: segment.endExclusiveInstant };
     for (const domain of segment.domains) {
       const key = `year:${branch.id}:${year.year}:${segment.id}:${domain.domain}`;
+      const producer = segment.domainEvidence.find(item => item.domain === domain.domain);
       if (domain.origin !== "personal" && report.plainReading!.outlook.version === "hakimi.plain-ten-year-reading/0.4.1") {
-        const heading = annualWorkHeading(domain) ?? readAnnualRelationshipHeading(domain, scope, input.generatedAt)
+        const heading = annualWorkHeading(domain, producer?.annualWords) ?? readAnnualRelationshipHeading(domain, scope, input.generatedAt)
           ?? readAnnualMoneyHeading(domain, scope) ?? domain.headline;
         if (heading && !/(?:支内|食神|伤官|七杀|官杀|透干|财星|正印|偏印|比肩|劫财|正官|[格命]局|救应|调候|顺逆)/u.test(heading)) {
           annualHeadings.set(`${revision.id}/${key}`, heading);
         }
       }
-      const producer = segment.domainEvidence.find(item => item.domain === domain.domain);
       const sentences = producer?.sentences ?? [];
       add(key, { label: `${year.year}年 · ${domain.title}`, text: domain.text,
         domain: domain.domain, scope, direction: domain.verdict.direction, origin: domain.origin, sourceSubjects: domain.sourceSubjects,

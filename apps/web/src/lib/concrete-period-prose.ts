@@ -309,7 +309,7 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
     const specialProse=special&&financialActor?supportAllocationProse(financialActor,"wealth"):null;
     const lossActors = loss ? actorRefs(loss) : [];
     if (signals.horizon === "year") {
-      moneyHeading = annualMoneyHeading({ inflow, incomeActor: leadingInflow?.action, loss,
+      moneyHeading = annualMoneyHeading({ inflow, incomeActor: leadingInflow?.action, loss, verdict: input.verdict,
         lossActors: lossActors.map(item => item.action), supportOnly: Boolean(special), allocationActor: financialActor });
     }
     headline=inflow?hiddenOnly?"收入有辅助性线索，先看已有实际安排":direct?"已有报酬与回款的兑现更突出":extra?"新增合作与额外收入机会更突出":"有款项确认或进账线索"

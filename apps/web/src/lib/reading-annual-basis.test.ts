@@ -128,6 +128,41 @@ it("traces the public example through its three annual conclusions", async () =>
     expect(marksFor(costs, "劫财").every(pair => pair.at(-1)?.join("") === "annualhidden庚")).toBe(true);
   }
   const annualRows = (year: number, domain: string) => index.conclusions.filter(c => c.scope.level === "year" && c.scope.year === year && c.domain === domain);
+  // Two similar headlines must still follow the roles named on the chart.
+  // The same rule applies to live text, exported prose and stored evidence.
+  const heading = (year: number, domain: string) => readAnnualLifeHeading(annualRows(year, domain)[0]!)!;
+  const annualExplanation = (year: number, domain: string) => annualRows(year, domain)[0]!.evidence.annualExplanation!;
+  expect(heading(2032, "career")).toContain("新办法");
+  expect(heading(2033, "career")).toContain("接着做");
+  expect(heading(2031, "career")).toContain("分工");
+  expect(annualExplanation(2032, "career")).toContain("三张表");
+  expect(annualExplanation(2033, "career")).toContain("第一批货");
+  expect(marksFor(words("career", 2032), "伤官")[0]?.at(-1)).toEqual(["annual", "stem", "壬"]);
+  expect(marksFor(words("career", 2033), "食神")[0]?.at(-1)).toEqual(["annual", "stem", "癸"]);
+  for (const year of [2032, 2033]) {
+    expect(report.plainReading!.outlook.bodyText).toContain(heading(year, "career"));
+    expect(annualRows(year, "career")[0]!.text).not.toContain(heading(year, "career"));
+    expect(heading(year, "relationship")).toBe(`${year}年感情上没什么特别的。`);
+    expect(annualExplanation(year, "relationship")).toContain("庚冲甲来自庚辰大运");
+    expect(marksFor(words("relationship", year), "庚冲甲")[0]?.at(-1)).toEqual(["dayun", "stem", "庚"]);
+  }
+  expect(heading(2027, "wealth")).toContain("先付");
+  expect(annualExplanation(2027, "wealth")).toContain("租金");
+  expect(heading(2033, "wealth")).toContain("花得值");
+  expect(annualExplanation(2033, "wealth")).toContain("帮手的钱");
+  for (const year of [2027,2033]) {
+    expect(marksFor(words("wealth", year), "偏印")[0]?.at(-1)).toEqual(["annual", "hidden", "己"]);
+    expect(report.plainReading!.outlook.bodyText).toContain(heading(year, "wealth"));
+  }
+  expect(annualExplanation(2032, "wealth")).not.toContain("财星原来就在盘里");
+  expect(marksFor(words("wealth", 2032), "伤官")[0]?.at(-1)).toEqual(["annual", "stem", "壬"]);
+  expect(marksFor(words("wealth", 2032), "食神")[0]?.at(-1)).toEqual(["annual", "hidden", "癸"]);
+  expect(annualExplanation(2030, "relationship").match(/庚戌年的天干是庚/gu)).toHaveLength(1);
+  expect(marksFor(words("relationship", 2030), "庚合乙")[0]?.at(-1)).toEqual(["annual", "stem", "庚"]);
+  expect(marksFor(words("relationship", 2030), "庚冲甲")[0]?.at(-1)).toEqual(["annual", "stem", "庚"]);
+  expect(marksFor(words("relationship", 2035), "偏财")[0]?.at(-1)).toEqual(["annual", "stem", "乙"]);
+  expect(marksFor(words("relationship", 2035), "正财")[0]?.at(-1)).toEqual(["month", "stem", "甲"]);
+  expect(heading(2035, "relationship")).toBe("2035年感情上没什么特别的。");
   const moneyLines = [2028, 2029, 2030, 2031].map(year => readAnnualLifeHeading(annualRows(year, "wealth")[0]!));
   expect(new Set(moneyLines).size).toBe(4);
   expect(moneyLines).toEqual([expect.stringContaining("垫付"), expect.stringContaining("分摊"), expect.stringContaining("预想的少"), expect.stringContaining("多做")]);
