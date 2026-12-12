@@ -46,6 +46,9 @@ test("小林的交运月、感情全年各自保存，从新标签页还原命�
   const yearSave = page.getByRole("button", { name: "保存2028年感情解读", exact: true });
   await expect(yearSave).toBeEnabled();
   await expect(receipt).toHaveCount(0);
+  // A frozen clock gave both reports the same timestamp. The newest link
+  // must resolve to the later annual save, independently of random note IDs.
+  await page.clock.setFixedTime(new Date("2026-12-12T08:01:00Z"));
   await yearSave.click();
   await expect(receipt).toBeVisible({ timeout: 40_000 });
   const yearHref = await receipt.getAttribute("href");
@@ -53,7 +56,10 @@ test("小林的交运月、感情全年各自保存，从新标签页还原命�
   const next = await context.newPage();
   await next.goto("/");
   await next.getByRole("link", { name: "我的报告", exact: true }).click();
-  await next.getByRole("link", { name: "打开这份原文" }).click();
+  const recent = next.getByRole("link", { name: "打开这份原文" });
+  await expect(recent).toHaveAttribute("href", yearHref!);
+  await expect(next.getByRole("link", { name: /2028年大雪月感情解读/ })).toHaveAttribute("href", monthHref!);
+  await recent.click();
   const saved = next.getByRole("region", { name: "保存的逐月感情解读" });
   await expect(saved.getByRole("option")).toHaveCount(12);
   await saved.getByRole("button", { name: "大雪月的桃花" }).click();
