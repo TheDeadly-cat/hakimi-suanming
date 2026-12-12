@@ -15,6 +15,20 @@
 .person-profile-section .reading-saved-record { border-top: 1px solid var(--line-200); padding-block: 6px; }
 .person-profile-section .reading-saved-record > summary strong { margin-right: 16px; }
 .person-profile-section .reading-saved-record > summary time { color: var(--ink-650); }
+.person-note-hint { display: inline-block; margin-inline-start: 16px; color: var(--ink-650); font-size: .9rem; }
+.person-note-filters, .person-note-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.person-note-filters label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.person-note-filters input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--jade-700, #235b4d); }
+.person-note-filters select { font: inherit; border: 1px solid var(--line-200); border-radius: 5px; padding: 6px 10px; }
+.person-note-filters :is(button, select) { min-height: 44px; }
+.person-note-filters :is(input, select, button):focus-visible { outline: 2px solid var(--jade-600); outline-offset: 3px; }
+.person-note { padding-block: 16px; border-top: 1px solid var(--line-200); overflow-wrap: anywhere; }
+.person-note-dates { color: var(--ink-650); font-size: .9rem; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.person-note .reading-saved-record { border: 0; padding: 0; }
+.person-note .reading-saved-record > summary { padding-block: 8px; }
+.person-profile-section .person-note .reading-saved-record > summary time,
+.person-note .reading-saved-record[open] + .person-note-preview { display: none; }
+.person-note-preview { margin: 0; line-height: 1.7; }
 .person-profile-notes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
 .person-profile-revisions { margin: 0; padding: 0; list-style: none; }
 .person-profile-revisions li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding-block: 20px; border-top: 1px solid var(--line-100); }
@@ -30,5 +44,9 @@
   .person-profile-section > header { align-items: start; gap: 14px; }
   .person-profile-section > header .primary-action { width: 100%; justify-content: center; }
   .person-profile-section .reading-saved-record > summary time { display: block; }
+  .person-note-filters { align-items: stretch; flex-direction: column; gap: 4px; }
+  .person-note-filters select { flex: 1; min-width: 0; }
+  .person-note-filters button { align-self: start; }
+  .person-note-dates { gap: 2px 12px; }
   .person-profile-revisions li { align-items: start; flex-direction: column; }
 }

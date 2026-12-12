@@ -1,6 +1,9 @@
 import type { LocalAnnualOutlook, LocalAnnualYear } from "./local-annual-outlook";
 import { annualDomains, type MainRouteReading } from "./main-route-reading";
 import { readAnnualLifeHeading, type ReadingConclusion, type ReadingExplanationIndex } from "./reading-explanation-index";
+import { readAnnualWordEvidence, type AnnualWordEvidence } from "./annual-word-evidence";
+import { insufficientMoney } from "./annual-money-display";
+import { insufficientRelationship } from "./annual-relationship-display";
 
 export type YearDomain = typeof annualDomains[number];
 export type ComparisonPassage = { item: ReadingConclusion; heading: string };
@@ -88,9 +91,9 @@ export function yearIntroduction(year: ComparisonYear, previous?: ComparisonYear
   const first = year.segments[0];
   if (!first || year.segments.length > 1) return "";
   const { career, wealth, relationship } = first.passages;
-  if (career && wealth?.heading === "这段没看出收入或开销有什么特别的变化。"
-    && /^(?:今年|\d{4}年)感情上没什么特别的。$/u.test(relationship?.heading ?? "")) {
-    return "这一年主要看工作，收入和感情没见特别的变化。";
+  if (career && wealth?.heading === insufficientMoney && relationship
+    && comparableText(relationship.heading, year.year) === insufficientRelationship) {
+    return "这一年主要看工作。收入和感情还缺少明确的线索。";
   }
   if (previous && previous.year === year.year - 1) {
     const last = sharedCostQuestion(previous), next = sharedCostQuestion(year);
@@ -114,4 +117,35 @@ export function matchingSummary(a: ComparisonYear, b: ComparisonYear, domain: Ye
 
 export function nearestComparison(years: readonly ComparisonYear[], selected: number) {
   return years.find(y => y.year === selected - 1) ?? years.find(y => y.year === selected + 1);
+}
+
+export type ComparisonClue = { label: string; evidence: AnnualWordEvidence };
+
+// A year can have identical short headings either side of a change in luck.
+// Compare verified positions, never infer the reason from the heading alone.
+export function comparisonClues(year: ComparisonYear, domain: YearDomain, index: ReadingExplanationIndex) {
+  return year.segments.map(segment => {
+    const passage = segment.passages[domain];
+    const item = passage?.item;
+    const clues = new Map<string, ComparisonClue>();
+    if (item && item.domain === domain && item.scope.year === year.year && item.scope.startInstant === segment.start
+      && item.scope.endExclusiveInstant === segment.end && item.evidence.annualWords?.yearGanZhi === year.ganZhi
+      && readAnnualLifeHeading(item) === passage.heading) {
+      for (const evidence of readAnnualWordEvidence(index, item)) {
+        const moving = evidence.marks.find(mark => mark.position === "annual" || mark.position === "dayun");
+        if (!moving) continue; // Do not promote an unchanging natal word to a new event.
+        const luck = evidence.pillars.find(pillar => pillar.position === "dayun");
+        if (moving.position === "dayun" && (!luck || luck.ganZhi !== segment.luck)) continue;
+        const { word } = evidence;
+        const label = moving.position === "dayun" ? `${luck!.ganZhi}大运 · ${word}`
+          : moving.part === "hidden" ? `${year.ganZhi[1]}中藏${moving.char} · ${word}`
+          : moving.part === "branch" && word.includes("与") ? `日支${word[0]}与流年${moving.char}无六合、六冲`
+          : moving.part === "branch" ? `流年地支 · ${word}`
+          : word.length === 3 ? `流年天干 · ${word}` : `流年天干${moving.char} · ${word}`;
+        const key = JSON.stringify([word, evidence.marks, luck?.ganZhi]);
+        if (!clues.has(key)) clues.set(key, { label, evidence });
+      }
+    }
+    return { segment, clues };
+  });
 }

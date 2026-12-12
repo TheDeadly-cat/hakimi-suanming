@@ -114,6 +114,8 @@ function PostscriptEditor({ notes, conclusion, label }: { notes: Notes; conclusi
   const linked = selected?.conclusion === conclusion ? selected.id : undefined;
   const id = useId();
   const opener = useRef<HTMLButtonElement>(null);
+  const linkedEntry = useRef<HTMLElement>(null);
+  const focusedLink = useRef<string | null>(null);
   const saving = useRef(false);
   const [open, setOpen] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -123,6 +125,7 @@ function PostscriptEditor({ notes, conclusion, label }: { notes: Notes; conclusi
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    focusedLink.current = null;
     if (!linked) return;
     setOpen(true);
     opener.current?.focus({ preventScroll: true });
@@ -171,6 +174,15 @@ function PostscriptEditor({ notes, conclusion, label }: { notes: Notes; conclusi
     }
   }
   const thread = state?.thread;
+  const visible = thread?.entries.filter(e => e.record.lifecycle === "active") ?? [];
+  useEffect(() => {
+    if (!open || !linked || focusedLink.current === linked || !linkedEntry.current) return;
+    focusedLink.current = linked;
+    if (visible.length > 1) {
+      linkedEntry.current.focus({ preventScroll: true });
+      linkedEntry.current.scrollIntoView?.({ block: "center" });
+    }
+  }, [open, linked, thread, visible.length]);
   return <div className="reading-postscript">
     <button type="button" className="reading-text-button" ref={opener} aria-expanded={open} aria-controls={id}
       disabled={busy} onClick={() => { setOpen(!open); setMessage(""); }}>
@@ -188,7 +200,10 @@ function PostscriptEditor({ notes, conclusion, label }: { notes: Notes; conclusi
       {open && state && thread && <>
         <blockquote><strong>保存时的原句　</strong>{safeVisibleText(state.target.conclusion.text, "保存时的原句", 1000)}</blockquote>
         {thread.issues.map(issue => <p key={issue} role="alert">{issue}</p>)}
-        {thread.entries.filter(e => e.record.lifecycle === "active").map(e => <section key={e.record.id} aria-label="已保存的后记">
+        {visible.map(e => <section key={e.record.id} aria-label="已保存的后记"
+          ref={e.record.id === linked ? linkedEntry : undefined} tabIndex={e.record.id === linked ? -1 : undefined}
+          aria-current={e.record.id === linked ? "true" : undefined}>
+          {e.record.id === linked && visible.length > 1 && <small className="postscript-locator">从个人档案打开的这条后记</small>}
           <NoteText note={e.value} />
           <small>记于 {formatDateTime(e.record.createdAt)}</small>
         </section>)}

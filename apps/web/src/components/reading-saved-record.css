@@ -6,6 +6,9 @@
 .reading-postscript > div:not([hidden]) { padding-bottom: 1rem; }
 .reading-postscript blockquote { margin: 0 0 12px; padding: 6px 14px; border-left: 3px solid #8dac98; background: #f0f5ef; }
 .reading-postscript section { padding: 10px 0; border-top: 1px solid #d7dcd4; }
+.reading-postscript section[aria-current="true"] { border-inline-start: 3px solid var(--reading-jade, #216b61); padding-inline: 14px; scroll-margin-block: 92px; }
+.reading-postscript section[aria-current="true"]:focus-visible { outline: 2px solid var(--reading-jade, #216b61); outline-offset: 2px; }
+.reading-postscript .postscript-locator { display: block; color: var(--reading-jade, #216b61); margin-bottom: 4px; }
 .reading-postscript section p { margin: 4px 0; }
 .reading-postscript small { color: #506660; }
 .reading-postscript :is(button, input, textarea):focus-visible { outline: 2px solid #216b61; outline-offset: 3px; }

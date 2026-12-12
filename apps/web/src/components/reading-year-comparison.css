@@ -50,6 +50,36 @@
 .reading-comparison-body p { margin: 0; }
 .reading-comparison-body small { display: block; color: var(--reading-muted, #55665c); font-size: .88rem; }
 .reading-comparison-body .reading-annual-explanation { margin-bottom: 1rem; }
+.reading-comparison-body .reading-comparison-common { margin-bottom: .4rem; }
+.reading-comparison-clues, .reading-comparison-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1rem; }
+.reading-comparison-clues { font-size: .9rem; color: var(--reading-muted, #50635b); }
+.reading-explanation-workbench .reading-comparison-clues button, .reading-comparison-clues button {
+  width: fit-content; border: 0; border-radius: 0; background: transparent; min-height: 36px; padding: 3px 0;
+  color: var(--reading-jade, #215c4c); font: inherit; text-align: left; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: .24em; scroll-margin-block: 88px;
+}
+.reading-comparison-clues button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.reading-comparison-body .reading-comparison-peach { margin-block: 6px; color: var(--reading-muted, #50635b); font-size: .9rem; }
+.reading-comparison-body .reading-comparison-peach strong { font-weight: 600; color: var(--reading-ink); }
+.reading-comparison-body > section { padding-block-start: .65rem; margin-bottom: .25rem; }
+.reading-comparison-body > section > h4 { margin-bottom: .2rem; }
+.reading-comparison-body > section > details > summary { min-height: 36px; padding-block: 4px; }
+@media (min-width: 900px) {
+  .reading-comparison-body { --topic-indent: 5.5rem; padding-block: 0; }
+  .reading-comparison-body > .reading-comparison-pair { padding: .7rem 0 .6rem var(--topic-indent); }
+  .reading-comparison-body > .reading-comparison-pair h4 { font-size: 1.15rem; margin: 0; }
+  .reading-comparison-body > .reading-comparison-pair p { font-size: .94rem; color: var(--reading-muted); }
+  .reading-comparison-body > section { display: grid; grid-template-columns: var(--topic-indent) minmax(0,1fr); }
+  .reading-comparison-body > section > h4 { grid-row: 1 / span 2; color: var(--reading-jade); margin-top: 0; }
+  .reading-comparison-body > section > :not(h4) { grid-column: 2; }
+  .reading-comparison-body > section .reading-comparison-pair > div > small {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .reading-comparison-links { padding-left: var(--topic-indent); }
+  .reading-comparison-body > section > details[open] { margin-top: .25rem; }
+}
+@media (pointer: coarse) { .reading-comparison-clues button { min-height: 44px; } }
+@media (forced-colors: active) { .reading-comparison-clues button { color: LinkText; } }
 .reading-main-route .reading-main-route-stages.reading-stage-timeline {
   display: block; margin-block: 18px; padding: 0;
 }

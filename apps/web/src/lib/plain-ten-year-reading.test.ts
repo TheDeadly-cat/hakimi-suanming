@@ -46,13 +46,13 @@ let b: Awaited<ReturnType<typeof fixture>>, a: typeof b, child: typeof b,a32:typ
 beforeAll(async () => { b = await fixture("B"); a = await fixture("A"); child = await fixture("child");a32=await fixture("A32");protect=await fixture("protect"); }, 120000);
 const read = (input: typeof b) => buildPlainTenYearReading(input);
 
-it("binds a quiet relationship heading to a complete adult year and its actual report date", () => {
+it("binds an inconclusive relationship heading to a complete adult year and its actual report date", () => {
   const year = b.report.plainReading!.outlook.branches[0]!.years.find(item => item.year === 2033)!;
   const segment = year.segments[0]!;
   const domain = segment.domains.find(item => item.domain === "relationship")!;
   const scope = { ...segment, year: year.year };
-  expect(readAnnualRelationshipHeading(domain, scope, "2033-06-01T00:00:00Z")).toBe("今年感情上没什么特别的。");
-  expect(readAnnualRelationshipHeading(domain, scope, "2026-06-01T00:00:00Z")).toBe("2033年感情上没什么特别的。");
+  expect(readAnnualRelationshipHeading(domain, scope, "2033-06-01T00:00:00Z")).toBe("今年感情是否有转折，线索还不够。");
+  expect(readAnnualRelationshipHeading(domain, scope, "2026-06-01T00:00:00Z")).toBe("2033年感情是否有转折，线索还不够。");
   expect(readAnnualRelationshipHeading(domain, { ...scope, year: 2032 }, "2032-06-01T00:00:00Z")).toBeUndefined();
   expect(readAnnualRelationshipHeading(structuredClone(domain), scope, "2033-06-01T00:00:00Z")).toBeUndefined();
 

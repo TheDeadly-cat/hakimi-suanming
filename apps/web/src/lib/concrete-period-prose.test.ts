@@ -12,7 +12,7 @@ const action=(tenGod:string,effect:OutlookEffect,visibility:OutlookStemAction["v
 it("keeps a chance to earn, a delayed payment and an extra cost distinct in everyday annual wording", () => {
   const possible = { level: "possible" as const, counterEvidenceIds: [] };
   const base = { supportOnly: false, lossActors: [] };
-  expect(annualMoneyHeading(base)).toBe("这段没看出收入或开销有什么特别的变化。");
+  expect(annualMoneyHeading(base)).toBe("这段时间会不会多赚或多花，线索还不够。");
   const extra = annualMoneyHeading({ ...base, inflow: possible, incomeActor: action("偏财", "assists") });
   expect(extra).toBe("有机会接点额外的活，多挣一笔。");
   expect(annualMoneyHeading({ ...base, inflow: { ...possible, level: "weak" }, incomeActor: action("偏财", "assists", "main_hidden") }))

@@ -18,3 +18,19 @@
 .candidate-main-route-selected section { border-top: 1px solid #d9dfd5; padding-block: 10px; }
 .candidate-main-route :focus-visible { outline: 3px solid #397357; outline-offset: 3px; }
 @media (max-width: 430px) { .candidate-main-route-intervals { grid-template-columns: 1fr; } }
+.candidate-birth-reading .candidate-main-route { margin: 1rem 0; padding: clamp(.75rem, 2.4vw, 1.25rem); }
+.candidate-birth-reading .candidate-main-route h2 { max-inline-size: none; font-size: 1.25rem; margin: 0 0 .3rem; }
+.candidate-birth-reading .candidate-main-route p { margin: .4rem 0; }
+.candidate-main-route-intervals li[data-status="divergent"] { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .1rem 1rem; }
+.candidate-main-route-intervals li[data-status="divergent"] > strong { color: var(--ochre-650); }
+.candidate-interval-comparison { grid-column: 1 / -1; min-width: 0; }
+.candidate-interval-comparison summary { font-weight: 600; color: var(--jade-750); }
+.candidate-interval-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .75rem; align-items: start; }
+.candidate-interval-rows > section { padding: .9rem; background: var(--paper-raised); min-width: 0; border-top: 1px solid var(--line-strong); }
+.candidate-interval-rows h3 { font-size: 1rem; margin: 0 0 .45rem; }
+.candidate-interval-rows strong { font-size: 1.15rem; }
+.candidate-interval-rows p { margin: .35rem 0; }
+.candidate-interval-rows details { font-size: .925rem; }
+@media (max-width: 580px) {
+  .candidate-main-route-intervals li[data-status="divergent"] { grid-template-columns: minmax(0, 1fr); }
+}

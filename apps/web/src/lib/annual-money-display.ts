@@ -81,6 +81,8 @@ function spendingSentence(event: MoneyEvent, actors: readonly OutlookStemAction[
   return "这段时间可能有计划外的开销。";
 }
 
+export const insufficientMoney = "这段时间会不会多赚或多花，线索还不够。";
+
 export function annualMoneyHeading({ inflow, incomeActor, loss, lossActors, supportOnly, allocationActor, verdict }: {
   inflow?: MoneyEvent; incomeActor?: OutlookStemAction; loss?: MoneyEvent;
   lossActors: readonly OutlookStemAction[]; supportOnly: boolean; allocationActor?: OutlookStemAction; verdict?: BriefAnnualDomainVerdict;
@@ -94,7 +96,7 @@ export function annualMoneyHeading({ inflow, incomeActor, loss, lossActors, supp
     if (allocationActor.effect === "obstructs" || allocationActor.effect === "mixed") return "手头的钱可能要顾好几件事，得想想先用在哪儿。";
     return "这段主要看手里的钱怎么安排。";
   }
-  return "这段没看出收入或开销有什么特别的变化。";
+  return insufficientMoney;
 }
 
 // Live wording belongs to this generated domain. Historical reports retain their own text.

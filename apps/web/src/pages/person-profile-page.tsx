@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import type { CaseBundle, ResearchNoteRecord } from "@hakimi/contracts";
 import { caseRepository, researchRepository } from "@hakimi/storage";
 import { PageHeading } from "../components/page-heading";
 import { ReadingSavedRecord } from "../components/reading-saved-record";
+import { matchesReview } from "../components/reading-postscript";
 import { CASE_PROFILE_ROUTE } from "../lib/app-route-patterns";
 import { formatDateTime } from "../lib/format";
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
+import { CASE_REVIEW_EVALUATIONS, LOCAL_READING_CASE_REVIEW_TAG, parseReadingCaseReview } from "../lib/reading-case-review";
 import { AppLink } from "../lib/router";
 import { safeVisibleErrorMessage, safeVisibleText } from "../lib/visible-text";
 import { birthCaption } from "../lib/birth-caption";
@@ -41,11 +43,76 @@ function revisionHref(caseId: string, revisionId: string): string {
   return `/cases/${encodeURIComponent(caseId)}/revisions/${encodeURIComponent(revisionId)}`;
 }
 
+const topics = { career: "工作", wealth: "收入", relationship: "感情", natal: "命盘", timing: "运势", other: "其他" };
+const allRecords = { onlyNotes: false, year: "", topic: "" };
+
+function postscriptPreview(record: ResearchNoteRecord) {
+  if (!record.tags.includes(LOCAL_READING_CASE_REVIEW_TAG)) return null;
+  const parsed = parseReadingCaseReview(record.body);
+  if (parsed.kind !== "entry" || !matchesReview(record, parsed.value)) return null;
+  const { target, fact, evaluation, correctionOf, correctionReason } = parsed.value;
+  const { domain, scope } = target.conclusion;
+  // A solar month can cross New Year. Neither the event date nor the date
+  // this note was entered determines which year's reading it belongs to.
+  const year = scope.level === "natal" ? "本命" : scope.year ?? "年份未注明";
+  const topic = typeof domain === "string" && Object.hasOwn(topics, domain) ? domain : "other";
+  const summary = correctionOf ? "更正 · " + correctionReason
+    : fact.description.trim() || evaluation.notes.trim() || CASE_REVIEW_EVALUATIONS[evaluation.category];
+  return { year, topic, occurredAt: safeVisibleText(fact.occurredAt, "未填写", 300), summary: safeVisibleText(summary, "查看后记", 84) };
+}
+
+function PersonalRecords({ records, related }: { records: ResearchNoteRecord[]; related: ResearchNoteRecord[] }) {
+  const [filter, setFilter] = useState(allRecords);
+  const [limit, setLimit] = useState(20);
+  const { rows, years, domains, count } = useMemo(() => {
+    const rows = records.map(record => ({ record, preview: postscriptPreview(record) }));
+    const previews = rows.flatMap(row => row.preview ? [row.preview] : []);
+    const years = [...new Set(previews.map(note => note.year))].sort((a, b) => (Number(b) || 0) - (Number(a) || 0));
+    return { rows, years, domains: new Set<string>(previews.map(note => note.topic)), count: previews.length };
+  }, [records]);
+  const visible = filter.onlyNotes ? rows.filter(({ preview }) => preview
+    && (!filter.year || filter.year === String(preview.year)) && (!filter.topic || filter.topic === preview.topic)) : rows;
+  function choose(next: typeof allRecords) {
+    setFilter(next);
+    setLimit(20);
+  }
+  return <>
+    {count > 0 && <>
+      <div className="person-note-filters" role="group" aria-label="筛选个人记录">
+        <label><input type="checkbox" checked={filter.onlyNotes} onChange={event => choose({ ...allRecords, onlyNotes: event.target.checked })} />只看后记</label>
+        <label>解读年份<select value={filter.year} onChange={event => choose({ ...filter, onlyNotes: true, year: event.target.value })}>
+          <option value="">全部年份</option>
+          {years.map(year => <option key={year} value={year}>{typeof year === "number" ? year + "年" : year}</option>)}
+        </select></label>
+        <label>解读专题<select value={filter.topic} onChange={event => choose({ ...filter, onlyNotes: true, topic: event.target.value })}>
+          <option value="">全部专题</option>
+          {Object.entries(topics).map(([domain, label]) => domains.has(domain) && <option key={domain} value={domain}>{label}</option>)}
+        </select></label>
+        <button className="text-button" type="button" disabled={!filter.onlyNotes} onClick={() => choose(allRecords)}>清除筛选</button>
+      </div>
+      <p className="person-profile-help" role="status">{!filter.onlyNotes ? `其中有 ${count} 条后记。`
+        : visible.length ? `找到 ${visible.length} 条后记。` : "没有符合条件的后记。可以换个年份或专题。"}</p>
+    </>}
+    {visible.slice(0, limit).map(({ record, preview }) => {
+      const saved = <ReadingSavedRecord key={record.id} record={record} relatedRecords={related} reportLabel="个人笔记" />;
+      if (!preview) return saved;
+      return <div className="person-note" key={record.id}>
+        <div className="person-note-dates">
+          <span>发生日期　{preview.occurredAt}</span>
+          <time dateTime={record.createdAt}>记录于 {formatDateTime(record.createdAt)}</time>
+        </div>
+        {saved}
+        <p className="person-note-preview">{preview.summary}</p>
+      </div>;
+    })}
+    {visible.length > limit && <button type="button" className="secondary-action" onClick={() => setLimit(value => value + 20)}>查看更多个人记录</button>}
+  </>;
+}
+
 export function PersonProfilePage({ caseId }: { caseId: string }) {
   const [retry, setRetry] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(20);
-  const [personalLimit, setPersonalLimit] = useState(20);
   const [personalOpen, setPersonalOpen] = useState(false);
   const [revisionLimit, setRevisionLimit] = useState(20);
   const [state, setState] = useState<ProfileState>(() => emptyState(caseId));
@@ -54,7 +121,6 @@ export function PersonProfilePage({ caseId }: { caseId: string }) {
     setState(emptyState(caseId));
     setHistoryOpen(false);
     setHistoryLimit(20);
-    setPersonalLimit(20);
     setPersonalOpen(false);
     setRevisionLimit(20);
     if (!CASE_PROFILE_ROUTE.test(`/cases/${caseId}`)) {
@@ -94,11 +160,12 @@ export function PersonProfilePage({ caseId }: { caseId: string }) {
   const revisions = bundle ? [...bundle.revisions].sort((a, b) => b.revisionNumber - a.revisionNumber) : [];
   const alias = bundle ? safeVisibleText(bundle.caseRecord.alias, "我的命盘", 80) : "个人档案";
   const olderReports = active.reports.slice(1);
-  const revisionIds = new Set(revisions.map(revision => revision.id));
-  const personalRecords = active.records.filter(record =>
-    !record.tags.includes(LOCAL_READING_SNAPSHOT_TAG)
-    && (record.anchor.kind !== "revision" || revisionIds.has(record.anchor.revisionId))
-  ).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+  const personalRecords = useMemo(() => {
+    const revisionIds = new Set(bundle?.revisions.map(revision => revision.id));
+    return active.records.filter(record => !record.tags.includes(LOCAL_READING_SNAPSHOT_TAG)
+      && (record.anchor.kind !== "revision" || revisionIds.has(record.anchor.revisionId)))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+  }, [active.records, bundle]);
   return <div className="page page--person-profile">
     <PageHeading eyebrow="个人档案" title={bundle ? `${alias}的档案` : "个人档案"}
       description="这里可以修改出生资料，也能找回以前保存的解读。"
@@ -137,13 +204,13 @@ export function PersonProfilePage({ caseId }: { caseId: string }) {
       <section className="person-profile-section" aria-labelledby="person-profile-notes">
         <h2 id="person-profile-notes">个人记录</h2>
         {active.records.length === 0 && active.reportsError ? <p>个人记录暂时无法读取，请重新读取档案。</p> :
-          personalRecords.length === 0 ? <p>这里会收录你写下的反馈和笔记。</p> :
+          personalRecords.length === 0 ? <p>这里会收录你写下的后记、反馈和笔记。</p> :
           <details className="person-profile-history" open={personalOpen} onToggle={event => setPersonalOpen(event.currentTarget.open)}>
-            <summary>查看 {personalRecords.length} 条反馈和笔记</summary>
-            {personalOpen && personalRecords.slice(0, personalLimit).map(record => <ReadingSavedRecord key={record.id}
-              record={record} relatedRecords={active.records} reportLabel="个人笔记" />)}
-            {personalRecords.length > personalLimit && <button type="button" className="secondary-action"
-              onClick={() => setPersonalLimit(value => value + 20)}>查看更多个人记录</button>}
+            <summary>查看 {personalRecords.length} 条反馈和笔记
+              {!personalOpen && personalRecords.some(record => record.tags.includes(LOCAL_READING_CASE_REVIEW_TAG))
+                && <span className="person-note-hint">按年份和专题找后记</span>}
+            </summary>
+            {personalOpen && <PersonalRecords key={caseId} records={personalRecords} related={active.records} />}
           </details>}
       </section>
       <section className="person-profile-section" aria-labelledby="person-profile-revisions">

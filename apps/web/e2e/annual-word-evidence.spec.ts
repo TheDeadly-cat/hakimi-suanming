@@ -229,7 +229,7 @@ test("小林从感情原句对照出生盘和流年，同叫巳申合能点到�
   const reading = await openXiaolin(page);
   const row = reading.locator(".reading-annual-domain").filter({ has: page.getByRole("button", { name: "感情", exact: true }) });
   const prose = row.locator(".reading-annual-explanation");
-  await expect(row).toContainText("今年感情上没什么特别");
+  await expect(row).toContainText("今年感情是否有转折，线索还不够");
   type Mark = [pillar: string, part: string, value: string];
   async function inspect(trigger: Locator, marks: Mark[], shot?: string, expected?: RegExp) {
     const word = await trigger.textContent();
@@ -419,4 +419,25 @@ test("个人报告和新保存的原文都定位到这个人的日支", async ({
   await expect(savedText).toHaveText(original);
   await expect(saved.getByText(feelingNote)).toBeVisible();
   await expect(saved.getByRole("button", { name: "工作 · 写后记" })).toBeVisible();
+  const second = "次年整理好了搬家清单。";
+  await saved.getByLabel(/发生日期/).fill("2027-01-03");
+  await input.fill(second);
+  await saved.getByRole("button", { name: "保存后记" }).click();
+  await expect(saved.getByText(second)).toBeVisible();
+  await page.getByRole("link", { name: "返回这个人的报告" }).click();
+  await page.getByRole("link", { name: "小满的个人档案" }).click();
+  await page.getByText(/查看 .*条反馈和笔记/).click();
+  await page.getByLabel("解读年份").selectOption("2026");
+  await page.getByLabel("解读专题").selectOption("relationship");
+  await expect(page.getByRole("checkbox", { name: "只看后记" })).toBeChecked();
+  await expect(page.getByText("找到 2 条后记。")).toBeVisible();
+  const note = page.locator(".person-note").filter({ hasText: second });
+  await expect(note).toContainText("2027-01-03");
+  await note.locator("summary").first().click();
+  await note.getByRole("link", { name: "回到这条后记的原句" }).click();
+  const current = saved.getByRole("region", { name: "已保存的后记" }).filter({ hasText: second });
+  await expect(current).toBeFocused();
+  await expect(current).toHaveAttribute("aria-current", "true");
+  await expect(saved.getByRole("region", { name: "已保存的后记" })).toHaveCount(2);
+  await expect(savedText).toHaveText(original);
 });

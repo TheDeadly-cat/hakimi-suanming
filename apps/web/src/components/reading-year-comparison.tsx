@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { RevisionRecord } from "@hakimi/contracts";
 import { ReadingHandoverTime } from "./reading-handover-time";
 import { annualDomains } from "../lib/main-route-reading";
 import type { ReadingExplanationIndex } from "../lib/reading-explanation-index";
-import { comparableText, comparisonTime, handoverSentence, matchingSummary, nearestComparison, yearIntroduction,
-  type ComparisonYear, type YearDomain } from "../lib/reading-year-comparison";
+import { comparableText, comparisonClues, comparisonTime, handoverSentence, matchingSummary, nearestComparison, yearIntroduction,
+  type ComparisonClue, type ComparisonYear, type YearDomain } from "../lib/reading-year-comparison";
+import { describePeach, peachComparison } from "../lib/period-peach";
+import { ReadingPillarEvidence } from "./reading-pillar-evidence";
 import { ReadingAnnualExplanation } from "./reading-annual-explanation";
 import "./reading-year-comparison.css";
 
@@ -24,26 +26,91 @@ function domainName(a: ComparisonYear, b: ComparisonYear, domain: YearDomain) {
   return [...labels].join(" / ") || headings[domain];
 }
 
-function PeriodWords({ year, domain }: { year: ComparisonYear; domain: YearDomain }) {
+function Clue({ clue, year, period }: { clue: ComparisonClue; year: number; period?: string }) {
+  const [active, setActive] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+  useLayoutEffect(() => {
+    if (active || !returning.current) return;
+    returning.current = false;
+    button.current?.focus({ preventScroll: true });
+    button.current?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
+  return <>
+    <button ref={button} type="button" aria-haspopup="dialog"
+      aria-label={`${year}年${period ?? ""}，${clue.label}，在盘上查看`} onClick={() => setActive(true)}>{clue.label}</button>
+    {active && <ReadingPillarEvidence evidence={clue.evidence} onReturn={() => { returning.current = true; setActive(false); }} />}
+  </>;
+}
+
+function PeriodWords({ year, domain, index, common }: {
+  year: ComparisonYear; domain: YearDomain; index: ReadingExplanationIndex; common: boolean;
+}) {
   const same = matchingSummary(year, year, domain);
-  return <>{(same ? year.segments.slice(0,1) : year.segments).map(s => <p key={s.start}>
-    {!same && year.segments.length > 1 && <small>{comparisonTime(s.start).slice(5)} 起{ s.luck && ` · ${s.luck}大运`}</small>}
-    {s.passages[domain]?.heading ?? "这段没有可对照的年度解读。"}
-  </p>)}</>;
+  const readings = comparisonClues(year, domain, index);
+  const shared = same ? [...(readings[0]?.clues ?? [])].filter(([key]) => readings.every(r => r.clues.has(key))) : [];
+  const sharedKeys = new Set(shared.map(([key]) => key));
+  return <div>
+    <small>{year.year} 年</small>
+    {same && !common && <p>{year.segments[0]!.passages[domain]!.heading}</p>}
+    {!!shared.length && <div className="reading-comparison-clues">
+      {shared.map(([key, clue]) => <Clue key={key} clue={clue} year={year.year} />)}
+    </div>}
+    {readings.map(({ segment, clues }, i) => {
+      const own = [...clues].filter(([key]) => !sharedKeys.has(key));
+      if (same && !own.length) return null;
+      const when = readings.length === 1 ? "" : handoverSentence(year) ? (i ? "交运后" : "交运前")
+        : comparisonTime(segment.start) + " 起";
+      return <div key={segment.start}>
+        {!same && <p>{when && <small>{when}{segment.luck && ` · ${segment.luck}大运`}</small>}
+          {segment.passages[domain]?.heading ?? "这段没有可对照的年度解读。"}</p>}
+        {!!own.length && <div className="reading-comparison-clues">
+          {same && when && <span>{when}</span>}
+          {own.map(([key, clue]) => <Clue key={key} clue={clue} year={year.year} period={when} />)}
+        </div>}
+      </div>;
+    })}
+  </div>;
+}
+
+function PeachContrast({ pair, revision, index }: { pair: ComparisonYear[]; revision?: RevisionRecord; index: ReadingExplanationIndex }) {
+  const source = index.sourceSnapshot;
+  if (!revision || revision.id !== source.revisionId || revision.caseId !== source.caseId ||
+    revision.manifest.resultHash !== source.chartResultHash || revision.manifest.ruleProfileDigest !== source.ruleProfileDigest ||
+    !source.wordPillars || source.wordPillars.year !== revision.facts.pillars.year.ganZhi ||
+    source.wordPillars.day !== revision.facts.pillars.day.ganZhi ||
+    pair.some(y => !y.segments.every(s => s.passages.relationship))) return null;
+  const chart = peachComparison(revision);
+  if (!chart) return null;
+  const rows = pair.map(y => ({ year: y.year, branch: y.ganZhi[1], hit: describePeach(chart, "流年", y.ganZhi) }));
+  if (!rows.some(row => row.hit)) return null;
+  return <p className="reading-comparison-peach"><strong>另查流年桃花　</strong>
+    {rows.map(({ year, branch, hit }) => <span key={year}>{year}年{hit ? `从${hit.matched.map(m => m.label + m.branch).join("和")}查到流年${branch}`
+      : `的${branch}没有对上`}。</span>)}这里按年支和日支分别查，只作人缘参考。
+  </p>;
 }
 
 function Basis({ periods, index, domain }: { periods: ComparisonYear[]; index: ReadingExplanationIndex; domain: YearDomain }) {
   const [open, setOpen] = useState(false);
-  const entries = periods.flatMap(year => year.segments.flatMap(segment => {
-    const item = segment.passages[domain]?.item;
-    return item?.evidence.annualExplanation ? [{ year, segment, item }] : [];
-  }));
+  const entries = periods.flatMap(year => {
+    const rows = year.segments.flatMap(segment => {
+      const item = segment.passages[domain]?.item;
+      return item?.evidence.annualExplanation ? [{ year, segment, item, shared: false }] : [];
+    });
+    const first = rows[0];
+    const shared = first && handoverSentence(year) && rows.length === 2 && matchingSummary(year, year, domain)
+      && rows.every(({ item }) => item.evidence.annualExplanation === first.item.evidence.annualExplanation
+        && item.evidence.annualWords && !item.evidence.annualWords.anchors.some(a => a.dayun)
+        && JSON.stringify(item.evidence.annualWords.anchors) === JSON.stringify(first.item.evidence.annualWords?.anchors));
+    return shared ? [{ ...first, shared: true }] : rows;
+  });
   if (!entries.length) return null;
   return <details onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>对照两年的{domainName(periods[0]!, periods[1]!, domain)}依据</summary>
-    {open && entries.map(({ year, segment, item }, i) =>
+    {open && entries.map(({ year, segment, item, shared }, i) =>
       <ReadingAnnualExplanation key={item.stableId} conclusion={item} index={index} preceding={entries[i - 1]?.item}
-        periodLabel={`${year.year}年 · ${year.ganZhi}${segment.luck ? " · " + segment.luck + "大运" : ""}${year.segments.length > 1 ? " · " + comparisonTime(segment.start) + "起" : ""}`}/>)}
+        periodLabel={shared ? `${year.year}年 · ${year.ganZhi} · 交运前后这段说明相同`
+          : `${year.year}年 · ${year.ganZhi}${segment.luck ? " · " + segment.luck + "大运" : ""}${year.segments.length > 1 ? " · " + comparisonTime(segment.start) + "起" : ""}`}/>)}
   </details>;
 }
 
@@ -58,13 +125,9 @@ function ChangeDate({ entry, revision, branchId }: Pick<Props, "revision" | "bra
   </ReadingHandoverTime>{change.slice(end)}</>;
 }
 
-function ComparisonBody({ years, year, index, singleYear, onReadYear, revision, branchId }: Props) {
-  const [anchor, setAnchor] = useState(year);
-  const [other, setOther] = useState(() => nearestComparison(years, year)?.year);
-  const first = years.find(y => y.year === anchor) ?? years.find(y => y.year === year);
-  if (!first) return null;
-  const second = years.find(y => y.year === other && y.year !== first.year) ?? nearestComparison(years, first.year);
-  if (!second) return null;
+function ComparisonBody({ years, index, singleYear, onReadYear, revision, branchId, first, second, setAnchor, setOther }: Props & {
+  first: ComparisonYear; second: ComparisonYear; setAnchor: (n: number) => void; setOther: (n: number) => void;
+}) {
   const pair = [first, second].sort((a,b) => a.year - b.year);
   const options = (skip: number) => years.map(y => <option key={y.year} value={y.year} disabled={y.year === skip}>{y.year} 年</option>);
   return <>
@@ -81,16 +144,18 @@ function ComparisonBody({ years, year, index, singleYear, onReadYear, revision, 
       </div>)}</div>
       {annualDomains.map(domain => {
         const same = matchingSummary(first, second, domain);
-        return <section key={domain}>
+        return <section key={`${domain}/${first.year}/${second.year}`}>
           <h4>{domainName(first, second, domain)}</h4>
-          {same ? <div className="reading-comparison-common"><small>这两年的解读相近</small><p>{comparableText(pair[0]!.segments[0]!.passages[domain]!.heading, pair[0]!.year)}</p></div>
-            : <div className="reading-comparison-pair">{pair.map(y => <div key={y.year}>
-              <small>{y.year} 年</small><PeriodWords year={y} domain={domain} />
-            </div>)}</div>}
+          {same && <p className="reading-comparison-common">两年概括相同　{comparableText(pair[0]!.segments[0]!.passages[domain]!.heading, pair[0]!.year)}</p>}
+          <div className="reading-comparison-pair">{pair.map(y =>
+            <PeriodWords key={y.year} year={y} domain={domain} index={index} common={same} />)}
+          </div>
+          {domain === "relationship" && <PeachContrast pair={pair} index={index} revision={revision} />}
           <Basis key={pair.map(p => p.year).join("-")} domain={domain} periods={pair} index={index}/>
         </section>;
       })}
-      <button type="button" className="reading-comparison-open" onClick={() => onReadYear(second.year)}>读 {second.year} 年的原文 →</button>
+      <div className="reading-comparison-links">{(singleYear ? [second] : pair).map(item =>
+        <button key={item.year} type="button" className="reading-comparison-open" onClick={() => onReadYear(item.year)}>读 {item.year} 年的原文 →</button>)}</div>
     </section>
   </>;
 }
@@ -98,17 +163,20 @@ function ComparisonBody({ years, year, index, singleYear, onReadYear, revision, 
 export function ReadingYearComparison(props: Props) {
   const { years, year, singleYear } = props;
   const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState(year);
+  const [other, setOther] = useState(() => nearestComparison(years, year)?.year);
   const current = years.find(y => y.year === year);
   if (!current) return null;
   const changes = (singleYear ? [current] : years).filter(handoverSentence);
   const intro = changes.length ? changes.map(y => <ChangeDate key={y.year} entry={y} revision={props.revision} branchId={props.branchId} />)
     : singleYear ? yearIntroduction(current, years.find(y => y.year === year - 1)) : null;
-  const compare = nearestComparison(years, year);
+  const first = singleYear ? current : years.find(y => y.year === anchor) ?? current;
+  const compare = years.find(y => y.year === other && y.year !== first.year) ?? nearestComparison(years, first.year);
   return <div className="reading-year-comparison">
     {intro && <p className="reading-comparison-intro">{intro}</p>}
     {compare && <details onToggle={e => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open); }}>
       <summary>{singleYear ? `和 ${compare.year} 年比一比` : "选两年对照工作、收入和感情"}</summary>
-      {open && <ComparisonBody {...props} />}
+      {open && <ComparisonBody {...props} first={first} second={compare} setAnchor={setAnchor} setOther={setOther} />}
     </details>}
   </div>;
 }

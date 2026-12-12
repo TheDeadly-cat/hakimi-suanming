@@ -52,6 +52,8 @@ function relationshipLine(period: string, state: ReadingContextRelationship, sig
   return `${period}${subject}可能会走得更近。`;
 }
 
+export const insufficientRelationship = "感情是否有转折，线索还不够。";
+
 export function attachAnnualRelationshipHeading(domain: BriefReadingYearDomain, year: LocalAnnualYear, timing: AnnualRelationshipTiming,
   events: readonly AnnualEventTendency[], rules: ConditionalContentAssessment): void {
   if (domain.domain !== "relationship" || domain.origin === "personal" || !rules.adultScenes || !year.startInstant || !year.endExclusiveInstant
@@ -78,7 +80,7 @@ export function attachAnnualRelationshipHeading(domain: BriefReadingYearDomain, 
   if (!timing.triggered && timing.coverage === "selected_four_pillars" && scope.backgroundRefs.length
     && timing.lenses.every(lens => !lens.triggerSignalIds.length)
     && relationshipEvents.every(event => event.level === "none" || event.level === "not_applicable")) {
-    heading = `${period}感情上没什么特别的。`;
+    heading = period + insufficientRelationship;
   } else if (views.length === 1 || views.every(view => view.friction === views[0]!.friction)) {
     heading = common;
   }

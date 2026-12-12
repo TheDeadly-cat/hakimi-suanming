@@ -217,6 +217,23 @@ test("对照两年的工作和感情，保留本年依据并只讲一次出生�
   const choice = page.getByLabel("与哪一年对照");
   await choice.selectOption("2028");
   const compare = page.getByRole("region", { name: "2026年与2028年对照" });
+  const summary = page.getByText("和 2028 年比一比", { exact: true });
+  await expect(summary).toBeVisible();
+  await summary.click();
+  await summary.click();
+  await expect(choice).toHaveValue("2028");
+  const before = compare.getByRole("button", { name: /2028年交运前，辛巳大运 · 辛冲乙/ });
+  const after = compare.getByRole("button", { name: /2028年交运后，庚辰大运 · 庚冲甲/ });
+  for (const [word, stem] of [[before, "辛"], [after, "庚"]] as const) {
+    await word.click();
+    await expect(page.getByRole("dialog").locator('[data-pillar="dayun"][data-part="stem"]')).toHaveText(stem);
+    await page.keyboard.press("Escape");
+    await expect(word).toBeFocused();
+  }
+  await compare.getByText("对照两年的工作依据").click();
+  await expect(compare.getByText(/戊申年的天干是戊/)).toHaveCount(1);
+  await expect(compare.getByText(/交运前后这段说明相同/)).toBeVisible();
+  await compare.getByText("对照两年的工作依据").click();
   const change = compare.getByRole("button", { name: /查看庚辰大运的交运日期怎么算/ });
   await change.click();
   await expect(page.getByRole("dialog")).toContainText("立秋");
@@ -234,6 +251,9 @@ test("对照两年的工作和感情，保留本年依据并只讲一次出生�
   await page.getByText("和 2031 年比一比", { exact: true }).click();
   await choice.selectOption("2033");
   const pair = page.getByRole("region", { name: "2032年与2033年对照" });
+  await expect(pair).toContainText("2032年从年支亥查到流年子");
+  await expect(pair).toContainText("2033年的丑没有对上");
+  await expect(pair.getByRole("button", { name: /2028年交运后/ })).toHaveCount(0);
   await expect(pair).toContainText("新办法");
   await expect(pair).toContainText("接着做");
   await pair.getByText("对照两年的工作依据").click();

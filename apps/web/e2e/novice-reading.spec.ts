@@ -31,7 +31,7 @@ test("小林从感情原句读到节令月，前进后退仍回到同一年同�
   await page.getByRole("link", { name: "先看一个例子", exact: true }).click();
   const main = page.locator(".reading-main-route");
   const origin = main.getByRole("button", { name: "感情", exact: true });
-  await expect(origin).toHaveAccessibleDescription(/今年感情上没什么特别/);
+  await expect(origin).toHaveAccessibleDescription(/今年感情是否有转折，线索还不够/);
   await expect(main.getByRole("combobox", { name: "看这段的流月" })).toHaveCount(0);
   await origin.press("Enter");
   const articles = page.locator("article[data-reading-conclusion]").filter({ has: page.getByRole("heading", { name: /2026年.*感情/ }) });

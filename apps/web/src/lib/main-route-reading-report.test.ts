@@ -81,6 +81,18 @@ describe("frozen multi-year main-route snapshot", () => {
     await expect(decodeReadingReportBundle(encoded)).rejects.toThrow();
   });
 
+  it("preserves an existing 0.2.3 annual snapshot after the live uncertainty wording changes", async () => {
+    const saved = clone(await build({ range: "year", selectedYear: 2026 }));
+    expect(saved.source.presentationVersion).toBe("hakimi.main-route-reading/0.2.3");
+    saved.model.summary = [saved.model.summary[0]!, "收入：这段没看出收入或开销有什么特别的变化。", "感情：今年感情上没什么特别的。"];
+    await rehash(saved);
+    const original = await encodeMainRouteReadingReport(saved);
+    const reopened = await decodeMainRouteReadingReport(original);
+    expect(reopened!.model.summary).toEqual(saved.model.summary);
+    expect(reopened!.reading).toBe(saved.reading);
+    expect(await encodeMainRouteReadingReport(reopened!)).toBe(original);
+  });
+
   it("keeps the saved wording and original export order of the previous presentation", async () => {
     const saved = clone(await build());
     saved.model.version = saved.source.presentationVersion = "hakimi.main-route-reading/0.2.1";
