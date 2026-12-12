@@ -36,7 +36,7 @@ function BasisText({ conclusion, index }: { conclusion: ReadingConclusion; index
       : evidence.support.includes("no annual trigger; monthly triggers remain independent")
         ? "保存时没有找到当年独立的婚恋转折线索。这份原文没有再列出逐字对照。"
         : rules.length ? "这份报告保留了当时采用的规则。" : "这份报告没有单独记下这句话用到了哪些字。"}</p>}
-    {rules.length > 0 && <p>用到的规则：{[...new Set(rules.map(rule => rule.title))].join("、")}。</p>}
+    {rules.some(rule => rule.ruleId !== "independent-event-evidence") && <p>用到的规则：{[...new Set(rules.filter(rule => rule.ruleId !== "independent-event-evidence").map(rule => rule.title))].join("、")}。</p>}
     <BasisDisclosure label="核对这段原文和出处" original>
       <p>{conclusion.text}</p>
       {rules.map((rule, i) => <section key={`${rule.ruleId}-${i}`}>
@@ -82,10 +82,14 @@ export function ReadingAnnualDomainBasis({ model, index, domain, label }: {
       && item.scope.endExclusiveInstant === period.endExclusiveInstant) : undefined;
     return { period, conclusion };
   });
+  const first = segments[0]?.conclusion;
+  const shared = !!first?.evidence.annualExplanation && segments.length > 1 && segments.every(({ conclusion }) =>
+    conclusion?.text === first.text && conclusion?.evidence.annualExplanation === first.evidence.annualExplanation);
   return <>
-    {segments.map(({ period, conclusion }) => conclusion?.evidence.annualExplanation && <ReadingAnnualExplanation
+    {shared && <p>交运前后，这一项的判断相同。</p>}
+    {(shared ? segments.slice(0,1) : segments).map(({ period, conclusion }) => conclusion?.evidence.annualExplanation && <ReadingAnnualExplanation
       key={conclusion.stableId} conclusion={conclusion} index={index}
-      periodLabel={segments.length > 1 ? `${readableTime(period.startInstant)} 起，至 ${readableTime(period.endExclusiveInstant)} 前（北京时间）` : undefined} />)}
+      periodLabel={!shared && segments.length > 1 ? `${readableTime(period.startInstant)} 起，至 ${readableTime(period.endExclusiveInstant)} 前（北京时间）` : undefined} />)}
     <BasisDisclosure label={label ?? `看${labels[domain]}依据`} key={`${sourceBinding.revisionId}/${year}/${branchId}/${domain}`}>
       {!segments.length && <p>这份报告没有记下这一年的分段依据。</p>}
       {segments.map(({ period, conclusion }) => <div key={period.startInstant}>

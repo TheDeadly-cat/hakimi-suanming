@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { calculateChart } from "@hakimi/bazi-core";
-import { withTimeRules } from "@hakimi/rule-profiles";
+import { calculateChart, calculateUnknownHourCandidates } from "@hakimi/bazi-core";
+import { withTimeRules, WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
 import { caseRepository, researchRepository } from "@hakimi/storage";
 import { LOCAL_READING_FEEDBACK_TAG, LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
 import { ReadingReportsPage } from "./reading-reports-page";
@@ -16,6 +16,50 @@ beforeEach(async () => { await caseRepository.clearAll(); window.history.replace
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await caseRepository.clearAll(); });
 
 describe("我的报告", () => {
+  it.each([false, true])("出生时间不详的资料可按名直接找回，含正式命盘=%s", async (withChart) => {
+    if (withChart) await chart("小林");
+    const candidateSet = await calculateUnknownHourCandidates({ schemaVersion: "1.0.0", calendarType: "gregorian",
+      date: "1995-08-18", time: null, timePrecision: "unknown_hour", timeZone: "Asia/Shanghai", sex: "male",
+      lunarLeapMonth: false, location: { label: "北京", latitude: null, longitude: null, precision: "city" }, sourceNote: "" }, WORKING_DEFAULT_RULE_PROFILE);
+    const person = await caseRepository.createCandidateSet({ alias: "小程", candidateSet });
+    const trashed = await caseRepository.createCandidateSet({ alias: "小程旧资料", candidateSet });
+    await caseRepository.trashCandidateSet(trashed.id);
+    render(<ReadingReportsPage />);
+    const destination = `/candidate-sets/${person.id}?view=reading`;
+    expect((await screen.findByRole("link", { name: /小程.*出生时间待确认/ }, { timeout: 10_000 })).getAttribute("href")).toBe(destination);
+    expect(screen.queryByText("还没有保存的报告")).toBeNull();
+    const search = screen.getByRole("searchbox", { name: "按名字找报告" });
+    fireEvent.change(search, { target: { value: "小程" } });
+    expect((await screen.findByRole("link", { name: /小程.*1995-08-18/ })).getAttribute("href")).toBe(destination);
+    expect(screen.queryByText(/没有找到这个名字|小程旧资料|小林/)).toBeNull();
+    fireEvent.change(search, { target: { value: "没有这个人" } });
+    expect(await screen.findByText(/没有找到这个名字/)).toBeTruthy();
+    expect(screen.queryByText("小程")).toBeNull();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(await screen.findByText("小程")).toBeTruthy();
+    expect(screen.getByRole("searchbox")).toBe(search);
+  });
+  it("完整报告显示保存年份，生日更正后能确认旧报告采用的日期", async () => {
+    const person = await chart("小林");
+    const note = await researchRepository.createResearchNote({ caseId: person.caseRecord.id, anchor: { kind: "revision", revisionId: person.revisions[0]!.id },
+      body: "原始内容", tags: [LOCAL_READING_SNAPSHOT_TAG], sourceRefs: ["hakimi.complete-reading-years/v1:2028-2037"], lifecycle: "active" });
+    await caseRepository.addRevision(person.caseRecord.id, await calculateChart({ ...person.revisions[0]!.input, date: "1995-08-19" }, WORKING_DEFAULT_RULE_PROFILE));
+    render(<ReadingReportsPage />);
+    expect(await screen.findByRole("heading", { name: "小林 · 2028—2037年完整报告" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "打开这份原文" }));
+    expect((await screen.findByText(/这份报告使用以前填写/)).textContent).toContain("公历 1995-08-18 · 08:26");
+    expect(await screen.findByText(note.body)).toBeTruthy();
+  });
+  it("默认姓名里的新生日不会被写到旧报告标题上", async () => {
+    const person = await chart("我的命盘 · 1995-08-19");
+    await researchRepository.createResearchNote({ caseId: person.caseRecord.id, anchor: { kind: "revision", revisionId: person.revisions[0]!.id },
+      body: "更改生日以前保存的原文", tags: [LOCAL_READING_SNAPSHOT_TAG], sourceRefs: [], lifecycle: "active" });
+    await caseRepository.addRevision(person.caseRecord.id, await calculateChart({ ...person.revisions[0]!.input, date: "1995-08-19" }, WORKING_DEFAULT_RULE_PROFILE));
+    render(<ReadingReportsPage />);
+    expect(await screen.findByRole("heading", { name: "更改出生资料前的命盘 · 阅读报告" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "打开这份原文" }));
+    expect(await screen.findByRole("heading", { name: "公历 1995-08-18 · 08:26" })).toBeTruthy();
+  });
   it("从指定命盘直接打开保存原文，并排除反馈和其他命盘", async () => {
     const first = await chart("自己的命盘"), other = await chart("其他命盘");
     const record = await researchRepository.createResearchNote({ caseId: first.caseRecord.id,

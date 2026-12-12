@@ -10,6 +10,8 @@ const monthGroups = [
 
 const source = { title: "读《三命通会》卷三〈论德秀〉", url: "https://www.shidianguji.com/book/SK1610/chapter/1kf5v6v49skkl" };
 
+export { monthGroups as dexiuMonthGroups, source as dexiuSource };
+
 export function readDexiuStar(month: PillarFact, pillar: PillarFact): NatalStarReading | undefined {
   const group = monthGroups.find(entry => [...entry.months].includes(month.branch));
   if (!group) return;

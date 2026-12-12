@@ -10,7 +10,8 @@ import {
   Settings,
   WifiOff
 } from "lucide-react";
-import { memo, type ReactNode, useEffect, useMemo, useRef } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ReadingSectionLinks, ReadingSiteContext, type ReadingDestination } from "./reading-site-navigation";
 import { CANDIDATE_SET_ROUTE, CASE_PROFILE_ROUTE, CASE_REVISE_ROUTE, CASE_REVISION_ROUTE, isCandidateReading } from "../lib/app-route-patterns";
 import { CURRENT_RELEASE_ENGINEERING_IDENTITY } from "../lib/current-release";
 import { useLocalAppSettings } from "../lib/local-app-settings";
@@ -153,7 +154,7 @@ function routeContextForLocation(pathname: string, search: string): RouteContext
   if (CASE_PROFILE_ROUTE.test(pathname)) return { group: "个人档案", label: "资料与保存报告" };
   if (pathname === "/reports") return { group: "命盘解读", label: "我的报告" };
   if (CANDIDATE_SET_ROUTE.test(pathname)) return isCandidateReading(search) ? { group: "档案", label: "出生时段资料" } : { group: "案例工作流", label: "未知时辰候选组" };
-  if (CASE_REVISE_ROUTE.test(pathname)) return { group: "案例工作流", label: "由历史修订派生新版" };
+  if (CASE_REVISE_ROUTE.test(pathname)) return { group: "案例工作流", label: "修改出生资料" };
   if (CASE_REVISION_ROUTE.test(pathname)) {
     if (parseChartRoute(search).view === "reading") return { group: "命盘解读", label: "本盘判断" };
     if (view === "overview") return { group: "案例工作流", label: "命盘概览" };
@@ -190,7 +191,7 @@ function Brand({ reading = false }: { reading?: boolean }) {
   );
 }
 
-function ReadingHeader({ pathname }: { pathname: string }) {
+function ReadingHeader({ pathname, readingHref }: { pathname: string; readingHref?: string }) {
   return <header className="reading-site-header" aria-label="哈基米八字">
     <div className="reading-site-header__inner">
       <AppLink href="/" className="reading-site-brand" aria-label="哈基米八字首页">
@@ -198,7 +199,8 @@ function ReadingHeader({ pathname }: { pathname: string }) {
       </AppLink>
       <nav aria-label="主导航">
         <AppLink href="/" aria-current={pathname === "/" ? "page" : undefined}>首页</AppLink>
-        <AppLink href="/new" aria-current={pathname === "/new" ? "page" : undefined}>填出生资料</AppLink>
+        {readingHref ? <ReadingSectionLinks key={readingHref} href={readingHref} here={pathname !== "/"} />
+          : <AppLink href="/new" aria-current={pathname === "/new" ? "page" : undefined}>填出生资料</AppLink>}
         <AppLink href="/reports" aria-current={pathname === "/reports" ? "page" : undefined}>我的报告</AppLink>
       </nav>
     </div>
@@ -427,6 +429,9 @@ type AppShellProps = {
 };
 
 export function AppShell({ pathname, search = "", children, onPreloadRoute }: AppShellProps) {
+  const [reading, register] = useState<ReadingDestination | null>(null);
+  const readingSite = useMemo(() => ({ pathname, search, register }), [pathname, search]);
+  const readingHref = reading?.owner === pathname + search ? reading.href : undefined;
   const releaseIdentity = CURRENT_RELEASE_ENGINEERING_IDENTITY;
   const online = useOnlineStatus();
   const { settings } = useLocalAppSettings();
@@ -526,7 +531,7 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {online ? "浏览器报告当前在线。" : "浏览器报告当前离线；部分联网功能不可用。"}
       </span>
-      {readingMode ? <ReadingHeader pathname={pathname} /> : <MemoizedDesktopSidebar pathname={pathname} context={routeContext} />}
+      {readingMode ? <ReadingHeader pathname={pathname} readingHref={readingHref} /> : <MemoizedDesktopSidebar pathname={pathname} context={routeContext} />}
       <MemoizedMobileTopBar pathname={pathname} context={routeContext} readingMode={readingMode} />
       <div className="app-column">
         {!online ? (
@@ -546,7 +551,7 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
           </nav>
         ) : null}
         <main ref={mainRef} className="app-main" id="main-content" tabIndex={-1} aria-label={`${routeContext.label}主要内容`}>
-          {children}
+          <ReadingSiteContext.Provider value={readingMode ? readingSite : null}>{children}</ReadingSiteContext.Provider>
         </main>
         {readingMode ? <footer className="reading-site-footer">
           <nav aria-label="其他页面">

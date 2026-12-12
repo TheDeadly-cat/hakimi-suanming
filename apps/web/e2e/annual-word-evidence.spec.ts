@@ -281,7 +281,7 @@ test("小林三段正文逐词定位，按返回或 Escape 回到点过的那一
   const work = paragraph(reading, "工作");
   const officers = work.getByRole("button", { name: "正官", exact: true });
   await expect(officers).toHaveCount(2);
-  // These two occurrences are adjacent in the first desktop line ("正官。正官…").
+  // Both words on the same line must return focus to the chosen occurrence.
   const firstTop = await officers.first().evaluate(el => el.getBoundingClientRect().top);
   const secondTop = await officers.nth(1).evaluate(el => el.getBoundingClientRect().top);
   expect(Math.abs(secondTop - firstTop)).toBeLessThan(5);

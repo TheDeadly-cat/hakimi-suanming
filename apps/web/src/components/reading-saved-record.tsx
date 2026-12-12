@@ -13,6 +13,7 @@ import { ReadingFeedbackReview, type AppendReadingReview } from "./reading-feedb
 import { PreparedFileDeliveryDialog, type PreparedFileArtifact } from "./prepared-file-delivery-dialog";
 import { ReadingReportText } from "./reading-report-text";
 import { ReadingSavedExplanation } from "./reading-saved-explanation";
+import { ReadingSavedPeriods } from "./reading-saved-periods";
 import { decodeScopedReadingReport, isScopedReadingReport, SCOPED_READING_REPORT_TAG, type ScopedReadingReport } from "../lib/scoped-reading-report";
 import { ReadingSavedScope } from "./reading-saved-scope";
 import { assertScopedReadingRecordBinding, listedScopedReadingTitle, scopedReadingTitle } from "../lib/scoped-reading-record";
@@ -134,6 +135,7 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
       onExportThread={(body) => setArtifact({ blob: new Blob([body], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-feedback-review-${record.id}.md`,
         title: "反馈与追加复核", description: "包含原反馈及按顺序追加的个人复核原文。", sharePolicy: "blocked_sensitive" })} /> : null}
     {open && mainRoute ? <ReadingSavedMainRoute report={mainRoute} exportActions={exportActions} /> : open && scoped ? <ReadingSavedScope report={scoped} exportActions={exportActions} /> : open && bundle ? <>
+      {explanation.index && <ReadingSavedPeriods key={recordIdentity} index={explanation.index} />}
       <ReadingReportText text={bundle.reading} />
       {explanation.error ? <p role="alert">{explanation.error}</p> : null}
       <details className="reading-saved-more"><summary>更多</summary>

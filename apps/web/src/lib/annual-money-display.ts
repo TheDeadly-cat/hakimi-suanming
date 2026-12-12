@@ -21,9 +21,37 @@ function incomeSentence(event: MoneyEvent, actor?: OutlookStemAction): string {
   return "有一笔钱可能在这段时间谈妥。";
 }
 
+/** A peer in the branch is a secondary consideration. The stem, when it
+ * indicates preparation costs, explains which expenses might be shared. */
+export function sharedExpense(actors: readonly OutlookStemAction[]) {
+  const peers = actors.filter(actor => actor.tenGod === "比肩" || actor.tenGod === "劫财");
+  const actor = peers.find(item => item.visibility === "visible") ?? peers[0];
+  if (!actor) return undefined;
+  const preparing = actors.find(item => item.visibility === "visible" && (item.tenGod === "正印" || item.tenGod === "偏印"));
+  if (actor.visibility === "main_hidden") {
+    if (actor.tenGod === "劫财") return {
+      actor, preparing, heading: preparing ? "合伙做事，前期的费用可能得先由一方垫付。" : "如果有共同开销，可能要先替别人垫一部分。",
+      detail: "比如一起做事，你先垫了材料费，结账时还要把这笔钱算回来。"
+    };
+    return {
+      actor, preparing, heading: preparing ? "如果要添置东西，和别人合用的那一份可能也要分摊。" : "有些费用可能需要和别人分摊。",
+      detail: "比如两个人共用一套工具，哪怕买的时候只有一人付款，最后也要看各自出了多少。"
+    };
+  }
+  if (actor.tenGod === "劫财") return {
+    actor, heading: "一起挣的钱，分到自己手里的可能比预想的少。",
+    detail: "一笔合作款即使如数到账，扣掉合伙人的那份，剩下的才是自己的收入。"
+  };
+  return {
+    actor, heading: "和人一起做事，自己多做的那部分，未必能多拿一份报酬。",
+    detail: "比如两个人原先约好平分，后来你多接了几件事，分账却还按原来的约定。"
+  };
+}
+
 function spendingSentence(event: MoneyEvent, actors: readonly OutlookStemAction[], supportOnly: boolean, mentionedDelay: boolean): string {
   const has = (...names: string[]) => actors.some(actor => names.includes(actor.tenGod));
-  if (has("比肩", "劫财")) return "跟人合伙做事，可能自己垫得多，最后分得少。";
+  const shared = sharedExpense(actors);
+  if (shared) return shared.heading;
   if (has("正财", "偏财")) return supportOnly
     ? "多接一件事，可能就得多备一笔钱。"
     : mentionedDelay ? "再碰上临时开销，手头就会紧些。" : "原本该收的钱可能晚到，要是又碰上临时开销，手头会紧些。";

@@ -41,6 +41,9 @@
 .report-library-entry time { flex: none; color: var(--library-secondary); font-size: .87rem; }
 .report-library-older > summary, .report-library-manage > summary { cursor: pointer; width: fit-content; padding-block: 12px; min-height: 44px; color: var(--library-secondary); }
 .report-library-manage { margin-top: 22px; }
+.report-birth-note { line-height: 1.8; padding-left: 14px; border-left: 3px solid var(--library-link); }
+.report-library-times .report-library-entry { flex-wrap: wrap; gap: 4px 16px; }
+.report-library-times .report-library-entry > span:last-child { color: var(--library-secondary); font-size: .93rem; }
 .report-library-manage :is(a, button) { margin-inline-end: 18px; }
 .report-library-reader { width: min(100%, 760px); }
 .reading-saved-article { margin-block: 22px 12px; }

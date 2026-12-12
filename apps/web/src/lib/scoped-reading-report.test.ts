@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import legacyScopedRecord from "../test/fixtures/scoped-reading-plain-012.json";
 import { calculateChart } from "@hakimi/bazi-core";
-import { storedRevisionRecordSchema } from "@hakimi/contracts";
+import { researchNoteRecordSchema, storedRevisionRecordSchema } from "@hakimi/contracts";
+import { findUnchangedSave } from "./reading-save-identity";
+import { LOCAL_READING_SNAPSHOT_TAG } from "./local-reading-record";
+import { scopedReadingTitleRefs } from "./scoped-reading-record";
 import { WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
 import { buildBaziPreliminaryAssessment } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
 import { buildBaziComprehensiveReading } from "../../../../packages/bazi-interpretation/src/comprehensive-reading";
@@ -74,6 +77,28 @@ async function resign(value: any): Promise<string> {
 }
 
 describe("current scoped reading selection and frozen presentation", () => {
+  it("reuses unchanged saved words across sessions, while rejecting damaged or changed records", async () => {
+    const current = await build();
+    const { caseId, revisionId } = current.source;
+    const refs = scopedReadingTitleRefs(current);
+    const note = researchNoteRecordSchema.parse({ ...legacyScopedRecord.record,
+      caseId, anchor: { kind: "revision", revisionId }, sourceRefs: refs, createdAt, updatedAt: createdAt,
+      body: await encodeScopedReadingReport(current) });
+    const repeat = async (index: ReadingExplanationIndex) => encodeScopedReadingReport(await buildScopedReadingReport({
+      index, query: { topic: "summary" }, reportId: crypto.randomUUID(), saveAttemptId: crypto.randomUUID(),
+      createdAt: "2026-12-10T12:00:00.000Z"
+    }));
+    const body = await repeat(fixture());
+    const match = (text: string) => findUnchangedSave([{ ...note, body: "bad" }, note], "scoped", text, caseId, revisionId, LOCAL_READING_SNAPSHOT_TAG, refs);
+    expect(await match(body)).toBe(note);
+    const fewerMonths = fixture();
+    fewerMonths.conclusions.pop();
+    expect(await match(await repeat(fewerMonths))).toBe(note);
+    const changed = fixture();
+    changed.conclusions[0]!.text += "这是新内容。";
+    expect(await match(await repeat(changed))).toBeUndefined();
+    expect(await findUnchangedSave([note], "scoped", body, caseId, crypto.randomUUID(), LOCAL_READING_SNAPSHOT_TAG, refs)).toBeUndefined();
+  });
   it("reopens a previous 0.1.4 wording alongside the new reader wording", async () => {
     const historical = structuredClone(await build());
     historical.source.presentationVersion = "hakimi.plain-summary/0.1.4";

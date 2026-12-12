@@ -1,9 +1,11 @@
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { RevisionRecord } from "@hakimi/contracts";
 import { natalPillarLine } from "../lib/natal-chart-pillars";
 import { describePeach, peachComparison, peachTiming, periodPeachSource } from "../lib/period-peach";
 import type { RelationshipYearReading } from "../lib/reading-relationship-year";
+import { MonthWords } from "./reading-month-words";
+import { ReadingTransitChart } from "./reading-transit-chart";
 import "./reading-relationship-period.css";
 
 type Month = RelationshipYearReading["months"][number];
@@ -44,10 +46,11 @@ export function ReadingPeachMonths({ reading, revision, startInstant, endExclusi
   const months = reading.months.filter(month => chart.targets.includes(month.ganZhi[1] ?? "")
     && month.periods.some(part => overlaps(part, { startInstant, endExclusiveInstant })));
   if (!months.length) return null;
-  return <p className="reading-peach-months">{chart.birth}。按月份查，能见到{months.map((month, i) =>
+  const yearHit = describePeach(chart, "流年", reading.ganZhi);
+  return <p className="reading-peach-months">{chart.birth}。{yearHit && yearHit.summary}{months.map((month, i) =>
     <Fragment key={month.id}>{i > 0 && "和"}<button type="button" onClick={() => onOpenMonth(month.id)}>
       {month.label}的桃花
-    </button></Fragment>)}。</p>;
+    </button></Fragment>)}每年都能查到。桃花说的是人缘，感情有没有变化，还要看这个月和出生盘有什么关系。</p>;
 }
 
 export function ReadingRelationshipPeriod({ reading, startInstant, endExclusiveInstant, onOpenMonth }: PeriodProps) {
@@ -84,19 +87,12 @@ interface MonthProps {
   revision: RevisionRecord;
   originStart?: string;
   onReturn: () => void;
+  children?: ReactNode;
 }
 
-function MonthWords({ period }: { period: Month["periods"][number] }) {
-  return <>
-    {period.personal && <p className="reading-period-note">这段采用了保存的个人原文。</p>}
-    <p className="reading-month-meaning">{period.text}</p>
-    {period.support?.map(reason => <p key={reason}>{reason}</p>)}
-    <p>{period.basis}</p>
-  </>;
-}
-
-export function ReadingRelationshipMonth({ reading, monthId, revision, originStart, onReturn }: MonthProps) {
+export function ReadingRelationshipMonth({ reading, monthId, revision, originStart, onReturn, children }: MonthProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const [showChart, setShowChart] = useState(false);
   const month = reading.months.find(item => item.id === monthId);
   useLayoutEffect(() => {
     if (!month) return;
@@ -138,18 +134,21 @@ export function ReadingRelationshipMonth({ reading, monthId, revision, originSta
       </Fragment>)}</p>
     {monthHit && comparison}
     {monthHit && <h4>这个月的感情解读</h4>}
-    {sameText && <MonthWords period={first} />}
+    {sameText && <MonthWords key={month.id} revision={revision} reading={reading} month={month}
+      period={month.periods.find(part => part.startInstant === originStart) ?? first} />}
     {!sameText && (month.periods.length > 1 || (first && !coversMonth)) && <div className="reading-month-segments">{month.periods.map((part, i) =>
       <section key={part.startInstant}>
         <h4>{!coversMonth
           ? <><time dateTime={part.startInstant}>{wallTime(part.startInstant)}</time> 起至 <time dateTime={part.endExclusiveInstant}>{wallTime(part.endExclusiveInstant)}</time> 前，</>
           : i === 0 ? "月初" : <><time dateTime={part.startInstant}>{wallTime(part.startInstant)}</time> 起</>}
           {part.dayunGanZhi ? `走${part.dayunGanZhi}大运` : "还没有大运覆盖"}</h4>
-        <MonthWords period={part} />
+        <MonthWords revision={revision} reading={reading} month={month} period={part} />
       </section>)}</div>}
     {month.gap && <p className="reading-period-note">{month.gap}</p>}
-    <details>
+    {children}
+    <details onToggle={event => setShowChart(event.currentTarget.open)}>
       <summary>对照出生盘和这段年月</summary>
+      {showChart && <ReadingTransitChart revision={revision} year={reading.ganZhi} month={month.ganZhi} luck={yearLuck} />}
       {!monthHit && comparison}
       <p>{natalPillarLine(revision)}</p>
       <p>按日干{revision.facts.pillars.day.stem}对照，流年{reading.ganZhi}的天干{reading.ganZhi[0]}是{reading.stemTenGod}，
@@ -161,7 +160,7 @@ export function ReadingRelationshipMonth({ reading, monthId, revision, originSta
   </section>;
 }
 
-interface PeachTableProps {
+export interface PeachTableProps {
   chart: NonNullable<ReturnType<typeof peachComparison>>;
   year: string;
   month: string;
@@ -169,7 +168,7 @@ interface PeachTableProps {
   originStart?: string;
 }
 
-function PeachTable({ chart, year, month, luck, originStart }: PeachTableProps) {
+export function PeachTable({ chart, year, month, luck, originStart }: PeachTableProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const reason = useRef<HTMLParagraphElement>(null);
   const columns = [
@@ -216,6 +215,6 @@ function PeachTable({ chart, year, month, luck, originStart }: PeachTableProps) 
       {chart.explanation}
       {monthHit && peachTiming(chart, year, luck.map(period => period.ganZhi))}
     </p>
-    <p>桃花是传统上谈人缘的说法。<a href={periodPeachSource.url} target="_blank" rel="noreferrer">{periodPeachSource.label}</a></p>
+    <p>桃花是传统上谈人缘的说法。{monthHit && `每年到这个节气，月支都是${month[1]}。只凭这个字，不能断定哪一年会遇到喜欢的人。`}<a href={periodPeachSource.url} target="_blank" rel="noreferrer">{periodPeachSource.label}</a></p>
   </section>;
 }

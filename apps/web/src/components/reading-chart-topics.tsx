@@ -6,6 +6,7 @@ import { ReadingChartImage } from "./reading-chart-image";
 import { ReadingPillarReferences } from "./reading-pillar-references";
 import { natalStarsScope, readNatalPillarStars, type NatalStarLocation } from "../lib/natal-pillar-stars";
 import { readPillarNayin } from "../lib/pillar-nayin";
+import { buildTenGodChartReading } from "../lib/ten-god-chart-reading";
 import "./reading-chart-topics.css";
 
 const RelationshipStars = lazy(() => import("./reading-relationship-stars").then(module => ({ default: module.ReadingRelationshipStars })));
@@ -66,11 +67,14 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
   const id = useId();
   const [open, setOpen] = useState<string | null>(sample === "day-stars" ? "stars" : null);
   const [initialPosition, setInitialPosition] = useState<Pillar["name"]>();
+  const [initialHidden, setInitialHidden] = useState<number>();
   const tenGodEntry = useRef<{ trigger: string; previousTopic: string | null } | null>(null);
   const showingGods = open === "gods";
-  function openGods(position?: Pillar["name"]) {
-    tenGodEntry.current = { trigger: position ? `${id}-${position}-stem` : `${id}-gods-button`, previousTopic: open };
+  function openGods(position?: Pillar["name"], hiddenIndex?: number) {
+    tenGodEntry.current = { trigger: hiddenIndex !== undefined ? `${id}-${position}-hidden-${hiddenIndex}`
+      : position ? `${id}-${position}-stem` : `${id}-gods-button`, previousTopic: open };
     setInitialPosition(position);
+    setInitialHidden(hiddenIndex);
     setOpen("gods");
   }
   const closeGods = () => setOpen(tenGodEntry.current?.previousTopic ?? null);
@@ -82,12 +86,22 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
   }), [revision]);
   const day = revision.facts.pillars.day;
   const [entryKey, navigation, previousKey] = open?.split("/") ?? [];
+  const selectedBranch = pillars.find(p => entryKey === (p.name === "day" ? "day-palace" : p.name + "-branch"));
+  const branchWords = useMemo(() => {
+    if (!selectedBranch) return null;
+    try { return buildTenGodChartReading(revision, guidance).pillars.find(p => p.position === selectedBranch.name); }
+    catch { return null; }
+  }, [selectedBranch, revision, guidance]);
   const terms = pillars.flatMap(pillar => pillar.terms);
   const previousTerm = navigation === "from" ? terms.find(item => item.key === previousKey) : undefined;
   const star = open === "day-palace" ? {
     key: open, title: `${day.branch}是这张盘的夫妻宫`,
     traces: [{ basis: `看日柱${day.ganZhi}。上面的“${day.stem}”是日干，下面的“${day.branch}”是日支，夫妻宫就在这里。`, location: null, source: null }],
     meaning: "传统上，看两个人怎样相处会看这个位置。要看某一年感情有没有变化，再把那一年的地支和它对照。", example: ""
+  } : selectedBranch ? {
+    key: selectedBranch.name + "-branch", title: `${selectedBranch.label}${selectedBranch.ganZhi}下面的“${selectedBranch.branch}”`,
+    traces: [{ basis: `这是${selectedBranch.label}的地支。${selectedBranch.name === "month" ? "出生月份的地支也叫月令。" : ""}`, location: null, source: null }],
+    meaning: "", example: ""
   } : terms.find(item => item.key === entryKey);
   const voidEntry = star && "voidPillar" in star && star.voidPillar ? star : null;
   const voidCell = voidEntry ? `references/${voidEntry.voidPillar}/voidHit` : null;
@@ -140,7 +154,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
         onClick={() => showingGods ? closeGods() : openGods()}>{showingGods ? "返回出生盘" : "本盘的十神"}</button>
     </div>
     <div id={`${id}-gods`} hidden={!showingGods}>{showingGods && <Suspense fallback={<p role="status">正在打开十神…</p>}>
-      <TenGods revision={revision} guidance={guidance} initialPosition={initialPosition} onClose={closeGods} />
+      <TenGods revision={revision} guidance={guidance} initialPosition={initialPosition} initialHidden={initialHidden} onClose={closeGods} />
       {canSave && <a className="reading-chart-example-link" href="#reading-complete-save">去保存完整报告</a>}
     </Suspense>}</div>
     {!showingGods && <>
@@ -153,7 +167,10 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
         }} palaceButton={pillar.name === "day" ? {
           id: `${id}-day-palace`, "aria-label": `日柱${day.ganZhi}的${day.branch}，查看夫妻宫`,
           "aria-controls": `${id}-star-reading`, "aria-expanded": open === "day-palace", onClick: () => choose("day-palace")
-        } : undefined} />
+        } : {
+          id: `${id}-${pillar.name}-branch`, "aria-label": `${pillar.label}${pillar.ganZhi}的${pillar.branch}，查看藏干`,
+          "aria-controls": `${id}-star-reading`, "aria-expanded": open === pillar.name + "-branch", onClick: () => choose(pillar.name + "-branch")
+        }} />
         {pillar.terms.map(item => {
           const nayin = item.key.endsWith("-nayin") ? item.name.slice(2) : null;
           const fromNayin = nayin && locations.some(location =>
@@ -180,6 +197,12 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
           {!sharedSource && trace.source && <a className="reading-chart-example-link" href={trace.source.url} target="_blank" rel="noreferrer">{trace.source.title}</a>}
         </div>)}
         {star.meaning && <p>{star.meaning}</p>}{star.example && <p>{star.example}</p>}
+        {branchWords && !!branchWords.hidden.length && <p className="reading-branch-hidden">
+          {branchWords.branch}里藏着{branchWords.hidden.map((spot, i) => <span key={spot.key}>
+            {i > 0 && "、"}<button type="button" id={`${id}-${branchWords.position}-hidden-${i}`}
+              className="reading-evidence-word" onClick={() => openGods(branchWords.position, i)}>{spot.stem}（{spot.name}）</button>
+          </span>)}。排在第一位的{branchWords.hidden[0]!.stem}叫本气。点字就能看它和日主{day.stem}的关系。
+        </p>}
         {sharedSource && <a className="reading-chart-example-link" href={sharedSource.url} target="_blank" rel="noreferrer">{sharedSource.title}</a>}
         <button className="reading-pillar-stars__close" type="button" onClick={closeStar}>{previousTerm ? `回到${previousTerm.title}` : "收起讲解"}</button>
       </>}

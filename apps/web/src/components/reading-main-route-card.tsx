@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import type { MainRouteDomainNote, MainRouteReading, MainRouteRange, MainRouteStage } from "../lib/main-route-reading";
 import { AppLink } from "../lib/router";
@@ -7,10 +7,14 @@ import { ReadingYearPicker } from "./reading-year-picker";
 import { ReadingAnnualDomainBasis } from "./reading-annual-basis";
 import { groupReadingStages } from "../lib/reading-stage-groups";
 import { readAnnualLifeHeading, type ReadingExplanationIndex } from "../lib/reading-explanation-index";
+import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
+import { comparisonYears } from "../lib/reading-year-comparison";
+import { ReadingYearComparison } from "./reading-year-comparison";
 import "./reading-main-route-card.css";
 
 interface Props {
   model: MainRouteReading; caseName: string; range: MainRouteRange; years: number[]; index?: ReadingExplanationIndex;
+  annual?: LocalAnnualOutlook | null;
   children?: ReactNode; moreReadings?: ReactNode;
   birthChartId?: string;
   editHref?: string;
@@ -25,8 +29,10 @@ interface Props {
 const date = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 10);
 const time = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
-export function ReadingMainRouteCard({ model, caseName, range, years, index, children, moreReadings, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
+export function ReadingMainRouteCard({ model, caseName, range, years, index, annual, children, moreReadings, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
   const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const readings = useMemo(() => comparisonYears(model, annual, index), [model, annual, index]);
   const [expanded, setExpanded] = useState(false);
   const gaps = model.gaps.filter(gap => gap.kind !== "missing_background");
   const pieces = [
@@ -43,6 +49,8 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, chi
   const domains = new Map(model.domainNotes.filter(note => note.target.year === model.primaryYear).map(note => [note.domain, note.domainLabel]));
   const annualRows = range === "year" && model.status === "ready" && model.summary.length === annualDomains.length
     && model.summary.every(line => line.indexOf("：") > 0) ? model.summary : null;
+  const birthdayName = annualRows && /^我的命盘 · \d{4}-\d\d-\d\d$/u.test(caseName);
+  const annualTitle = birthdayName ? `我的${model.primaryYear}年` : caseName ? `${caseName}的${model.primaryYear}年` : `${model.primaryYear}年的解读`;
   const turnDate = model.nextTurningPoint ? date(model.nextTurningPoint.atInstant) : null;
   const distinctMeaning = (stage: MainRouteStage, other: MainRouteStage) => {
     const notesFor = (value: MainRouteStage) => model.domainNotes.filter(note => value.yearLinks.some(link =>
@@ -93,12 +101,22 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, chi
       <details><summary>展示版本</summary><p>{model.version}</p><p>{model.sourceVersions.join("、")}</p></details>
     </details></>;
   return <section className="reading-main-route" aria-labelledby={`${id}-heading`} data-main-route-version={model.version} data-range={range}>
+    {birthdayName && <p className="reading-main-route-note">{caseName}</p>}
     {!annualRows && <p className="reading-main-route-identity"><strong>{caseName || "当前档案"}</strong><span>{model.range.label}</span></p>}
     <div className="reading-main-route-heading">
-      <h2 id={`${id}-heading`} className={annualRows ? "reading-main-route-identity" : undefined}>{needsInput ? "这份资料还不能确定一条走势" : annualRows ? (caseName ? `${caseName}的${model.primaryYear}年` : `${model.primaryYear}年的解读`) : model.status === "ready" && opening ? opening : model.headline}</h2>
+      <h2 ref={heading} tabIndex={-1} id={`${id}-heading`} className={annualRows ? "reading-main-route-identity" : undefined}>{needsInput ? "这份资料还不能确定一条走势" : annualRows ? annualTitle : model.status === "ready" && opening ? opening : model.headline}</h2>
       {range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" compact={Boolean(annualRows)} canLoadYear={canLoadYear}
         onChange={year => { if (year !== undefined) onYearChange(year); }} />}
     </div>
+    {index && model.primaryYear !== null && readings.length > 0 && <ReadingYearComparison
+      key={`${model.sourceBinding.revisionId}/${model.selectedBranchId}/${range}/${model.primaryYear}`}
+      years={readings} year={model.primaryYear} index={index} singleYear={range === "year"}
+      onReadYear={year => {
+        if (range !== "year") { onOpenYear(year); return; }
+        onYearChange(year);
+        heading.current?.focus({ preventScroll: true });
+        heading.current?.scrollIntoView?.({ block: "start" });
+      }} />}
     {birthChartId && range === "year" && <a className="reading-jump-to-pillars" href={`#${birthChartId}`}>看出生盘，查十神和神煞 ↓</a>}
     <div className="reading-main-route-summary">
       {annualRows ? <div className="reading-annual-domains">{annualRows.map((line, n) => {
@@ -128,16 +146,23 @@ export function ReadingMainRouteCard({ model, caseName, range, years, index, chi
     </nav> : null}
     {children}
     {(!annualRows || gaps.length > 0) && pieces.length ? <>
-      <ol className="reading-main-route-stages" aria-label="按实际时间排列的阶段与缺口">
+      <ol className="reading-main-route-stages reading-stage-timeline" aria-label="按实际时间排列的阶段与缺口">
         {shown.map((piece, n) => {
           const neighbor = "stage" in piece && [pieces[n - 1], pieces[n + 1]].find(item => item && "stage" in item && item.stage.caption === piece.stage.caption);
           const explanation = "stage" in piece && neighbor && "stage" in neighbor ? distinctMeaning(piece.stage, neighbor.stage) : null;
+          const stageReadings = "stage" in piece ? readings.flatMap(y => y.segments.filter(s =>
+            piece.stages.some(stage => stage.yearLinks.some(link => link.year === y.year && link.startInstant === s.start && link.endExclusiveInstant === s.end)))) : [];
+          const luck = [...new Set(stageReadings.flatMap(s => s.luck ? [s.luck] : []))];
+          const examples = annualDomains.flatMap(domain => {
+            const first = stageReadings[0]?.passages[domain];
+            return first && stageReadings.every(s => s.passages[domain]?.heading === first.heading) ? [first.heading] : [];
+          });
           return <li key={piece.key} data-state={"stage" in piece ? piece.stage.state : "gap"}>
           {"stage" in piece ? <button type="button" onClick={() => onOpenPeriods(`${date(piece.at)}至${date(piece.end)}前 · ${piece.stage.caption}`, piece.stages.flatMap(stage => stage.yearLinks))}>
             <span>{date(piece.at)}—{date(piece.end)}前</span>
-            <strong>{piece.stage.caption}</strong>
-            {explanation && <span>{explanation}</span>}
-            <small>查看这一阶段</small>
+            <strong>{piece.stage.caption}{luck.length > 0 && ` · ${luck.join("、")}大运`}</strong>
+            {(explanation || examples[0]) && <span className="reading-stage-example">{explanation || examples[0]}</span>}
+            <small>查看这一阶段{piece.stage.startYear !== piece.stages.at(-1)!.endYear ? `的逐年解读` : `的 ${piece.stage.startYear} 年解读`} →</small>
           </button> : <div><span>{piece.gap.year}年</span><strong>结果缺口</strong><small>{piece.gap.message}</small></div>}
         </li>; })}
       </ol>

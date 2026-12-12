@@ -34,6 +34,8 @@ describe("个人档案", () => {
     expect(screen.getByRole("link", { name: "返回档案列表" }).getAttribute("href")).toBe("/reports");
     expect(screen.getByRole("link", { name: "全部资料管理" }).getAttribute("href")).toBe("/cases");
     expect(screen.getByRole("link", { name: "继续当前阅读" }).getAttribute("href")).toBe(`/cases/${first.caseRecord.id}/revisions/${updated.caseRecord.latestRevisionId}`);
+    expect(screen.getByRole("link", { name: "修改出生资料" }).getAttribute("href")).toBe(`/cases/${first.caseRecord.id}/revisions/${updated.caseRecord.latestRevisionId}/revise`);
+    expect(screen.getByText("精确到分钟")).toBeTruthy();
     expect(screen.getByRole("link", { name: "按第 1 次资料阅读" }).getAttribute("href")).toContain(first.caseRecord.latestRevisionId);
     expect(screen.getByRole("link", { name: "按第 2 次资料阅读" }).getAttribute("href")).toContain(updated.caseRecord.latestRevisionId);
     expect(screen.getByText("北京")).toBeTruthy();

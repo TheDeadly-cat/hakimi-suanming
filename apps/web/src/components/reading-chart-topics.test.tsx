@@ -20,6 +20,26 @@ async function fixture(date: string, time: string = exampleBirthInput.time) {
 }
 
 describe("出生时的命盘", () => {
+  it("opens the hidden stem at its actual branch and returns to the exact word", async () => {
+    render(<ReadingChartTopics revision={await fixture("1995-08-18")} sample="intro" />);
+    for (const [entry, stem] of [["年柱乙亥的亥", "甲（正财）"], ["月柱甲申的申", "庚（劫财）"], ["时柱壬辰的辰", "乙（偏财）"]] as const) {
+      const branch = screen.getByRole("button", { name: entry + "，查看藏干" });
+      fireEvent.click(branch);
+      const word = screen.getByRole("button", { name: stem });
+      fireEvent.click(word);
+      const hidden = await screen.findByRole("button", { name: new RegExp(entry.slice(0,2) + ".中第.个藏干" + stem[0]) });
+      expect(hidden.getAttribute("aria-expanded")).toBe("true");
+      expect(document.querySelector(".ten-god-selected")?.textContent).toContain(
+        stem[0] === "庚" ? "没有透出" : stem[0] === "甲" ? "月柱天干也写着“甲”" : "年柱天干也写着“乙”"
+      );
+      fireEvent.click(screen.getByRole("button", { name: "返回出生盘" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: stem }));
+      await userEvent.keyboard("{Escape}");
+      const restored = screen.getByRole("button", { name: entry + "，查看藏干" });
+      expect(restored.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(restored);
+    }
+  });
   it("六十柱各自对应一段纳音讲解", () => {
     for (const ganZhi of LunarUtil.JIA_ZI) expect(readPillarNayin(ganZhi, LunarUtil.NAYIN[ganZhi]!)?.text).toContain(ganZhi);
     expect(readPillarNayin("辛巳", "海中金")).toBeNull();

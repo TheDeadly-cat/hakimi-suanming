@@ -574,6 +574,11 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       }
       const source = { caseRecord: bundle.caseRecord, revision };
       const nextForm = formStateFromRevision(source);
+      // Older records use a generated name even after a birthday was corrected.
+      // A blank nickname follows the date. Anything else stays editable as entered.
+      if (simple && bundle.revisions.some(item => nextForm.alias === `我的命盘 · ${item.input.date}`)) {
+        nextForm.alias = "";
+      }
       setRevisionSource(source);
       setForm(nextForm);
       setStep(initialStep);
@@ -589,7 +594,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       if (active) setSourceLoading(false);
     });
     return () => { active = false; };
-  }, [props.caseId, props.revisionId, revisionMode, sourceRetryVersion]);
+  }, [props.caseId, props.revisionId, revisionMode, sourceRetryVersion, initialStep, simple]);
 
   useEffect(() => {
     if (revisionMode) {
@@ -666,6 +671,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       ? "固定演示输入"
       : "新建本地案例";
   const candidateTime = form.timePrecision === "hour_range" || form.timePrecision === "unknown_hour";
+  const displayName = form.alias.trim() || `我的命盘 · ${form.date}`;
   const rangeLabel = form.reportedTimeWindow ? formatReportedWindow(form.reportedTimeWindow) : "";
   const region = form.region ?? (form.timeZone === "Asia/Shanghai" ? "CN" : "");
   const timeZones = useMemo(() => {
@@ -915,14 +921,17 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     }
     if (validationStep === 2) {
       if (!calendarPreview) {
-        setError("当前历法日期尚未完成可复算解析，请返回出生资料检查日期与闰月标记。");
+        setError(simple ? "请核对生日。选了农历的话，也请确认是不是闰月。" : "当前历法日期尚未完成可复算解析，请返回出生资料检查日期与闰月标记。");
         setValidationField(null);
         stageHeadingRef.current?.focus();
         return false;
       }
       const hasExactTime = form.timePrecision === "exact_minute" || form.timePrecision === "exact_second";
       if (hasExactTime && (!timePreview || timePreview.normalizationStatus !== "instant_resolved")) {
-        setError("当前民用时间尚未解析为唯一 UTC 瞬时点；请明确处理 DST 重叠或空档后再进入生成步骤。");
+        setError(!simple ? "当前民用时间尚未解析为唯一 UTC 瞬时点；请明确处理 DST 重叠或空档后再进入生成步骤。"
+          : timePreview && timePreview.timeZoneResolution.kind !== "unique"
+            ? "出生地当天调过钟，请先在出生时间下方确认采用哪一个时刻。"
+            : "请核对出生日期、时间和出生地时区。");
         setValidationField(null);
         stageHeadingRef.current?.focus();
         return false;
@@ -1059,6 +1068,10 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         if (!currentSourceRevision || !sameRevisionBinding(currentSourceRevision, revisionSource.revision)) {
           throw new Error("历史 Revision 与当前 Case 的关联已失效，未写入新修订。");
         }
+        const original = revisionSource.caseRecord;
+        if (simple && (currentBundle.caseRecord.latestRevisionId !== original.latestRevisionId || currentBundle.caseRecord.alias !== original.alias)) {
+          throw new Error("这份资料刚刚有了变化，请重新打开档案后再修改。");
+        }
         commitAttempt = {
           kind: "revision",
           href: "/cases",
@@ -1066,7 +1079,9 @@ export function NewChartPage(props: NewChartPageProps = {}) {
           reference: `Case ${props.caseId} · expected resultHash ${calculated.manifest.resultHash}`
         };
         mutationInvoked = true;
-        const bundle = await caseRepository.addRevision(props.caseId, calculated);
+        const bundle = simple ? await caseRepository.addRevision(props.caseId, calculated, {
+          alias: displayName, expectedAlias: original.alias, expectedLatestRevisionId: original.latestRevisionId
+        }) : await caseRepository.addRevision(props.caseId, calculated);
         writeCommittedRef.current = true;
         setWriteCommitted(true);
         committedReceipt = {
@@ -1076,7 +1091,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
           reference: `Case ${bundle.caseRecord.id} · latestRevisionId ${bundle.caseRecord.latestRevisionId}`
         };
         const revision = bundle.revisions.find((item) => item.id === bundle.caseRecord.latestRevisionId);
-        if (!revision || revision.manifest.resultHash !== calculated.manifest.resultHash || revision.manifest.ruleProfileDigest !== calculated.manifest.ruleProfileDigest) {
+        if (!revision || (simple && bundle.caseRecord.alias !== displayName) || revision.manifest.resultHash !== calculated.manifest.resultHash || revision.manifest.ruleProfileDigest !== calculated.manifest.ruleProfileDigest) {
           throw new Error("新修订写入调用已经返回，但返回 Bundle 无法证明 latestRevisionId 精确指向本次结果。");
         }
         navigate(`/cases/${encodeURIComponent(bundle.caseRecord.id)}/revisions/${encodeURIComponent(revision.id)}`);
@@ -1090,7 +1105,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       };
       mutationInvoked = true;
       const bundle = await caseRepository.createCase({
-        alias: form.alias.trim() || `我的命盘 · ${form.date}`,
+        alias: displayName,
         tags: parsedTags,
         notes: "",
         calculated
@@ -1149,7 +1164,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     try {
       mutationInvoked = true;
       const request = {
-        alias: form.alias.trim() || `我的命盘 · ${form.date}`,
+        alias: displayName,
         tags: parsedTags,
         notes: "",
         candidateSet: candidateResult
@@ -1237,9 +1252,11 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         <section className="wizard-bootstrap-gate" data-state="loading" role="status" aria-live="polite">
           <LoaderCircle className="spin" aria-hidden="true" />
           <div>
-            <p className="eyebrow">Revision source preflight</p>
-            <h1>正在核对历史修订来源</h1>
-            <p>读取 Case、Revision 及其不可变关联；验证完成前不会显示派生表单或生成新修订。</p>
+            {simple ? <h1>正在打开出生资料…</h1> : <>
+              <p className="eyebrow">Revision source preflight</p>
+              <h1>正在核对历史修订来源</h1>
+              <p>读取 Case、Revision 及其不可变关联；验证完成前不会显示派生表单或生成新修订。</p>
+            </>}
           </div>
         </section>
       </div>
@@ -1254,12 +1271,18 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         <section className="wizard-bootstrap-gate" data-state="error" role="alert">
           <History aria-hidden="true" />
           <div>
-            <p className="eyebrow">Revision source unavailable</p>
-            <h1>无法派生历史修订</h1>
-            <p>{safeVisibleText(sourceError, "历史修订来源不可用。", 800)} 未读取到可信来源前，不会显示近似表单或创建新 Revision。</p>
+            {simple ? <>
+              <h1>暂时打不开这份出生资料</h1>
+              <p>原来的资料没有改动。请重新打开，或到我的报告里查找。</p>
+              <details><summary>查看原因</summary>{safeVisibleText(sourceError, "暂时无法核对原资料。", 800)}</details>
+            </> : <>
+              <p className="eyebrow">Revision source unavailable</p>
+              <h1>无法派生历史修订</h1>
+              <p>{safeVisibleText(sourceError, "历史修订来源不可用。", 800)} 未读取到可信来源前，不会显示近似表单或创建新 Revision。</p>
+            </>}
             <div className="button-row">
-              <button type="button" className="primary-action" onClick={retryRevisionSource}><RotateCcw aria-hidden="true" />重新核对来源</button>
-              <AppLink href="/cases" className="secondary-action"><ArrowLeft aria-hidden="true" />返回案例库</AppLink>
+              <button type="button" className="primary-action" onClick={retryRevisionSource}><RotateCcw aria-hidden="true" />{simple ? "重新打开" : "重新核对来源"}</button>
+              <AppLink href={simple ? "/reports" : "/cases"} className="secondary-action"><ArrowLeft aria-hidden="true" />{simple ? "返回我的报告" : "返回案例库"}</AppLink>
             </div>
           </div>
         </section>
@@ -1386,7 +1409,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       data-time-precision={form.timePrecision}
       data-workflow-mode={revisionMode ? "revision" : "new"}
     >
-      {(!simple || revisionMode) && <PageHeading
+      {!simple && <PageHeading
         eyebrow={revisionMode ? "Revise historical chart" : "New chart"}
         title={revisionMode ? "由历史修订派生新版" : "新建排盘"}
         description={revisionMode
@@ -1402,7 +1425,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
         </div>
       ) : null}
 
-      {revisionMode ? <div className="info-panel" role="status"><History aria-hidden="true" /><p><strong>{safeVisibleText(revisionSource!.caseRecord.alias, "未命名案例", 120)} · 来源 R{revisionSource!.revision.revisionNumber}</strong> 案例元数据保持只读；只有下方出生输入与规则会进入新修订。</p></div> : null}
+      {!simple && revisionMode ? <div className="info-panel" role="status"><History aria-hidden="true" /><p><strong>{safeVisibleText(revisionSource!.caseRecord.alias, "未命名案例", 120)} · 来源 R{revisionSource!.revision.revisionNumber}</strong> 案例元数据保持只读；只有下方出生输入与规则会进入新修订。</p></div> : null}
       {!revisionMode && rulePackLoading ? <div className="info-panel" role="status"><LoaderCircle aria-hidden="true" /><p><strong>{simple ? "正在准备排盘" : "正在核对活动规则包"}</strong> {simple ? "可以先填出生资料。" : "最终生成前会再次读取并执行完整性校验；当前可先填写资料。"}</p></div> : null}
       {!revisionMode && rulePackContext?.source === "installed" ? <div className="info-panel" role="status"><ShieldCheck aria-hidden="true" /><p><strong>活动规则包：{safeVisibleText(rulePackContext.title, "未命名规则包", 160)}</strong> 本次按精确 profile 与包摘要计算；包内审核属于作者自述，本机激活不等于来源认证。摘要 {shortHash(rulePackContext.packDigest)}。</p></div> : null}
 
@@ -1473,7 +1496,9 @@ export function NewChartPage(props: NewChartPageProps = {}) {
               <div className="section-intro">
                 {simple ? <h1 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>{useDemo ? "新建排盘" : revisionMode ? "修改出生资料" : "你的出生资料"}</h1>
                   : <><p className="eyebrow">步骤 2 / 4</p><h2 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>录入出生资料</h2></>}
-                <p>{simple ? "填好生日和出生地，就可以看自己的解读。" : "时间按出生地当时的钟表填。记不清几点，可以选大概时段，也可以选“不知道”。"}</p>
+                <p>{simple ? revisionMode ? "可以修改称呼、生日和出生地点。原来的出生记录和已保存的解读都会保留。" : "填好生日和出生地，就可以看自己的解读。" : "时间按出生地当时的钟表填。记不清几点，可以选大概时段，也可以选“不知道”。"}</p>
+                {simple && revisionSource && revisionSource.revision.id !== revisionSource.caseRecord.latestRevisionId &&
+                  <p>你打开的是较早的出生记录。保存后，这次填写的资料会用于以后的解读。</p>}
               </div>
               {!revisionMode && <ReverseBirthLookup timeZone={form.timeZone}
                 zoneLabel={timeZones.get(form.timeZone) ?? form.timeZone} profile={activeRule}
@@ -1517,8 +1542,8 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 {simple && (
                   <div className="field">
                     <label htmlFor="reading-case-alias">怎么称呼你（可选）</label>
-                    <input id="reading-case-alias" ref={aliasInputRef} value={form.alias} onChange={(event) => update("alias", event.target.value)} placeholder="例如：小陆" autoComplete="off" maxLength={MAX_ALIAS_CHARACTERS} disabled={revisionMode} aria-invalid={validationField === "alias" || undefined} aria-describedby={describedBy("case-alias-help", "alias")} />
-                    <span className="wizard-field-support"><small id="case-alias-help">{revisionMode ? "案例元数据只读；请回到案例库单独修改。" : "留空时，用生日作为名字。"}</small><small hidden={form.alias.length < MAX_ALIAS_CHARACTERS - 10} className="wizard-field-counter" aria-label={`已输入 ${form.alias.length} 个字符，上限 ${MAX_ALIAS_CHARACTERS} 个`}>{form.alias.length}/{MAX_ALIAS_CHARACTERS}</small></span>
+                    <input id="reading-case-alias" ref={aliasInputRef} value={form.alias} onChange={(event) => update("alias", event.target.value)} placeholder="例如：小陆" autoComplete="off" maxLength={MAX_ALIAS_CHARACTERS} aria-invalid={validationField === "alias" || undefined} aria-describedby={describedBy("case-alias-help", "alias")} />
+                    <span className="wizard-field-support"><small id="case-alias-help">留空时，用生日作为名字。</small><small hidden={form.alias.length < MAX_ALIAS_CHARACTERS - 10} className="wizard-field-counter" aria-label={`已输入 ${form.alias.length} 个字符，上限 ${MAX_ALIAS_CHARACTERS} 个`}>{form.alias.length}/{MAX_ALIAS_CHARACTERS}</small></span>
                   </div>
                 )}
                 {!simple && <label className="field"><span>地点标签</span><span className="input-with-icon"><MapPin aria-hidden="true" /><input ref={locationLabelInputRef} value={form.locationLabel} onChange={(event) => { if (form.cityId) update("cityId", ""); update("locationLabel", event.target.value); }} placeholder="例如：北京；可留空" autoComplete="off" maxLength={MAX_LOCATION_LABEL_CHARACTERS} aria-invalid={validationField === "locationLabel" || undefined} aria-describedby={describedBy("birth-location-help", "locationLabel")} /></span><small id="birth-location-help">{form.cityId ? "已选择城市；可保留上方名称。" : "手填地名后，请在上方选好当地时间。"}</small></label>}
@@ -1631,6 +1656,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
               <div className="section-intro">
                 {simple ? <><h1 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>核对出生资料</h1>
                   <p className="birth-review-summary">{birthSummary}</p>
+                  {revisionSource && <p>保存后请在「我的报告」里找「{safeVisibleText(displayName, "我的命盘", 80)}」。原来的报告仍可查看。</p>}
                   {form.paperChart && <p>纸盘上的四柱为「{form.paperChart.pillars}」。{form.paperChart.partial && partialPaperChartMessage}</p>}
                   {form.manuallySelectedZone && form.locationLabel && <p>采用的当地时间：{timeZones.get(form.timeZone) || form.timeZone}。</p>}
                   {ambiguousClock && timePreview?.timeZoneResolution.selectedCandidate && <p>按你选定的当地时间 {timePreview.timeZoneResolution.selectedCandidate.resolvedWallTime.replace("T", " ")}（UTC{timePreview.utcOffset}）计算。</p>}
@@ -1765,7 +1791,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
           <div className="wizard-actions">
             {(!simple || step !== initialStep) && <button type="button" className="secondary-action" onClick={previousStep} disabled={step === initialStep || calculating || saving || writeCommitted || Boolean(commitReceiptIssue)}><ArrowLeft aria-hidden="true" />{simple ? "修改资料" : "上一步"}</button>}
             <button type="submit" className="primary-action" disabled={calculating || saving || writeCommitted || Boolean(commitReceiptIssue)} aria-busy={calculating || saving}>
-              {step < 3 ? <>{simple ? "核对出生资料" : "下一步"} <ArrowRight aria-hidden="true" /></> : candidateTime ? candidateResult ? <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {saving ? "正在保存候选组" : simple ? "保存资料，看可能的命盘" : "保存并打开候选组"}</> : <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在生成候选" : "生成 13 个候选"}</> : !calculated ? <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在计算" : "生成命盘"}</> : <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {revisionMode ? saving ? "正在保存新修订" : "保存为新修订并打开" : saving ? "正在保存" : simple ? "保存出生资料，看解读" : "保存并打开"}</>}
+              {step < 3 ? <>{simple ? "核对出生资料" : "下一步"} <ArrowRight aria-hidden="true" /></> : candidateTime ? candidateResult ? <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {saving ? "正在保存候选组" : simple ? "保存资料，看可能的命盘" : "保存并打开候选组"}</> : <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在生成候选" : "生成 13 个候选"}</> : !calculated ? <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在计算" : "生成命盘"}</> : <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {revisionMode ? simple ? saving ? "正在保存修改…" : "保存修改" : saving ? "正在保存新修订" : "保存为新修订并打开" : saving ? "正在保存" : simple ? "保存出生资料，看解读" : "保存并打开"}</>}
             </button>
           </div>
         </fieldset>

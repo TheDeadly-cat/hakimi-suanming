@@ -97,7 +97,7 @@ it("requires a branch choice and shows the chosen assumption before the first sa
   fireEvent.click(await screen.findByText("专业查看 · 比较两种假设", {}, { timeout: 30_000 }));
   expect(button().disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "若按逆行" })); await ready();
-  expect(saveAction().getByText("保存当前所选的逆行假设。")).toBeTruthy();
+  expect(saveAction().getByText(/年度解读和依据，不含逐月原文。按逆行假设保存。/u)).toBeTruthy();
   expect(researchRepository.createResearchNote).not.toHaveBeenCalled();
 }, 60_000);
 

@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RevisionRecord } from "@hakimi/contracts";
 import type { NatalUsefulGuidance } from "../../../../packages/bazi-interpretation/src/natal-useful-guidance";
 import { buildTenGodChartReading, TEN_GOD_CHART_UNAVAILABLE, type TenGodSpot } from "../lib/ten-god-chart-reading";
+import { hiddenStemLocation } from "../lib/hidden-stem-location";
 import "./ten-god-chart-reading.css";
 
 type Chart = ReturnType<typeof buildTenGodChartReading>;
@@ -10,23 +11,27 @@ type Props = {
   revision: RevisionRecord;
   guidance?: NatalUsefulGuidance | null;
   initialPosition?: Pillar["position"];
+  initialHidden?: number;
   onClose?: () => void;
 };
 
-export function TenGodChartReading({ revision, guidance, initialPosition, onClose }: Props) {
+export function TenGodChartReading({ revision, guidance, initialPosition, initialHidden, onClose }: Props) {
   const chart = useMemo(() => {
     try { return buildTenGodChartReading(revision, guidance); } catch { return null; }
   }, [revision, guidance]);
   if (!chart) return <p role="status">{TEN_GOD_CHART_UNAVAILABLE}</p>;
   return <TenGodDetails key={`${revision.id}/${revision.manifest.resultHash}/${revision.input.timePrecision}/${initialPosition ?? ""}`}
-    chart={chart} initialPosition={initialPosition} onClose={onClose} />;
+    chart={chart} initialPosition={initialPosition} initialHidden={initialHidden} onClose={onClose} />;
 }
 
-function TenGodDetails({ chart, initialPosition, onClose }: Pick<Props, "initialPosition" | "onClose"> & { chart: Chart }) {
+function TenGodDetails({ chart, initialPosition, initialHidden, onClose }: Pick<Props, "initialPosition" | "initialHidden" | "onClose"> & { chart: Chart }) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(
-    () => chart.pillars.find(pillar => pillar.position === initialPosition)?.visible.key ?? null
+    () => {
+      const pillar = chart.pillars.find(p => p.position === initialPosition);
+      return (initialHidden === undefined ? pillar?.visible.key : pillar?.hidden[initialHidden]?.key) ?? null;
+    }
   );
   const selected = chart.pillars.flatMap(pillar => [pillar.visible, ...pillar.hidden]).find(spot => spot.key === selectedKey);
   const item = selected && chart.items.find(entry => entry.name === selected.name);
@@ -74,7 +79,8 @@ function TenGodDetails({ chart, initialPosition, onClose }: Pick<Props, "initial
     <div className="ten-god-selected" id={`${id}-explanation`} hidden={!selected}>
       {selected && <>
         <h4 ref={heading} tabIndex={-1}>{selected.title}</h4>
-        <p>{selected.location}</p><p>{selected.derivation}</p>
+        <p>{selected.location}{selected.hiddenIndex !== null && hiddenStemLocation(selected.stem, chart.pillars)}</p>
+        <p>{selected.derivation}</p>
         {selected.topic && <p>{selected.topic}</p>}
         {item && <details key={selected.key}>
           <summary>看{item.name}的完整解读</summary>

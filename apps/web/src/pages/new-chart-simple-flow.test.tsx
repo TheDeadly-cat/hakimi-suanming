@@ -3,7 +3,8 @@ import { verifyTimeObservation } from "../lib/reported-time-window";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as bazi from "@hakimi/bazi-core";
-import { caseRepository, CaseRepository, ResearchDatabase } from "@hakimi/storage";
+import { caseRepository, CaseRepository, ResearchDatabase, researchRepository } from "@hakimi/storage";
+import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
 import { applyPreparedFullBackup, createFullBackup, createFullBackupArchive, prepareFullBackupFileImport } from "@hakimi/backup";
 import { prepareCandidateMainRoutes } from "../lib/candidate-main-route";
 import * as rulePacks from "../lib/active-rule-pack";
@@ -44,6 +45,44 @@ afterEach(async () => {
 });
 
 describe("新建命盘的简化主流程", () => {
+  it.each([
+    ["", "", "我的命盘 · 1995-08-19"],
+    ["小林", "小林", "小林"],
+    ["小林", "阿林", "阿林"],
+    ["小林", "", "我的命盘 · 1995-08-19"]
+  ])("更正生日时原称呼「%s」改成「%s」，保存为「%s」，保留旧记录和原文", async (name, requested, expected) => {
+    const view = await openSimple();
+    enterBirth();
+    fireEvent.change(screen.getByLabelText(/怎么称呼你/), { target: { value: name } });
+    await generateExact();
+    fireEvent.click(screen.getByRole("button", { name: "保存出生资料，看解读" }));
+    await waitFor(() => expect(window.location.pathname).toMatch(/^\/cases\/[^/]+\/revisions\/[^/]+$/));
+    view.unmount();
+    const [person] = await caseRepository.listCases();
+    const first = await caseRepository.getRevision(person!.latestRevisionId);
+    const saved = await researchRepository.createResearchNote({ caseId: person!.id,
+      anchor: { kind: "revision", revisionId: first!.id }, body: "当时生日是 18 日。", tags: [LOCAL_READING_SNAPSHOT_TAG],
+      sourceRefs: [], lifecycle: "active" });
+    render(<NewChartPage presentation="simple" caseId={person!.id} revisionId={first!.id} />);
+    await screen.findByRole("heading", { name: "修改出生资料" });
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    const nickname = screen.getByLabelText(/怎么称呼你/);
+    expect(nickname).toHaveProperty("value", name);
+    expect(nickname).toHaveProperty("disabled", false);
+    fireEvent.change(nickname, { target: { value: requested } });
+    fireEvent.change(screen.getByLabelText(/出生日期/), { target: { value: "1995-08-19" } });
+    await generateExact();
+    expect(screen.getByText(/保存后请在/).textContent).toContain(expected);
+    expect(screen.getByText(/1995年8月19日/).textContent).not.toContain("1995-08-18");
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    await waitFor(() => expect(window.location.pathname).not.toContain(first!.id));
+    const latest = (await caseRepository.getCase(person!.id))!;
+    expect(latest.caseRecord.alias).toBe(expected);
+    expect(latest.revisions).toHaveLength(2);
+    expect(latest.revisions[0]).toEqual(first);
+    expect(latest.revisions[1]!.input.date).toBe("1995-08-19");
+    expect(await researchRepository.getResearchNote(saved.id)).toEqual(saved);
+  });
   it("空白表单不要求名称，真实计算仅预览，显式保存后打开该精确修订", async () => {
     const calculate = vi.spyOn(bazi, "calculateChart");
     const create = vi.spyOn(caseRepository, "createCase");
@@ -146,7 +185,7 @@ describe("新建命盘的简化主流程", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "出生地时区" }), { target: { value: "America/New_York" } });
     expect(screen.getByText("时间校准与换日规则（通常无需更改）").closest("details")).toHaveProperty("open", true);
     fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
-    expect(screen.getByRole("alert").textContent).toContain("请明确处理 DST 重叠或空档");
+    expect(screen.getByRole("alert").textContent).toContain("出生地当天调过钟");
     expect(screen.getByRole("radio", { name: /先不选择/ })).toHaveProperty("checked", true);
     expect(calculate).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();

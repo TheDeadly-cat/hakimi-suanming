@@ -93,7 +93,7 @@ describe("priority-year event reading on actual charts", () => {
       onSaveReading={onSaveReading} onEditBirthData={onEditBirthData} onExportReading={onExportReading} onExportArchive={vi.fn()} />);
     const header = within(view.container.querySelector<HTMLElement>(".reading-workbench-header")!);
     const save = header.getByRole("button", { name: "保存完整报告" });
-    expect(document.getElementById(save.getAttribute("aria-describedby")!)?.textContent).toContain("全部年份与月份、计算分支和依据");
+    expect(document.getElementById(save.getAttribute("aria-describedby")!)?.textContent).toContain("逐年解读、每个月的原文和判断依据");
     expect(view.container.querySelector<HTMLDetailsElement>(".reading-export-menu")!.open).toBe(false);
     await userEvent.click(header.getByRole("button", { name: "编辑资料" }));
     expect(onEditBirthData).toHaveBeenCalledTimes(1);

@@ -38,6 +38,8 @@ const stars = {
 };
 type StarId = keyof typeof stars;
 
+export { taijiGroups, bladeByDayStem, trines as starTrines, stars as yearMonthLegend };
+
 export function readYearMonthStars(revision: RevisionRecord, pillar: PillarFact): NatalStarReading[] {
   const { year, day } = revision.facts.pillars;
   const traces: Record<StarId, NatalStarTrace[]> = { taiji: [], yangren: [], jiesha: [], pima: [], wangshen: [] };

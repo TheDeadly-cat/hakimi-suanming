@@ -19,6 +19,7 @@ import { plainOutlookCaption } from "../lib/plain-outlook-reading";
 import { plainYearCaption, plainYearSummary, plainYearTopic } from "../lib/plain-year-overview";
 import type { LocalMonthlyDomainReadings } from "../lib/local-monthly-domain-reading";
 import { MonthlyDomainPanel } from "./monthly-domain-panel";
+import { ReadingTransitChart } from "./reading-transit-chart";
 import { splitAnnualDomainObstacles } from "../lib/annual-domain-presentation";
 import type { LocalAnnualEventReading } from "../lib/local-annual-event-reading";
 import { AnnualEventReadingPanel } from "./annual-event-reading-panel";
@@ -120,6 +121,27 @@ function bindsMonthStory(story: LocalAnnualMonthStory, annual: LocalAnnualYear, 
 
 function Theme({ theme }: { theme: LocalDetailedTheme }) {
   return <article className="outlook-theme"><h4>{clean(theme.title)}</h4><p>{clean(theme.text)}</p></article>;
+}
+function MonthComparison({ revision, annual, month }: {
+  revision: RevisionRecord;
+  annual: LocalAnnualYear;
+  month: LocalMonthlyOutlook["months"][number];
+}) {
+  const [open, setOpen] = useState(false);
+  const [direction, setDirection] = useState("");
+  const choices = [...new Set(month.judgmentSegments.map(item => item.branchId))];
+  if (!annual.yearGanZhi || !choices.length) return null;
+  const branch = choices.length === 1 ? choices[0] : direction;
+  const luck = annual.dayunSegments.filter(item => item.direction === branch
+    && item.startInstant < month.endExclusiveInstant && month.startInstant < item.endExclusiveInstant);
+  return <details className="outlook-evidence" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>把 {annual.year} 年{month.label}和出生盘放在一起看</summary>
+    {choices.length > 1 && <label>大运方向 <select value={direction} onChange={event => setDirection(event.target.value)}>
+      <option value="">请选择方向</option>
+      {choices.map(choice => <option key={choice} value={choice}>{choice === "forward" ? "顺行" : "逆行"}</option>)}
+    </select></label>}
+    {open && branch && <ReadingTransitChart revision={revision} year={annual.yearGanZhi} month={month.ganZhi} luck={luck} />}
+  </details>;
 }
 function Evidence({ items, conditions, readingScope = [], label = "查看命盘依据与条件" }: { items: string[]; conditions: string[]; readingScope?: string[]; label?: string }) {
   return <details className="outlook-evidence"><summary>{label} <ChevronDown size={16} aria-hidden="true" /></summary>
@@ -389,6 +411,9 @@ export function DetailedOutlookPanel({ revision, assessment, life, lifeStageStor
           <strong>{clean(item.label)} · {item.ganZhi}</strong><small>{dateLabel(item.startInstant)} 起</small><span>{plainOutlookCaption(item.judgment)}</span>
         </button>)}</div>
         {month ? <article className="outlook-period-reading" id="reading-monthly-detail" tabIndex={-1}>
+          {revision && selectedAnnual && selectedStory?.sourceBinding.includeHour && selectedStory.sourceBinding.revisionId === revision.id
+            && selectedStory.sourceBinding.chartResultHash === revision.manifest.resultHash
+            && <MonthComparison key={month.id} revision={revision} annual={selectedAnnual} month={month} />}
           <PersonalReadingScope subjectId={`month-${month.id}`}>
           {!monthDomains ? <>
             <div className="outlook-reading-title"><h3>{clean(month.headline)}</h3><span>{clean(plainOutlookCaption(month.judgment))}</span></div>

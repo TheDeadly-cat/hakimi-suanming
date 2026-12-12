@@ -1,0 +1,16 @@
+.saved-calendar { margin-block: 24px; border-top: 1px solid var(--reading-line, #d7dcd4); padding-top: 20px; }
+.saved-calendar select { min-height: 44px; max-width: 100%; padding: 6px 12px; border: 1px solid #91a39b; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+.saved-calendar-month { margin-top: 18px; line-height: 1.85; }
+.saved-calendar-month table { table-layout: fixed; width: 100%; margin-block: 18px; border-block: 1px solid #d7dcd4; }
+.saved-calendar-month :is(th,td) { text-align: center; padding: 6px 1px; vertical-align: top; }
+.saved-calendar-month th, .saved-calendar-date { color: #506660; font-size: .92em; font-weight: 400; }
+.saved-calendar-month td { font-size: 1.2em; }
+.saved-calendar-month mark { display: inline-block; background: #dfede4; color: #204f42; line-height: 1.4; padding: 0 4px; }
+.saved-calendar-month small { display: block; color: #245e50; font-size: .7em; }
+.reading-saved-periods { border-block: 1px solid #d7dcd4; padding-block: 8px; margin-block: 12px 28px; }
+.reading-saved-periods summary { cursor: pointer; line-height: 2.75; color: #235b4d; }
+.reading-saved-periods summary small { margin-left: 8px; color: #50665c; }
+.reading-saved-period-picker { display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 0; }
+.reading-saved-period-picker select { font: inherit; color: inherit; min-height: 44px; min-width: 120px; border-radius: 6px; padding: 6px 10px; background: transparent; border: 1px solid #91a39b; }
+.reading-saved-periods > section { max-width: 43em; line-height: 1.85; margin-inline: auto; padding-block: 12px; }
+.reading-saved-periods .reading-explanation-original { white-space: pre-wrap; }

@@ -7,6 +7,7 @@ import type { OutlookStemAction } from "./local-outlook-judgment";
 import type { AnnualRelationshipTimingSignal } from "./annual-relationship-timing";
 import { annualWordScopeKey, finishAnnualExplanation, natalWordPillars, type AnnualWordPart } from "./annual-word-evidence";
 import { readNatalStarLookup } from "./natal-relationship-stars";
+import { sharedExpense } from "./annual-money-display";
 
 const roleMeanings: Record<string, string> = {
   "正官": "工作中约定好的职责和考核标准", "七杀": "急着要处理的难题和外来的要求",
@@ -30,33 +31,74 @@ function palaceWord(branch: string): AnnualWordPart {
   return { word: "夫妻宫", position: "day", part: "branch", char: branch };
 }
 
-// Signal text names a natal occurrence or an annual actor. Bind only words
-// named by that signal's source fields, including repeated hidden positions.
-function relationshipSignalParts(signal: AnnualRelationshipTimingSignal, revision: RevisionRecord): AnnualWordPart[] {
-  let tail = signal.text;
+function partnerContact(signal: AnnualRelationshipTimingSignal, revision: RevisionRecord, alreadyNamed: boolean): AnnualWordPart[] {
+  const position = signal.natalPositions[0];
+  if (!position || !signal.stem || signal.kind !== "star_stem_contact") return [];
+  const { stem, stemTenGod } = revision.facts.pillars[position];
+  const source = signal.source === "dayun" ? `${signal.ganZhi}大运` : `${signal.ganZhi}年`;
+  const relation = signal.relationType === "stem_clash" ? "冲" : "合";
+  const term = { position, part: "stem" as const, char: stem };
+  const word = { ...term, word: signal.stem + relation + stem, ...(signal.source === "dayun" ? { dayun: signal.ganZhi } : {}) };
+  if (alreadyNamed) return [`再看${source}，`, word, "。"];
+  const location = branchLabels[position][0] + "干" + stem;
+  return [`${location}是`, { ...term, word: stemTenGod },
+    signal.relevance === "primary_star" ? "，这里用它看伴侣。" : "，这里用它看两个人各自的投入。",
+    `${source}的天干是${signal.stem}，`, word, "。"];
+}
+
+function relationshipChanges(signals: AnnualRelationshipTimingSignal[], background: AnnualRelationshipTimingSignal[],
+  revision: RevisionRecord, separated: boolean): AnnualWordPart[] {
   const parts: AnnualWordPart[] = [];
-  const splitAt = (phrase: string, term: Exclude<AnnualWordPart, string>) => {
-    const i = tail.indexOf(phrase + term.word);
-    if (i < 0) return;
-    parts.push(tail.slice(0, i + phrase.length), term);
-    tail = tail.slice(i + phrase.length + term.word.length);
-  };
-  if (signal.kind === "star_entry" && signal.stem && signal.tenGod) {
-    splitAt("透" + signal.stem, { word: signal.tenGod, position: "annual", part: "stem", char: signal.stem });
-  } else if (signal.kind === "star_stem_contact" || signal.kind === "hidden_to_visible") {
-    for (const position of signal.natalPositions) {
-      const pillar = revision.facts.pillars[position];
-      const visible = signal.kind === "star_stem_contact";
-      const char = visible ? pillar.stem : signal.stem;
-      if (!char) continue;
-      const word = visible ? pillar.stemTenGod : pillar.branchTenGods[pillar.hiddenStems.indexOf(char)];
-      if (!word) continue;
-      const mark = { word, position, part: visible ? "stem" as const : "hidden" as const, char };
-      splitAt((visible ? "明透" : "藏") + char, mark);
-      if (visible && word === "偏财") splitAt("该原字为", mark);
+  const entry = signals.find(item => item.kind === "star_entry" && item.relevance === "primary_star");
+  const appearance = signals.find(item => item.kind === "hidden_to_visible" && item.stem === entry?.stem);
+  if (entry?.stem && entry.tenGod) {
+    if (appearance) for (const position of appearance.natalPositions) {
+      parts.push(`出生时${branchLabels[position]}藏着${entry.stem}，是`,
+        { word: entry.tenGod, position, part: "hidden", char: entry.stem }, "。");
+    }
+    parts.push(`${entry.ganZhi}年的天干${entry.stem}，对日主${revision.facts.pillars.day.stem}来说叫`,
+      { word: entry.tenGod, position: "annual", part: "stem", char: entry.stem }, "。这份读法用它看伴侣。");
+  }
+  const named = new Set<string>();
+  for (const signal of [...signals, ...background]) {
+    if (signal.kind === "star_stem_contact") {
+      const position = signal.natalPositions[0];
+      if (!position) continue;
+      if (signal.source === "dayun" && signals.some(item => item.kind === "star_stem_contact" && item.stem === signal.stem
+          && item.natalPositions.includes(position) && item.relationType === signal.relationType)) {
+        parts.push(`${signal.ganZhi}大运里也有这一对字。`);
+        continue;
+      }
+      const natalStem = revision.facts.pillars[position].stem;
+      if (!named.has(position) && entry?.stem === natalStem) {
+        parts.push(`出生盘的${branchLabels[position][0]}干也是${natalStem}。`);
+        named.add(position);
+      }
+      parts.push(...partnerContact(signal, revision, named.has(position)));
+      named.add(position);
+    } else if (signal.kind === "palace_contact" && signal.source === "dayun") {
+      parts.push(`${signal.ganZhi}大运的${signal.ganZhi[1]}也要一起看，它和`, palaceWord(revision.facts.pillars.day.branch),
+        `的${revision.facts.pillars.day.branch}相冲。`);
     }
   }
-  return [...parts, tail];
+  const linked = signals.some(item => item.relationType === "branch_six_combination" || item.relationType === "stem_five_combination");
+  const conflict = signals.some(item => item.relationType === "branch_six_clash" || item.relationType === "stem_clash") || background.length > 0;
+  if (separated) parts.push("如果还有事情没交接完，可能需要再联系对方，光看这些字还谈不上复合。");
+  else if (linked && conflict) {
+    const palace = signals.some(signal => signal.kind === "palace_contact" && signal.relationType === "branch_six_combination");
+    if (palace && background.some(signal => signal.relevance === "related_wealth")) {
+      parts.push("两个人有了共同的打算，谁多花些时间、谁多出些钱，还要商量。");
+    } else if (palace) parts.push("两个人可能都想把以后的事定下来，只是一个想早点定，另一个还想等等。");
+    else if (signals.some(signal => signal.relationType === "branch_six_clash")) {
+      parts.push("两个人有了共同打算，原本的作息或见面时间也可能需要重新安排。");
+    } else if (signals.some(signal => signal.relationType === "stem_clash")) {
+      parts.push("一起出钱出力的事多了，两个人对各自该承担多少，可能想得不一样。");
+    } else parts.push("流年的“合”说的是来往增多，大运的“冲”提醒两个人原先的分歧还可能存在。比如都想多见面，却常常凑不到同一天休息。");
+  } else if (linked) parts.push("这里的“合”，可以理解为两个人原本各自安排的事情，现在要一起商量了。");
+  else if (entry && conflict) parts.push("即使彼此有好感，两个人想把关系推进到哪一步，也可能各有打算。");
+  else if (conflict) parts.push("这里的“冲”常用来讲原先的安排需要调整，单看这一点判断不了两个人会不会分开。");
+  else if (entry) parts.push("落到日常生活里，可能是跟某个人从偶尔聊几句，到常常见面。");
+  return parts;
 }
 
 const branchLabels = { year: "年支", month: "月支", day: "日支", hour: "时支" };
@@ -134,8 +176,15 @@ function explainMoneyEvent(event: AnnualEventTendency, actors: OutlookStemAction
   } else if (event.category === "money_loss") {
     // The same event can cite several actors. Pair the example with the actor
     // it actually describes, never the first item from another money event.
-    if ((actor = find("比肩", "劫财"))) example = `${actor.tenGod}在这里看几个人怎么分担、怎么分钱。比如合做一件事，有人先垫了材料费。最后分账时得把这笔垫款算进去，才能看清自己究竟拿到多少。`;
-    else if ((actor = find("正财", "偏财"))) example = "这笔账要看钱何时能用。比如一件事情已经谈妥，款还没收齐，手头却要先备下一笔费用。";
+    const shared = sharedExpense(actors);
+    if (shared) {
+      const { actor: peer, preparing, detail } = shared;
+      const parts = describeActor(input.day.stem, input.timing.scope.yearGanZhi, peer);
+      if (preparing) parts.push(`流年天干${preparing.stem}是`, actorWord(preparing), "，用来看前期准备的花费。");
+      parts.push(actorWord(peer), peer.tenGod === "劫财" ? "在这里看合伙时的收支怎么分。" : "在这里看一起做事的人怎样分担。", detail);
+      return parts;
+    }
+    if ((actor = find("正财", "偏财"))) example = "比如事情已经谈妥，款还没收齐，手头却要先备下一笔费用。";
     else if ((actor = find("正印", "偏印"))) example = "印在这里看做事要用的工具、资料或帮手。比如还没收到报酬，得先花钱买工具。这时手头少了一笔，后来能不能赚回来，要等事情做完才知道。";
     else if ((actor = find("食神", "伤官"))) example = "这类字在这里看做出来的东西。比如做完还得再改一次，材料要再买。最后能留多少，得扣掉这笔开销才算得清。";
     else return undefined;
@@ -163,13 +212,19 @@ export function explainAnnualReading(input: AnnualBasisInput, revision: Revision
     && references.some(ref => ref.kind === "event" && ref.id === event.id));
   const actorsFor = (event: AnnualEventTendency) => actions.filter((_, n) => event.evidence.some(e =>
     event.supportEvidenceIds.includes(e.id) && e.kind === "actor" && e.axisId === axis?.id && e.actionIndex === n));
-  const actor = actions.find((_, n) => references.some(ref => ref.kind === "action" && ref.id === `${axis?.id}:${n}`));
+  // The opportunity named first may be a hidden stem. Preserve the order
+  // of the selected sentences instead of assuming the visible stem led.
+  const namedActors = [...new Set(references.flatMap(ref => ref.kind === "action"
+    ? actions.filter((_, n) => ref.id === `${axis?.id}:${n}`) : []))];
+  const actor = namedActors[0];
   const printed = [...new Set(sentences.map(sentence => sentence.text.replace(/[。；;]+$/u, "") + "。"))].join("");
   // Both traditional relationship lenses use this same natal day branch. Keep
   // their selected wording separate without assigning one lens's star to the other.
   const printedParts = domain === "relationship" ? printed.split("夫妻宫").flatMap((text, n) => n ? [palaceWord(day.branch), text] : [text]) : [printed];
   // Children and uncertain-age intervals keep the age-specific producer's own examples.
-  if (age !== "adult") return actor ? finish([...describeActor(day.stem, yearGanZhi, actor), ...printedParts]) : undefined;
+  const personalScene = domain !== "relationship" && input.events.some(event => event.domain === domain
+    && ["student", "retired", "caregiving", "seeking_work"].includes(event.workState));
+  if (age !== "adult" || personalScene) return actor ? finish([...describeActor(day.stem, yearGanZhi, actor), ...printedParts]) : undefined;
   if (domain === "relationship") {
     const binding = foundation?.sourceBinding;
     const sameChart = binding?.revisionId === revision.id && binding.chartResultHash === revision.manifest.resultHash && binding.includeHour === timing.sourceBinding.includeHour;
@@ -189,22 +244,14 @@ export function explainAnnualReading(input: AnnualBasisInput, revision: Revision
       const meaning: AnnualWordPart[] = [...natal, ...natalStarParts(revision, timing.sourceBinding.includeHour)];
       if (palace) meaning.push(...annualPalaceParts(input, palace));
       else if (timing.lenses[0]?.signals.every(s => s.source !== "year" || s.kind !== "palace_contact")) {
-        meaning.push(...annualPalaceParts(input), "这一段讲到的变化，得从代表伴侣的字来看。");
+        meaning.push(...annualPalaceParts(input));
       }
+      const background = timing.lenses[0]!.signals.filter(item => item.source === "dayun"
+        && (item.relationType === "stem_clash" || item.relationType === "branch_six_clash")
+        && boundEvents.some(event => event.evidence.some(e => e.origin === "dayun" && e.lensId === timing.lenses[0]!.id
+          && e.signalId === item.id && e.original === item.text && event.counterEvidenceIds.includes(e.id))));
       const separated = boundEvents.some(event => event.relationshipState === "separated");
-      const friction = boundEvents.some(event => event.category === "separation" || event.counterEvidenceIds.length);
-      let example = "比如原先偶尔说两句话的两个人，开始更常约着见面。往后怎么走，还得看双方的意思。";
-      if (separated) example = "如果两个人已经分开，更贴近生活的理解是还需商量联系或交接的事。联系变多，也不能直接读成复合。";
-      else if (signal.relationType === "branch_six_clash" || signal.relationType === "stem_clash") {
-        example = "“冲”用在这里，讲的是两边原有的安排有碰到一起的可能。比如一个人想定下来的事，另一个人还想等等。这句话说到要商量，单凭这个字说不到分手。";
-      } else if (signal.relationType === "branch_six_combination" || signal.relationType === "stem_five_combination") {
-        example = "“合”把两边联系起来。比如两个人本来各有各的安排，今年有件事要一起商量。能不能谈到共同生活，还得看关系已经走到哪一步。";
-      }
-      if (friction && !separated && (signal.relationType === "branch_six_combination" || signal.relationType === "stem_five_combination")) {
-        example += "盘里也留着意见不一的线索，联系多了，想法未必就一样。";
-      }
-      if (boundEvents.length && boundEvents.every(event => event.level === "weak")) example += "这一段的线索较轻。";
-      return finish([...meaning, ...(signal.kind === "palace_contact" ? [] : relationshipSignalParts(signal, revision)), example]);
+      return finish([...meaning, ...relationshipChanges(activeSignals, background, revision, separated)]);
     }
     return boundEvents.length ? finish(printedParts) : undefined;
   }
@@ -220,18 +267,57 @@ export function explainAnnualReading(input: AnnualBasisInput, revision: Revision
       background.push(`${n ? "，" : "出生盘里，"}${pillar.label[0]}干${pillar.stem}是`,
         { word: pillar.stemTenGod, position: pillar.name, part: "stem", char: pillar.stem });
     });
-    if (background.length) background.push("。这些叫财星，年年都在。要说今年多了一笔钱，还得看今年多了什么。");
+    if (background.length) background.push("。财星原来就在盘里，单看出生盘判断不了哪年会多一笔钱。");
     const gods = actions.map(action => action.tenGod);
     const thisYear = gods.length && gods.every(god => god === "正官" || god === "七杀")
-      ? `到了${yearGanZhi}年，盘里读到的是职责和要求。比如多接一份活，报酬还照旧，也说得通。` : `看${yearGanZhi}年时，要把可能进的钱和可能多花的钱分开查。`;
-    return finish([...background, thisYear, "这段没有足够的线索说明进账会增加，或要多出一笔开销。"]);
+      ? `${yearGanZhi}年主要看工作上的职责。比如多接一份活，报酬还照旧。`
+      : `到了${yearGanZhi}年，进账和额外花费这两项都没看出明显变化。`;
+    return finish([...background, thisYear]);
+  }
+  if (domain === "career" && boundEvents.length) {
+    const parts: AnnualWordPart[] = [];
+    for (const event of boundEvents) {
+      const month = revision.facts.pillars.month;
+      const clash = event.category === "job_change" && event.evidence.some(e => event.supportEvidenceIds.includes(e.id)
+        && e.kind === "pillar_relation" && e.origin === "year" && e.relationFactId?.startsWith("month:")
+        && e.original.includes(`本年${yearGanZhi}与本命月柱${month.ganZhi}构成地支六冲`));
+      if (clash) {
+        const branch = yearGanZhi[1]!;
+        parts.push(`出生时的月柱是${month.ganZhi}，用它看平常的工作环境。${yearGanZhi}年的${branch}和月支${month.branch}相冲，叫`,
+          { word: branch + month.branch + "冲", position: "annual", part: "branch", char: branch },
+          event.workState === "self_employed" ? "。比如换了合作方，原先约好的做法也得跟着调整。"
+            : "。比如团队重新分工，哪怕还在原来的单位，手头负责的事也可能换了。");
+      } else {
+        const source = actorsFor(event)[0];
+        if (!source || !roleMeanings[source.tenGod]) {
+          parts.push(...sentences.filter(s => s.sources.some(ref => ref.kind === "event" && ref.id === event.id)).map(s => s.text));
+          continue;
+        }
+        parts.push(...describeActor(day.stem, yearGanZhi, source), "看工作时，", actorWord(source), `代表${roleMeanings[source.tenGod]}。`,
+          event.category === "promotion" ? "比如原来只管自己手头的事，后来还要带着同事一起做。接下更多责任，职务未必跟着变。"
+            : "负责的事或交差的要求变了，原来的做法也就要跟着改。");
+      }
+    }
+    if (parts.length) return finish(parts);
   }
   if (actor) {
     const opening = describeActor(day.stem, yearGanZhi, actor);
     const role = roleMeanings[actor.tenGod];
     if (domain === "career" && actor.tenGod === "正官" && actor.effect === "obstructs" && !boundEvents.length
       && sentences.length === 1 && sentences[0]!.kind === "caution" && sentences[0]!.ruleIds?.includes("role-official")) {
-      return finish([...opening, actorWord(actor), "放到工作里，讲的是谁负责、按什么要求交差。这段盘里，要求多了一层。举个例子，原来做完自己那部分就能交，现在还要替大家核对一遍，多花的工夫就在这里。"]);
+      return finish([...opening, "说到工作，", actorWord(actor), "看的是谁负责、按什么要求交差。举个例子，以前只要做好自己那部分，现在可能还要替大家核对一遍。"]);
+    }
+    if (domain === "career" && role && namedActors.every(item => roleMeanings[item.tenGod])) {
+      const parts: AnnualWordPart[] = [];
+      for (const item of namedActors) {
+        if (parts.length) parts.push(item.visibility === "visible" ? `再看天干${item.stem}，它是` : `地支${yearGanZhi[1]}里还藏着${item.stem}，它是`);
+        else parts.push(...describeActor(day.stem, yearGanZhi, item).slice(0, 1));
+        parts.push(actorWord(item), `，这里看的是${roleMeanings[item.tenGod]}。`);
+      }
+      if (actor.tenGod === "七杀" && actor.effect === "obstructs") parts.push("比如临时接手一件急事，原来的事情却一件也没少。");
+      else if (actor.tenGod === "正印" && actor.effect === "obstructs") parts.push("比如东西做完了，还得等人点头才能往下做。");
+      else if (actor.tenGod === "偏印" && actor.effect === "obstructs") parts.push("拿手的办法换个场合未必管用，可能得按新的要求重做。");
+      return finish(parts);
     }
     return finish([...opening, ...(role ? ["这里用“", actorWord(actor), `”来谈${role}。`] : []), printed]);
   }

@@ -16,6 +16,8 @@ const fullHallPair: Readonly<Record<string, string>> = {
   金: "壬申", 木: "庚寅", 水: "癸亥", 土: "丁亥", 火: "乙巳"
 };
 
+export { fortuneBranches, lecture as fortuneLecture };
+
 export function readDayStars(revision: RevisionRecord, pillar: PillarFact): NatalStarReading[] {
   const stars: NatalStarReading[] = [];
   if (pillar.name === "day" && pillar.ganZhi === pillar.stem + pillar.branch && tenDays.has(pillar.ganZhi)) {

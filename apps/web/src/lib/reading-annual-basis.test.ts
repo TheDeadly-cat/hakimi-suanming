@@ -10,7 +10,7 @@ import { buildReadingAnnualEvents } from "./local-annual-event-record";
 import { buildReadingAnnualLifeStories } from "./annual-life-story";
 import { buildReadingSynthesis } from "./local-reading-synthesis";
 import { buildBriefReadingReport } from "./brief-reading-report";
-import { appendReadingExplanationIndex, buildReadingExplanationIndex, readReadingExplanationIndex, validateReadingExplanationIndex } from "./reading-explanation-index";
+import { appendReadingExplanationIndex, buildReadingExplanationIndex, readAnnualLifeHeading, readReadingExplanationIndex, validateReadingExplanationIndex } from "./reading-explanation-index";
 import { exampleBirthInput } from "./example-birth-input";
 import { annualWordScopeKey, finishAnnualExplanation, natalWordPillars, readAnnualWordEvidence } from "./annual-word-evidence";
 
@@ -120,8 +120,42 @@ it("traces the public example through its three annual conclusions", async () =>
   for (const item of handover) {
     expect(item.evidence.annualExplanation).toContain("劫财");
     expect(item.evidence.annualExplanation).toContain("垫了材料费");
-    expect(item.evidence.annualExplanation).not.toContain("正印");
+    // The preparation expense and the sharing of it come from different
+    // actors. An expense example must never be ascribed to the wrong one.
+    expect(item.evidence.annualExplanation).toContain("流年天干戊是正印，用来看前期准备的花费。劫财在这里看合伙时的收支怎么分");
+    const costs = readAnnualWordEvidence(index, item);
+    expect(marksFor(costs, "正印")).toEqual([[["day", "stem", "辛"], ["annual", "stem", "戊"]]]);
+    expect(marksFor(costs, "劫财").every(pair => pair.at(-1)?.join("") === "annualhidden庚")).toBe(true);
   }
+  const annualRows = (year: number, domain: string) => index.conclusions.filter(c => c.scope.level === "year" && c.scope.year === year && c.domain === domain);
+  const moneyLines = [2028, 2029, 2030, 2031].map(year => readAnnualLifeHeading(annualRows(year, "wealth")[0]!));
+  expect(new Set(moneyLines).size).toBe(4);
+  expect(moneyLines).toEqual([expect.stringContaining("垫付"), expect.stringContaining("分摊"), expect.stringContaining("预想的少"), expect.stringContaining("多做")]);
+  expect(marksFor(words("wealth", 2029), "比肩")[0]?.at(-1)).toEqual(["annual", "hidden", "辛"]);
+  expect(marksFor(words("wealth", 2030), "劫财")[0]?.at(-1)).toEqual(["annual", "stem", "庚"]);
+  expect(marksFor(words("wealth", 2031), "比肩")[0]?.at(-1)).toEqual(["annual", "stem", "辛"]);
+  const [before, after] = annualRows(2028, "relationship");
+  expect(before!.evidence.annualExplanation).toContain("辛冲乙");
+  expect(before!.evidence.annualExplanation).not.toContain("庚冲甲");
+  expect(after!.evidence.annualExplanation).toContain("庚冲甲");
+  expect(after!.evidence.annualExplanation).not.toContain("辛冲乙");
+  const love = annualRows(2029, "relationship")[0]!;
+  expect(readAnnualLifeHeading(love)).toMatch(/来往.*想法/u);
+  expect(love.evidence.annualExplanation).toMatch(/己合甲.*庚辰大运.*庚冲甲/u);
+  const yearContact = words("relationship", 2029);
+  expect(marksFor(yearContact, "己合甲")).toEqual([[["month", "stem", "甲"], ["annual", "stem", "己"]]]);
+  expect(marksFor(yearContact, "庚冲甲")).toEqual([[["month", "stem", "甲"], ["dayun", "stem", "庚"]]]);
+  expect(yearContact.find(w => w.word === "庚冲甲")!.pillars.find(p => p.position === "dayun")?.ganZhi).toBe("庚辰");
+  expect(marksFor(words("career", 2034), "寅申冲")).toEqual([[["month", "branch", "申"], ["annual", "branch", "寅"]]]);
+  expect(words("career", 2034)[0]!.explanation).not.toContain("夫妻宫");
+  const changedLuck = structuredClone(saved);
+  const changed = changedLuck.conclusions.find(item => item.stableId === love.stableId)!;
+  changed.evidence.annualWords!.anchors.find(a => a.word === "庚冲甲")!.dayun = "庚午";
+  expect(readAnnualWordEvidence(changedLuck, changed)).toEqual([]);
+  expect(() => validateReadingExplanationIndex(changedLuck)).toThrow(/柱位或区间/u);
+  expect(report.plainReading!.outlook.bodyText).toContain("寅申冲");
+  expect(report.plainReading!.outlook.bodyText).toContain("庚冲甲");
+  expect(report.plainReading!.outlook.bodyText).not.toContain("跟人合伙做事，可能自己垫得多");
   expect(saved.conclusions.map(item => item.evidence.annualExplanation)).toEqual(index.conclusions.map(item => item.evidence.annualExplanation));
   const older = structuredClone(index);
   for (const item of older.conclusions) { delete item.evidence.annualExplanation; delete item.evidence.annualWords; }

@@ -65,6 +65,11 @@ export const ReadingReportText = memo(function ReadingReportText({ text }: { tex
     if (!target || !reader || !reader.contains(target)) return;
     let ancestor = target.parentElement;
     while (ancestor && ancestor !== reader) { if (ancestor instanceof HTMLDetailsElement) ancestor.open = true; ancestor = ancestor.parentElement; }
+    if (reader.closest(".reading-saved-article")) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: "start", behavior: "instant" });
+      return;
+    }
     const top = Math.max(0, reader.scrollTop + target.getBoundingClientRect().top
       - reader.getBoundingClientRect().top - reader.clientTop - 16);
     if (typeof reader.scrollTo === "function") reader.scrollTo({ top });
@@ -105,6 +110,11 @@ export const ReadingReportText = memo(function ReadingReportText({ text }: { tex
     return blocks.filter(block => block.lines.length).map((block, index) => {
       if (block.kind !== "p") return createElement(block.kind, { key: index }, block.lines.map((line, item) => <li key={item}>{inline(line)}</li>));
       const paragraph = block.lines.join("\n");
+      if (/^(?:主报告版本|来源版本|完整来源版本|完整档案版本|报告版本|版本记录|版本编号|生成版本|主报告来源版本|归档版本|版本与来源)[：:]/u.test(paragraph)) {
+        return <details key={index} className="reading-report-conditions reading-report-version">
+          <summary>查看这份原文的版本记录</summary><p>{inline(paragraph)}</p>
+        </details>;
+      }
       const generated = /^本段适用条件：((?:\[注[1-9]\d*\]\(#reading-condition-[1-9]\d*\))(?:、\[注[1-9]\d*\]\(#reading-condition-[1-9]\d*\))*)（原文见文末条件注释）。$/u.exec(paragraph);
       const notes = generated ? [...generated[1]!.matchAll(/\[注([1-9]\d*)\]\(#(reading-condition-([1-9]\d*))\)/gu)] : [];
       if (notes.length && notes.every(note => note[1] === note[3] && noteAnchors.has(note[2]!))) return <details key={index} className="reading-report-conditions">

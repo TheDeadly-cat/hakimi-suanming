@@ -49,7 +49,8 @@ test("小林从感情原句读到节令月，前进后退仍回到同一年同�
   await expect(month).toContainText("2026-02-04 04:02");
   await expect(month).toContainText("2026-03-05 21:59");
   await expect(month).toContainText("辛巳大运");
-  await expect(month.getByText(/相处安排有调整信号|见面时间、共同计划或回应落差/).first()).toBeVisible();
+  await expect(month.getByText(/若已有伴侣，两个人在相处上可能有些不合拍/)).toBeVisible();
+  await expect(month).not.toContainText(/分居|考虑分开/);
   await expect(month.getByText(/月干的甲是正财.*月干庚与甲相冲/)).toBeVisible();
   const monthText = await month.locator(".reading-month-meaning").first().innerText();
   await month.locator("summary").click();
@@ -68,6 +69,30 @@ test("小林从感情原句读到节令月，前进后退仍回到同一年同�
   await expect(origin).toBeFocused();
   await expect(origin).toBeInViewport();
   await expect(main.getByRole("heading", { name: "小林的2026年" })).toBeVisible();
+});
+
+test("小林立冬月同读己合甲与亥冲巳，逐次返回原词和年度原句", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-15T08:00:00Z"));
+  await page.goto("/example");
+  await page.locator(".reading-main-route").getByRole("button", { name: "感情", exact: true }).click();
+  const annual = page.locator("article[data-reading-conclusion]").filter({ has: page.getByRole("heading", { name: /2026年.*感情/ }) });
+  const sentence = annual.locator(".reading-summary-explanation").first();
+  await selectSolarMonth(annual, "立冬");
+  const month = page.getByRole("region", { name: "流月感情解读" });
+  await expect(month).toContainText("具体安排却未必合拍");
+  await expect(month).not.toContainText(/订婚|婚事|分居|考虑分开|这项线索较弱/);
+  for (const [word, from, natal, transit] of [["己与甲相合", "month", "甲", "己"], ["六冲", "day", "巳", "亥"]]) {
+    const trigger = month.getByRole("button", { name: word, exact: true });
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog", { name: word + "在盘上的位置" });
+    await expect(dialog.locator(`mark[data-pillar="${from}"]`)).toHaveText(natal!);
+    await expect(dialog.locator('mark[data-pillar="monthly"]')).toHaveText(transit!);
+    if (word === "六冲") await page.keyboard.press("Escape");
+    else await dialog.getByRole("button", { name: "回到原句" }).click();
+    await expect(trigger).toBeFocused();
+  }
+  await page.keyboard.press("Escape");
+  await expect(sentence).toBeFocused();
 });
 
 test("小林从两段相同的原句读大雪月桃花，核对起查字、当段大运和返回位置", async ({ page }) => {
@@ -152,7 +177,8 @@ test("从感情专题换到小林的交运年，读同一个大雪月后各自�
     await expect(month).toContainText("2029-01-05 09:41");
     await expect(month.locator("mark[data-peach-origin]")).toHaveText("亥");
     await expect(month.locator("mark[data-peach-month]")).toHaveText("子");
-    await expect(month.getByText(/认识、联系或现有关系发展|新相识、主动联系或更明确的好感/).first()).toBeVisible();
+    await expect(month.getByText(/如果单身，这个月有机会认识聊得来的人/).first()).toBeVisible();
+    await expect(month).toContainText("每年到这个节气，月支都是子");
     await expect(month.getByText(/月干甲对日干辛叫正财.*正财当作伴侣星/).first()).toBeVisible();
     await expect(month).toContainText(/月初走辛巳大运.*2028-12-21 04:58.*起走庚辰大运/s);
     if (segment === second) {
@@ -548,6 +574,16 @@ test("保存自己的完整报告，重新打开后从目录找到当时的桃�
   await expect(reader).toContainText("月支申、日支子、时支辰：地支三合");
   for (const line of original.split(/\n+/u).filter(Boolean)) await expect(reader).toContainText(line.trim());
   await expect(reader).toContainText("子中藏癸");
+  const saved = next.locator(".reading-saved-periods");
+  await saved.getByText(/按年份和月份找原文/).click();
+  const savedYears = saved.getByRole("combobox", { name: "原文年份" });
+  await expect(savedYears.getByRole("option")).toHaveCount(10);
+  await savedYears.selectOption({ index: 2 });
+  const selectedYear = await savedYears.inputValue();
+  const savedMonths = saved.getByRole("combobox", { name: "原文月份" });
+  await savedMonths.selectOption({ label: "大雪月" });
+  await expect(saved.getByRole("heading", { name: new RegExp(selectedYear + "年大雪月") }).first()).toBeVisible();
+  await expect(saved.locator(".reading-explanation-original").first()).toBeVisible();
 });
 
 test("新手在小屏建档、看今年事业、返回多年范围，重开后按人找回", async ({ baseURL }, info) => {

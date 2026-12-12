@@ -1,6 +1,8 @@
-.page--person-profile { max-width: 1120px; margin-inline: auto; }
+.page--person-profile { max-width: 880px; margin-inline: auto; padding-block: clamp(24px, 4vw, 60px) 64px; }
 .page--person-profile .page-heading .page-heading__copy h1 { font-size: clamp(1.75rem, 3.5vw, 2.75rem); line-height: 1.25; }
-.person-profile-section { margin-top: 24px; padding: 24px; background: var(--paper-raised); border: 1px solid var(--line-200); border-radius: 12px; min-width: 0; }
+.person-profile-section { margin-top: 28px; padding-block: 24px 4px; border-top: 1px solid var(--line-200); min-width: 0; }
+.person-profile-section .text-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--jade-700, #235b4d); }
+.person-profile-section h2 { font-family: "Noto Serif SC", "Songti SC", SimSun, serif; }
 .person-profile-section > header { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
 .person-profile-section h2 { margin: 0; font-size: 24px; }
 .person-profile-section .eyebrow { margin: 0 0 6px; }
@@ -23,7 +25,7 @@
   .page--person-profile .page-heading { gap: 16px; }
   .page--person-profile .page-heading .page-actions { display: flex; flex-direction: row; justify-content: start; }
   .page--person-profile .page-heading .page-actions .secondary-action { width: auto; flex: 0 1 auto; }
-  .person-profile-section { padding: 18px; }
+  .person-profile-section { padding-block: 18px 2px; }
   .person-profile-facts { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .person-profile-section > header { align-items: start; gap: 14px; }
   .person-profile-section > header .primary-action { width: 100%; justify-content: center; }

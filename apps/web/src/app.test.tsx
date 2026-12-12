@@ -226,8 +226,8 @@ describe("App historical revision route", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: `派生路由 ${caseId} ${revisionId}` })).toBeTruthy();
-    expect(document.title).toBe("由历史修订派生新版 · 哈基米八字研究台");
-    expect(screen.getByText("已打开：由历史修订派生新版")).toBeTruthy();
+    expect(document.title).toBe("修改出生资料 · 哈基米八字研究台");
+    expect(screen.getByText("已打开：修改出生资料")).toBeTruthy();
   });
 });
 

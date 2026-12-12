@@ -91,7 +91,7 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
   if (!result.model) return <p role="alert">{result.error}</p>;
   const model = result.model;
   return <div className="reading-explanation-workbench dashboard-main-route-card" ref={card}>
-    <ReadingMainRouteCard model={model} index={index} caseName={caseName} range={overview.range} years={source.annual?.years.map(year => year.year) ?? []}
+    <ReadingMainRouteCard model={model} index={index} caseName={caseName} range={overview.range} annual={source.annual} years={source.annual?.years.map(year => year.year) ?? []}
       editHref={`${href}/revise`} canLoadYear
       onRangeChange={range => select({ ...query, topic: "summary" }, { view: "main", range })}
       onYearChange={year => {

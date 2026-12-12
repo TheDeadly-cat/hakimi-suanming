@@ -41,6 +41,8 @@ const stars = {
 };
 type StarId = keyof typeof stars;
 
+export { monthVirtues, netPartners, bladeByMonth, stars as monthBranchLegend };
+
 export function readHourStars(revision: RevisionRecord, pillar: PillarFact): NatalStarReading[] {
   const { year, month } = revision.facts.pillars;
   const { sex, timePrecision } = revision.input;

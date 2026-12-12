@@ -100,6 +100,11 @@
 }
 
 .dashboard-saved-reading > a { margin-top: 20px; }
+.dashboard-person-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
+.dashboard-person-summary a {
+  display: inline-flex; align-items: center; min-height: 44px;
+  color: var(--jade-750); text-underline-offset: .25em;
+}
 
 .dashboard-main-route-preview .dashboard-main-route-card {
   margin: 0;

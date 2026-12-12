@@ -9,6 +9,7 @@ import type { KeyMonthEventTendency, KeyMonthEventEvidence } from "./key-month-e
 import type { AnnualRelationshipTiming } from "./annual-relationship-timing";
 import type { OutlookRescueTraceBundle } from "./outlook-rescue-trace";
 import { annualMoneyHeading } from "./annual-money-display";
+import { monthRelationshipProse, type MonthRelationshipChart } from "./month-relationship-prose";
 
 export const CONCRETE_PERIOD_PROSE_VERSION = "hakimi.concrete-period-prose/0.4.2" as const;
 export interface ConcreteLifeSentence {
@@ -40,7 +41,7 @@ export interface ConcretePeriodInput {
   age: LocalReadingAgeContext; work?: ReadingContextWork;
   task?: NatalWealthResourceTask | null; verdict?: BriefAnnualDomainVerdict;
   lifeSignals?:{events:readonly (AnnualEventTendency|KeyMonthEventTendency)[];monthlyEvidence?:readonly KeyMonthEventEvidence[];
-    relationshipTiming?:AnnualRelationshipTiming;rescueTrace?:OutlookRescueTraceBundle;horizon:"year"|"month"};
+    monthChart?:MonthRelationshipChart;relationshipTiming?:AnnualRelationshipTiming;rescueTrace?:OutlookRescueTraceBundle;horizon:"year"|"month"};
 }
 type Scene = { work: string; result: string; guidance: string; purchases: string; resourceReuseSaving?: string; standard: string; shared: string; money: boolean };
 function scene(age: LocalReadingAgeContext, role: ReadingContextWork = "unspecified"): Scene {
@@ -267,6 +268,18 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
   let headline="";
   let moneyHeading: string | undefined;
   if(input.domain === "relationship"){
+    if (signals.horizon === "month" && signals.monthChart && signals.monthlyEvidence) {
+      const selected = events.filter((event): event is KeyMonthEventTendency => !("evidence" in event));
+      const words = monthRelationshipProse(signals.monthChart, selected, signals.monthlyEvidence);
+      if (words) {
+        const sources = selected.flatMap(eventSources);
+        if (!sources.length) sources.push({ kind: "scope", id: "scope", detail: "no independent monthly contact" });
+        const kind = selected.length === 0 || selected.some(event => event.direction === "mixed")
+          ? "topic" : selected.every(event => event.category === "separation") ? "caution" : "opportunity";
+        add(words.text, kind, sources);
+        return { ...words, facts, sentences, signature: JSON.stringify([words.headline, words.text, sources.map(source => source.id)]) };
+      }
+    }
     const romance=events.find(event=>event.category === "romance"),commitment=events.find(event=>event.category === "commitment"),separation=events.find(event=>event.category === "separation");
     headline=romance?.relationshipState === "separated"?"联系与关系发展有线索"
       :!romance&&!commitment&&separation?.relationshipState === "separated"?separation.level === "weak"?"旧事交接或联系边界可能调整，线索较弱":"旧事交接或联系边界有调整线索"

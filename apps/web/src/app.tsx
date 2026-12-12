@@ -152,7 +152,7 @@ function resolvePageTitle(pathname: string, search: string): string {
     return "个人典籍与引用";
   }
   if (CANDIDATE_SET_ROUTE.test(pathname)) return isCandidateReading(search) ? "出生时段资料" : "未知时辰候选组";
-  if (CASE_REVISE_ROUTE.test(pathname)) return "由历史修订派生新版";
+  if (CASE_REVISE_ROUTE.test(pathname)) return "修改出生资料";
   if (CASE_PROFILE_ROUTE.test(pathname)) return "个人档案";
   if (CASE_REVISION_ROUTE.test(pathname)) {
     const view = new URLSearchParams(search).get("view");

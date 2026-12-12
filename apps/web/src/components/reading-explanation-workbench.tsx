@@ -28,10 +28,12 @@ import { ReadingBranchGuide } from "./reading-branch-guide";
 import { ReadingPlainSummaryCard } from "./reading-plain-summary-card";
 import { ReadingMonthPreview } from "./reading-month-preview";
 import { ReadingGlossaryHelp } from "./reading-glossary-text";
+import { freezeCalendarSelection, type CalendarSelection } from "../lib/reading-calendar-selection";
 import "./reading-explanation-workbench.css";
 import "./reading-plain-summary.css";
 
 export interface ReadingNavigationSelection {
+  calendar?: CalendarSelection;
   topic: ReadingExplanationTopic; year?: number; comparisonYear?: number; branchId?: string; monthId?: string; isReady: boolean;
 }
 export interface MainRouteSaveSelection { model: MainRouteReading | null; isReady: boolean }
@@ -41,7 +43,7 @@ interface Props {
   chartTopics?: ReactNode;
   timeReadingSource?: ReadingTimeSource;
   onTimeUncertaintyChange?: (value: ReadingTimeUncertainty) => void;
-  onRequestYear?: (year: number) => void; monthsLoading?: boolean; loading?: boolean;
+  onRequestYear?: (year: number, span?: number) => void; monthsLoading?: boolean; loading?: boolean;
   onSelectionChange?: (selection: ReadingNavigationSelection) => void;
   onMainRouteSelectionChange?: (selection: MainRouteSaveSelection) => void;
   saveScopeAction?: ReactNode;
@@ -344,10 +346,15 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   }, [step, loading, yearRequest, mainVisible, answer, index]);
   const selectedMonthId = answer.topic === "month" && selectedId && index.conclusions.some(item => item.stableId === selectedId && item.scope.level === "month")
     ? selectedId : query.monthId;
-  useEffect(() => {
-    onSelectionChange?.({ topic: answer.topic, year: query.year, comparisonYear: query.comparisonYear,
-      branchId: query.branchId, monthId: selectedMonthId, isReady: !mainVisible && navigationRestored && !loading && !yearRequest && step?.view !== "month" && answer.status === "answered" && !(answer.topic === "month" && monthsLoading) });
-  }, [onSelectionChange, answer.topic, answer.status, query.year, query.comparisonYear, query.branchId, selectedMonthId, loading, monthsLoading, navigationRestored, mainVisible, step, yearRequest]);
+  const calendar = useMemo(() => onSelectionChange && relationshipYear && periodBranch && !yearRequest
+    ? freezeCalendarSelection(revision, relationshipYear, periodBranch, step?.view === "month" ? step.monthStart : undefined) : undefined,
+    [onSelectionChange, relationshipYear, periodBranch, yearRequest, revision, step]);
+  useLayoutEffect(() => {
+    onSelectionChange?.({ topic: answer.topic, year: query.year, comparisonYear: query.comparisonYear, calendar,
+      branchId: calendar?.branchId ?? query.branchId, monthId: selectedMonthId,
+      isReady: !mainVisible && navigationRestored && !loading && !yearRequest && (step?.view !== "month" || calendar?.range === "month")
+        && !(relationshipYear?.monthsStatus === "loading") && answer.status === "answered" && !(answer.topic === "month" && monthsLoading) });
+  }, [onSelectionChange, answer.topic, answer.status, query.year, query.comparisonYear, query.branchId, selectedMonthId, loading, monthsLoading, navigationRestored, mainVisible, step, yearRequest, calendar, relationshipYear?.monthsStatus]);
   useEffect(() => {
     if (!example && !loading && navigationRestored) writeReadingNavigation(index, revision, { ...query, topic: answer.topic });
   }, [index, revision, query, answer.topic, loading, navigationRestored, example]);
@@ -516,7 +523,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     const findingMonth = loading || timeReadingSource?.loading || timeReadingSource?.requestedYear !== step.year;
     return <section className="reading-explanation-workbench" ref={workbenchRef} aria-label="按问题阅读与查看依据">
       {month && relationshipYear ? <ReadingRelationshipMonth reading={relationshipYear} monthId={month.id}
-        revision={revision} originStart={step.segmentStart} onReturn={returnOnePeriod} /> : <>
+        revision={revision} originStart={step.segmentStart} onReturn={returnOnePeriod}>{saveScopeAction}</ReadingRelationshipMonth> : <>
         <p role="status">{timeReadingSource?.error || (findingMonth
           ? `正在找回 ${step.year} 年的这段流月。` : "这份报告里没有找到刚才选的月份。")}</p>
         <button type="button" onClick={returnOnePeriod}>回到这段感情原文</button>
@@ -550,6 +557,12 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       <div className="reading-explanation-topics" aria-label="更多解读专题">{topics.slice(6).map(topic => <button type="button" key={topic.id}
         aria-pressed={answer.topic === topic.id && !selected} onClick={() => choose(topic.id)}>{topic.label}</button>)}</div>
     </details></>;
+  function requestWindow(year: number | undefined, range: ReadingOverviewNavigation["range"]) {
+    const annual = mainRouteSource?.annual;
+    if (!year || !annual) return;
+    const span = range === "ten_years" ? 10 : range === "three_years" ? 3 : 1;
+    if (year < annual.startYear || Math.min(2100, year + span - 1) > annual.endYear) onRequestYear?.(year, span);
+  }
   const personNavigation = mainRouteSource && <nav className="reading-person-navigation" aria-label="人物解读">
       <button type="button" disabled={!mainRouteSource.annual} aria-pressed={mainVisible && overview.range === "year" && (query.year ?? currentYear) === currentYear}
         onClick={() => {
@@ -565,23 +578,27 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
         const last = previousStageWindow.current;
         pendingFocus.current = "chapter";
         setSelectedId(null); setRouteDetail(null);
-        setQuery({ topic: "summary", year: overview.range === "year" ? last?.year ?? query.year : query.year, branchId: query.branchId });
-        setOverview({ view: "main", range: overview.range === "year" ? last?.range ?? "three_years" : overview.range });
+        const year = overview.range === "year" ? last?.year ?? query.year : query.year;
+        const range = overview.range === "year" ? last?.range ?? "three_years" : overview.range;
+        setQuery({ topic: "summary", year, branchId: query.branchId });
+        setOverview({ view: "main", range });
+        requestWindow(year, range);
       }}>看阶段变化</button>
       {!annualOverview && !annualTopic && structureLink}
     </nav>;
   return <section className={`reading-explanation-workbench${annualTopic ? " reading-annual-topic" : ""}`} ref={workbenchRef} tabIndex={-1} aria-label="按问题阅读与查看依据">
     {!annualOverview && !annualTopic && !natalChapter && personNavigation}
     {mainVisible && mainRouteResult.error ? <p role="alert">{mainRouteResult.error}</p> : null}
-    {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} index={index} caseName={mainRouteSource!.caseName} range={overview.range}
+    {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} index={index} caseName={mainRouteSource!.caseName} range={overview.range} annual={mainRouteSource!.annual}
       birthChartId={chartTopics ? `${componentId}-birth-chart` : undefined}
       editHref={mainRouteSource!.canEdit ? `/cases/${encodeURIComponent(revision.caseId)}/revisions/${encodeURIComponent(revision.id)}/revise` : undefined}
       canLoadYear={Boolean(onRequestYear)} moreReadings={annualOverview ? <>{topicMenu}{searchTools}{structureLink}</> : undefined}
       years={mainRouteSource!.annual?.years.map(year => year.year) ?? []}
-      onRangeChange={range => { setOverview(previous => ({ ...previous, range })); setRouteDetail(null); }}
+      onRangeChange={range => { setOverview(previous => ({ ...previous, range })); setRouteDetail(null); requestWindow(query.year, range); }}
       onYearChange={year => {
         setQuery({ topic: "summary", year, branchId: query.branchId }); setRouteDetail(null);
-        if (!mainRouteSource!.annual?.years.some(item => item.year === year)) requestYear(year);
+        if (overview.range !== "year") requestWindow(year, overview.range);
+        else if (!mainRouteSource!.annual?.years.some(item => item.year === year)) requestYear(year);
       }}
       onBranchChange={branchId => { setQuery({ ...query, branchId }); setRouteDetail(null); }}
       onOpenDomain={choose}

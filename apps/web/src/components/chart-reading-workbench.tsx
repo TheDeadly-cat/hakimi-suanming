@@ -36,7 +36,7 @@ import "./chart-reading-workbench.css";
 export type { ReadingFeedbackDraft, ReadingFeedbackChoice } from "../lib/local-reading-feedback";
 
 export type ReadingSaveFeedback = { status: "idle" } | { status: "working"; stage: ReadingSaveStage }
-  | { status: "saved"; reportId: string; refreshStatus?: "pending" | "succeeded" | "failed"; refreshIssue?: boolean }
+  | { status: "saved"; reportId: string; reused?: boolean; refreshStatus?: "pending" | "succeeded" | "failed"; refreshIssue?: boolean }
   | { status: "not_saved"; message: string; canExport: boolean }
   | { status: "unconfirmed"; message: string };
 const SAVE_STAGE_LABELS: Record<ReadingSaveStage, string> = {
@@ -351,7 +351,7 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
         {onEditBirthData ? <button className="reading-edit-data" type="button" onClick={onEditBirthData}><PencilLine size={16} aria-hidden="true" />编辑资料</button> : null}
       </div>
       <div className="reading-header-actions">
-        {onSaveReading ? <button id="reading-complete-save" className="reading-button reading-button--primary" type="button" aria-describedby={`${sectionId}-save-scope`} disabled={saveDisabled || saving || unconfirmed || reportLoading} onClick={() => { void saveReading(); }}>
+        {onSaveReading ? <button id="reading-complete-save" className="reading-button reading-button--primary" type="button" aria-describedby={`${sectionId}-save-scope`} disabled={saveDisabled || saving || saved || unconfirmed || reportLoading} onClick={() => { void saveReading(); }}>
           {saving ? <LoaderCircle size={18} className="reading-spinner" aria-hidden="true" /> : saved ? <Check size={18} aria-hidden="true" /> : <Save size={18} aria-hidden="true" />}
           {saving ? "正在保存完整报告" : unconfirmed ? "完整保存结果待核对" : saved ? "已保存完整报告" : "保存完整报告"}
         </button> : null}
@@ -363,7 +363,7 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
           </div>
         </details> : null}
       </div>
-      {onSaveReading ? <p className="reading-save-scope" id={`${sectionId}-save-scope`}>保存完整报告：本命、全部年份与月份、计算分支和依据。</p> : null}
+      {onSaveReading ? <p className="reading-save-scope" id={`${sectionId}-save-scope`}>包含出生盘、{boundAnnual ? `${boundAnnual.startYear}—${boundAnnual.endYear} 年` : "所选年份"}的逐年解读、每个月的原文和判断依据。</p> : null}
       {saveFeedback?.status === "working" ? <p className="reading-save-message" role="status">{SAVE_STAGE_LABELS[saveFeedback.stage]}请保持本页打开，无需重复点击。</p> : null}
       {saveFeedback?.status === "not_saved" ? <p className="reading-save-error" role="alert">本次没有保存，原来的命盘和报告没有改动。{saveFeedback.message}
         {saveFeedback.canExport && onExportReading && onExportArchive ? "可展开“更多”，分别导出完整解读和完整依据。"
@@ -371,7 +371,7 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
       {saveFeedback?.status === "unconfirmed" ? <p className="reading-save-error" role="alert">{saveFeedback.message}请勿重复保存。
         {onCheckSave ? <button className="text-button" type="button" onClick={onCheckSave}>核对保存记录</button> : <AppLink href={reportHref}>查看保存记录</AppLink>}</p> : null}
       {!saveFeedback && saveState === "failed" ? <p className="reading-save-error" role="alert">{saveError}</p> : null}
-      {saved ? <p className="reading-save-message" role="status">{saveFeedback?.status === "saved" ? "报告已保存并核对" : "报告已保存"}。下次在同一浏览器打开首页，点「我的报告」，按“{caseName || "我的命盘"}”找回完整原文。
+      {saved ? <p className="reading-save-message" role="status">{saveFeedback?.status === "saved" ? saveFeedback.reused ? "内容没变，已找到上次保存的报告" : "报告已保存并核对" : "报告已保存"}。下次在同一浏览器打开首页，点「我的报告」，按“{caseName || "我的命盘"}”找回完整原文。
         {saveFeedback?.status === "saved" && saveFeedback.refreshStatus === "pending" ? "正在更新本页，可以直接打开已保存的原文。" : null}
         {saveFeedback?.status === "saved" && (saveFeedback.refreshStatus === "failed" || saveFeedback.refreshIssue) ? "本页更新尚未完成，报告仍已保存，可以直接打开原文。" : null}
         <AppLink href={reportHref}>{saveFeedback?.status === "saved" ? "打开已保存报告" : "打开我的报告"}</AppLink>
@@ -469,7 +469,7 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
             <a href="#reading-yearly">看全年与月份<ArrowRight size={15} aria-hidden="true" /></a>
           </section>
         </div> : null}
-        {explanationPanel && <details className="reading-fold reading-chart-reference">
+        {explanationPanel && <details id="reading-birth" tabIndex={-1} className="reading-fold reading-chart-reference">
           <summary><span>看我的八字盘</span><ChevronRight size={18} aria-hidden="true" /></summary>
           {chartColumn}
           {boundBrief && <details className="reading-fold" onToggle={event => setCompleteNatalOpen(event.currentTarget.open)}>

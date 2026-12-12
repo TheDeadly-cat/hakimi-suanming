@@ -22,7 +22,8 @@
 }
 
 .reading-relationship-month { max-width: 43rem; overflow-wrap: anywhere; }
-.reading-explanation-workbench :is(.reading-peach-months, .reading-peach-comparison) button {
+.reading-explanation-workbench :is(.reading-peach-months, .reading-peach-comparison) button,
+.reading-explanation-workbench .reading-relationship-month button.reading-month-word {
   border: 0;
   padding: 0 .12em;
   min-height: 32px;
@@ -32,6 +33,15 @@
   text-decoration: underline;
   text-underline-offset: .2em;
   cursor: pointer;
+}
+.reading-explanation-workbench .reading-relationship-month button.reading-month-word {
+  display: inline;
+  min-height: 0;
+  text-decoration-style: dotted;
+}
+.reading-relationship-month button.reading-month-word:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 .reading-peach-comparison { margin-block: 1rem 1.25rem; }
 .reading-peach-summary { font: 500 1.15rem/1.7 var(--reading-serif); }

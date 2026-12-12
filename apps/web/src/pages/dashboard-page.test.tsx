@@ -11,6 +11,7 @@ import { createDefaultResearchQuery } from "@hakimi/research-query";
 import { WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
 import { caseRepository, researchRepository } from "@hakimi/storage";
 import { DashboardPage } from "./dashboard-page";
+import { AppShell } from "../components/app-shell";
 import { READING_NAVIGATION_STORAGE_KEY } from "../lib/reading-navigation-context";
 import { LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-version";
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
@@ -66,6 +67,24 @@ afterEach(async () => {
 });
 
 describe("DashboardPage", () => {
+  it("用当前人的实际阅读位置进入大运，并在首页区分早前保存的完整报告", async () => {
+    const saved = await caseRepository.createCase({ alias: "小林", calculated: await calculateChart(exactInput, WORKING_DEFAULT_RULE_PROFILE) });
+    const old = saved.revisions[0]!;
+    await researchRepository.createResearchNote({ caseId: old.caseId, anchor: { kind: "revision", revisionId: old.id },
+      lifecycle: "active", tags: [LOCAL_READING_SNAPSHOT_TAG], body: "先前的解读。",
+      sourceRefs: ["hakimi.complete-reading-years/v1:2028-2037"] });
+    const current = await caseRepository.addRevision(old.caseId,
+      await calculateChart({ ...exactInput, date: "1995-08-19" }, WORKING_DEFAULT_RULE_PROFILE));
+    rememberReading(current);
+    render(<AppShell pathname="/"><DashboardPage /></AppShell>);
+    const header = within(screen.getByRole("navigation", { name: "主导航" }));
+    const link = await header.findByRole("link", { name: "大运流年" }, { timeout: 8_000 });
+    expect(link.getAttribute("href")).toBe(`/cases/${old.caseId}/revisions/${current.caseRecord.latestRevisionId}#reading-outlook`);
+    expect(await screen.findByRole("heading", { name: "小林 · 2028—2037年完整报告" }, { timeout: 8_000 })).toBeTruthy();
+    expect(screen.getByText(/更改前的出生资料/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "这个人的报告" }).getAttribute("href")).toBe(`/reports?case=${old.caseId}`);
+    expect(screen.getByRole("link", { name: "用另一份出生资料" }).getAttribute("href")).toBe("/new");
+  }, 20_000);
   it("重开首页直达最近保存的原文，选了人则只找这个人的报告", async () => {
     const birth = await calculateChart(exactInput, WORKING_DEFAULT_RULE_PROFILE);
     const a = await caseRepository.createCase({ alias: "阿禾", calculated: birth });

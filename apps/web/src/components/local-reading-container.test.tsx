@@ -440,7 +440,9 @@ describe("reading container persistence and asynchronous publication", () => {
     await waitForPersonalReading();
     // The repository still commits the real report. Only the following read is
     // stale, so this must fail diagnostics without pretending the write failed.
-    vi.mocked(researchRepository.listResearchNotesByCase).mockResolvedValueOnce([]);
+    vi.mocked(researchRepository.listResearchNotesByCase)
+      .mockImplementationOnce((id, options) => repository.listResearchNotesByCase(id, options))
+      .mockResolvedValueOnce([]);
     await saveCompleteSnapshot(/保存结果尚未确认/);
     await waitForPersonalReading();
     const calls = log.mock.calls.filter(call => call[0] === READING_SAVE_TIMING_PREFIX);

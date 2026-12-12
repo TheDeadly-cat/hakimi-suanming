@@ -30,6 +30,7 @@ import {
   presentBaziSavedView
 } from "../lib/research-workspace-presentation";
 import { PageHeading } from "../components/page-heading";
+import { CurrentReadingNavigation } from "../components/reading-site-navigation";
 import readingMountainsUrl from "../assets/reading-mountains-v1.png";
 import "./dashboard-page.css";
 
@@ -499,9 +500,12 @@ export function DashboardPage() {
   const currentReadingPanel = <section className="dashboard-reading-context" aria-label={readingContext.status === "ready" ? dashboardRecordAlias(readingContext.caseRecord.alias) : undefined}
     aria-labelledby={readingContext.status === "ready" ? undefined : "dashboard-reading-person-title"} data-reading-context-state={readingContext.status}>
         {readingContext.status === "ready" ? <>
+          <CurrentReadingNavigation href={readingContext.href} />
           <Suspense fallback={<p role="status">正在打开上次的阅读…</p>}>
             <DashboardRecentReport key={readingContext.caseRecord.id} caseId={readingContext.caseRecord.id}>
-              <p className="dashboard-reading-caption">上次阅读</p>
+              <p className="dashboard-reading-caption dashboard-person-summary">
+                上次阅读 <AppLink href={`/reports?case=${encodeURIComponent(readingContext.caseRecord.id)}`}>这个人的报告</AppLink>
+              </p>
               <h1>{dashboardRecordAlias(readingContext.caseRecord.alias)}的解读</h1>
             </DashboardRecentReport>
           </Suspense>
@@ -509,7 +513,7 @@ export function DashboardPage() {
             ? <p className="dashboard-reading-history-note">这是上次查看的旧资料，不会自动切到新资料。</p> : null}
           <div className="dashboard-reading-context__actions">
             <AppLink href={readingContext.href} className="dashboard-continue-link">回到上次读到的地方 <ArrowRight aria-hidden="true" /></AppLink>
-            <AppLink href={`/reports?case=${encodeURIComponent(readingContext.caseRecord.id)}`} className="text-link">这个人的报告</AppLink>
+            <AppLink href="/new" className="text-link">用另一份出生资料</AppLink>
             <AppLink href="/example" className="text-link">先看一个例子</AppLink>
           </div>
           <YearPreview key={readingContext.revision.id} caseRecord={readingContext.caseRecord} revision={readingContext.revision} href={readingContext.href} />

@@ -128,9 +128,13 @@ it("keeps independent relationship and career triggers in their actual months ra
   const love = y32.segments[0]!.events.find(event => event.category === "commitment")!;
   expect(love.months.every(month => month.original.scope.branchId === "locked" && month.original.category === "commitment")).toBe(true);
   const loveWindow=y32.segments[0]!.monthWindows.find(window=>window.periodIds.includes(love.months[0]!.original.scope.segmentId))!;
-  expect(loveWindow.text).toMatch(/见家人|订婚|婚事/u);expect(loveWindow.text).toContain("已有稳定交往");
+  expect(loveWindow.text).toContain("若已有伴侣，两个人可能会多些时间在一起");
+  expect(loveWindow.text).not.toMatch(/订婚|婚事|分居/u);
+  expect(loveWindow.eventNotes.some(note => note.id === love.months[0]!.original.id)).toBe(true);
   const separation=result.branches[0]!.years.find(year=>year.year===2035)!.segments[0]!.monthWindows.find(window=>window.eventNotes.some(note=>note.category === "separation"))!;
-  expect(separation.text).toContain("线索较弱");expect(separation.text).toContain("若已有伴侣");
+  expect(separation.text).toContain("若已有伴侣");
+  expect(separation.text).not.toMatch(/分居|考虑分开|必然结束/u);
+  expect(separation.eventNotes.some(note => note.category === "separation" && note.sourceSubjects.length > 0)).toBe(true);
   for (const year of result.branches[0]!.years) for (const segment of year.segments) for (const event of segment.events) for (const month of event.months) {
     expect(month.original.scope.year).toBe(year.year);
     expect(month.original.scope.startInstant >= segment.startInstant && month.original.scope.endExclusiveInstant <= segment.endExclusiveInstant).toBe(true);

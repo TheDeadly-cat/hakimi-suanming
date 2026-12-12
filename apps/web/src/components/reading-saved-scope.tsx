@@ -3,22 +3,28 @@ import type { ScopedReadingReport } from "../lib/scoped-reading-report";
 import { formatDateTime } from "../lib/format";
 import { ReadingGlossaryText } from "./reading-glossary-text";
 import { ReadingAnnualBasis } from "./reading-annual-basis";
+import { ReadingSavedCalendar } from "./reading-saved-calendar";
 import { ReadingConclusionEvidence, readingConclusionScopeText } from "./reading-explanation-workbench";
 import { frozenPlainConditionText, supportsFrozenPlainConditions } from "../lib/plain-reading-condition";
 
 /** Uses the saved literals only. Opening a report never rebuilds its prose. */
 export function ReadingSavedScope({ report, exportActions }: { report: ScopedReadingReport; exportActions?: ReactNode }) {
+  const calendar = report.scope.selection.kind === "calendar" ? report.scope.selection : null;
+  const visible = report.presentations.filter(item => !calendar || item.kind !== "month_preview");
   return <section className="reading-explanation-workbench" aria-label="保存时的范围报告">
     {report.scope.selection.kind !== "summary" && report.scope.selection.branchId && report.scope.selection.branchId !== "locked"
       ? <p>这段解读按{report.scope.selection.branchId === "forward" ? "顺行" : "逆行"}假设保存。</p> : null}
-    <div className="reading-explanation-results">{report.presentations.map(presentation => {
+    <div className="reading-explanation-results">{visible.map(presentation => {
       const conclusion = report.index.conclusions.find(item => item.stableId === presentation.conclusionId)!;
       return <article key={presentation.conclusionId} data-saved-scoped-conclusion={presentation.conclusionId}>
         <h3>{presentation.kind === "plain_summary" ? presentation.literal.plainTitle : conclusion.label}</h3>
+        {visible.length > 1 && conclusion.scope.level === "year" && <p className="saved-calendar-date">{readingConclusionScopeText(conclusion).split("；")[0]}</p>}
         <ReadingGlossaryText text={presentation.kind === "plain_summary" ? presentation.literal.explanation : presentation.literal.meaning} className="reading-summary-explanation" />
         {conclusion.scope.level === "year" && <ReadingAnnualBasis index={report.index} conclusion={conclusion} label="这句话当时的依据" />}
       </article>;
     })}</div>
+    {calendar && <ReadingSavedCalendar key={report.reportId} calendar={calendar} report={report} />}
+    {report.scope.selection.kind === "domain" && report.scope.selection.year !== null && <p className="saved-calendar-date">这里只保存了当年的专题原文，没有保存流月。</p>}
     <details className="reading-saved-more"><summary>更多</summary>
       {exportActions}
       <h4>{report.scope.title}</h4>

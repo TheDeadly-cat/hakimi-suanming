@@ -43,7 +43,7 @@ function supportedMonthFacts(item: ReadingConclusion, month: CalendarMonth, day:
   if (item.origin === "personal") return [];
   // These decisions were attached to the sentences actually printed for this month's event.
   const facts = item.evidence.ruleApplications.filter(rule => rule.ruleId === "independent-event-evidence")
-    .flatMap(rule => rule.support);
+    .flatMap(rule => [...rule.support, ...rule.limitations.filter(line => line.startsWith("本月干"))]);
   const stem = month.ganZhi[0];
   return [...new Set(facts.flatMap(fact => {
     // The palace comparison is already printed in full next to the reading.
@@ -53,7 +53,7 @@ function supportedMonthFacts(item: ReadingConclusion, month: CalendarMonth, day:
       return [`月干${stem}对日干${day.stem}叫${month.stemTenGod}。这份读法把${month.stemTenGod}当作伴侣星，这个月出现了这个字。`];
     }
     const contact = /^本月干(.)与原(year|month|day|hour)柱明透(.)(正财|正官|七杀)有(天干五合|天干冲)；原星位置保留。$/u.exec(fact);
-    if (contact) {
+    if (contact && contact[1] === stem) {
       const [, monthStem, position, natalStem, god, kind] = contact;
       return [`出生盘${natalColumns[position!]}干的${natalStem}是${god}，这份读法用它看伴侣。月干${monthStem}与${natalStem}${kind === "天干五合" ? "相合" : "相冲"}。`];
     }

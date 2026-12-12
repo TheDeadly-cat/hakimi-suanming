@@ -2,14 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, RefreshCw, Search } from "lucide-react";
 import type { CaseRecord, ResearchNoteRecord } from "@hakimi/contracts";
 import { caseRepository, researchRepository } from "@hakimi/storage";
-import { listedScopedReadingTitle } from "../lib/scoped-reading-record";
+import { reportPersonLabel, reportTitle } from "../lib/reading-library-title";
 import { ReadingSavedRecord } from "../components/reading-saved-record";
-import { SavedBirthTimes } from "../components/saved-birth-times";
+import { BirthTimeResults, SavedBirthTimes, useBirthTimePage } from "../components/saved-birth-times";
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
 import { formatDateTime } from "../lib/format";
-import { mainRouteLibraryTitle, readMainRouteReadingRecordSummary } from "../lib/main-route-reading-record";
+import { readMainRouteReadingRecordSummary } from "../lib/main-route-reading-record";
 import { AppLink, useAppLocation } from "../lib/router";
 import { safeVisibleErrorMessage, safeVisibleText } from "../lib/visible-text";
+import { birthCaption } from "../lib/birth-caption";
 import "./reading-reports-page.css";
 
 type ReportGroup = { chart: CaseRecord; reports: ResearchNoteRecord[]; error: string | null };
@@ -23,20 +24,28 @@ export function ReadingReportsPage() {
 }
 
 function SavedReportPage({ requestedCase, reportId }: { requestedCase: string | null; reportId: string }) {
-  const [result, setResult] = useState<{ chart: CaseRecord; record: ResearchNoteRecord } | null>(null);
+  const [result, setResult] = useState<{ chart: CaseRecord; record: ResearchNoteRecord; earlierBirth: string | null } | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     let current = true;
     setError("");
     void Promise.all([caseRepository.listCases({ lifecycle: "active" }), researchRepository.getResearchNote(reportId)])
-      .then(([cases, record]) => {
+      .then(async ([cases, record]) => {
         const chart = cases.find(person => person.id === record?.caseId);
         if (!chart || !record || record.id !== reportId || (requestedCase && chart.id !== requestedCase)
           || record.lifecycle !== "active" || record.anchor.kind !== "revision" || !record.tags.includes(LOCAL_READING_SNAPSHOT_TAG)) {
           throw new Error("找不到这份已保存的报告，请回到「我的报告」查找。");
         }
-        if (current) setResult({ chart, record });
+        let earlierBirth: string | null = null;
+        if (record.anchor.revisionId !== chart.latestRevisionId) {
+          const previous = await caseRepository.getRevision(record.anchor.revisionId);
+          if (!previous || previous.id !== record.anchor.revisionId || previous.caseId !== chart.id) {
+            throw new Error("这份报告和出生记录对不上，请回到个人档案核对。");
+          }
+          earlierBirth = birthCaption(previous);
+        }
+        if (current) setResult({ chart, record, earlierBirth });
       })
       .catch(reason => { if (current) setError(safeVisibleErrorMessage(reason, "这份报告暂时打不开，请重试。")); });
     return () => { current = false; };
@@ -48,17 +57,12 @@ function SavedReportPage({ requestedCase, reportId }: { requestedCase: string | 
     </AppLink>
     {!result && <h1 className="sr-only">已保存的报告</h1>}
     {result ? <>
-      <ReadingSavedRecord record={result.record} article reportLabel={safeVisibleText(result.chart.alias, "我的命盘", 80)} />
+      {result.earlierBirth && <p className="report-birth-note">这份报告使用以前填写的出生资料（{result.earlierBirth}）。更改资料后，保存的原文仍会保留。</p>}
+      <ReadingSavedRecord record={result.record} article reportLabel={reportPersonLabel(result.record, result.chart, result.earlierBirth)} />
       {result.chart.latestRevisionId && <AppLink className="text-link" href={`/cases/${encodeURIComponent(result.chart.id)}/revisions/${encodeURIComponent(result.chart.latestRevisionId)}`}>查看当前解读</AppLink>}
     </> : error ? <div><p role="alert">{error}</p><button className="secondary-action" type="button" onClick={() => setRetry(value => value + 1)}>重新读取</button></div>
       : <p role="status">正在打开保存的报告…</p>}
   </div>;
-}
-
-function reportTitle(record: ResearchNoteRecord, chart: CaseRecord) {
-  const summary = readMainRouteReadingRecordSummary(record);
-  return summary ? mainRouteLibraryTitle(summary.caseName, summary.scopeTitle)
-    : `${safeVisibleText(chart.alias, "我的命盘", 80)} · ${listedScopedReadingTitle(record) ?? "阅读报告"}`;
 }
 
 function SavedReportLink({ chart, record }: { chart: CaseRecord; record: ResearchNoteRecord }) {
@@ -78,6 +82,9 @@ function ProfileLinks({ chart }: { chart: CaseRecord }) {
 function ReportList({ requestedCase }: { requestedCase: string | null }) {
   const [query, setQuery] = useState("");
   const [retry, setRetry] = useState(0);
+  const term = query.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
+  const birthTimes = useBirthTimePage(term, !requestedCase, retry);
+  const noBirthTimes = !birthTimes.loading && !birthTimes.error && !birthTimes.entries.length;
   const [state, setState] = useState<{ groups: ReportGroup[]; loading: boolean; error: string | null }>({ groups: [], loading: true, error: null });
   useEffect(() => {
     let current = true;
@@ -109,9 +116,9 @@ function ReportList({ requestedCase }: { requestedCase: string | null }) {
     });
     return () => { current = false; };
   }, [requestedCase, retry]);
-  const groups = useMemo(() => state.groups.filter((group) => !query.trim()
-    || group.chart.alias.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-    || group.reports.some(record => readMainRouteReadingRecordSummary(record)?.caseName.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))), [state.groups, query]);
+  const groups = useMemo(() => state.groups.filter((group) => !term
+    || group.chart.alias.normalize("NFKC").toLocaleLowerCase("zh-CN").includes(term)
+    || group.reports.some(record => readMainRouteReadingRecordSummary(record)?.caseName.normalize("NFKC").toLocaleLowerCase("zh-CN").includes(term))), [state.groups, term]);
   const total = state.groups.reduce((sum, group) => sum + group.reports.length, 0);
   const newestGroup = !state.loading && !query.trim() && !state.groups.some(group => group.error)
     ? groups.find(group => group.reports.length && (!requestedCase || group.chart.id === requestedCase)) : undefined;
@@ -119,11 +126,10 @@ function ReportList({ requestedCase }: { requestedCase: string | null }) {
   return <div className="page page--reading-reports">
     <header className="report-library-heading">
       <h1>我的报告</h1>
-      {state.groups.length > 0 && <label className="report-search"><Search aria-hidden="true" />
-        <span className="sr-only">按名字找报告</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="输入名字或昵称" />
+      {(!requestedCase || state.groups.length > 0) && <label className="report-search"><Search aria-hidden="true" />
+        <span className="sr-only">按名字找报告</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="输入名字或昵称" maxLength={80} />
       </label>}
     </header>
-    {!requestedCase && <AppLink href="/reports?view=birth-times" className="text-link">出生时段资料</AppLink>}
     {requestedCase && <AppLink href="/reports" className="text-link">查看全部报告</AppLink>}
     {(state.error || state.groups.some(group => group.error)) && <button className="secondary-action" type="button" onClick={() => setRetry(value => value + 1)}><RefreshCw aria-hidden="true" />重新读取</button>}
     {newestGroup && newest && <section className="report-library-recent" aria-label="最近保存">
@@ -136,9 +142,9 @@ function ReportList({ requestedCase }: { requestedCase: string | null }) {
       {newestGroup.reports.length === 1 && <ProfileLinks chart={newestGroup.chart} />}
     </section>}
     {state.loading ? <p role="status">正在读取本机报告…</p> : state.error ? <p className="inline-error" role="alert">{state.error}</p> : <>
-      {!state.groups.length && <section className="report-library-empty"><h2>还没有保存的报告</h2><p>看完解读，点一下保存，下次就能在这里接着读。</p>
+      {!state.groups.length && !term && noBirthTimes && <section className="report-library-empty"><h2>还没有保存的报告</h2><p>看完解读，点一下保存，下次就能在这里接着读。</p>
         <AppLink href="/new" className="primary-action">排我的命盘<ArrowRight aria-hidden="true" /></AppLink></section>}
-      {state.groups.length > 0 && !groups.length && <p role="status">没有找到这个名字，请换一个关键词。</p>}
+      {term && !groups.length && noBirthTimes && <p role="status">没有找到这个名字，请换一个关键词。</p>}
       {groups.filter(group => group !== newestGroup || group.reports.length > 1).map(({ chart, reports, error }) => {
         const name = safeVisibleText(chart.alias, "我的命盘", 80);
         const visible = reports.slice(0, 3).filter(record => record.id !== newest?.id);
@@ -155,6 +161,10 @@ function ReportList({ requestedCase }: { requestedCase: string | null }) {
         </section>;
       })}
     </>}
+    {!requestedCase && <section className="report-library-group report-library-times" aria-label="出生时段资料">
+      <AppLink href="/reports?view=birth-times" className="text-link">出生时段资料<ArrowRight aria-hidden="true" /></AppLink>
+      <BirthTimeResults page={birthTimes} />
+    </section>}
     {state.error ? <AppLink className="text-link report-library-manage" href="/cases">全部资料管理</AppLink> :
       <details className="report-library-manage"><summary>更多</summary>
         {total > 0 && <p>共 {total} 份报告，保存在当前浏览器。</p>}

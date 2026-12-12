@@ -24,7 +24,13 @@
 .reading-site-brand img { width: 33px; height: 33px; }
 .reading-site-header nav, .reading-site-footer nav { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(20px, 3vw, 38px); }
 .reading-site-header nav a, .reading-site-footer nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; color: var(--ink-650); font-size: .95rem; }
-.reading-site-header nav a[aria-current="page"] { color: var(--jade-750); font-weight: 650; text-decoration: underline; text-underline-offset: .5em; }
+.reading-site-header nav a[aria-current] { color: var(--jade-750); font-weight: 650; text-decoration: underline; text-underline-offset: .5em; }
+.app-shell--reading :is(#reading-birth, #reading-outlook, #reading-natal, .reading-birth-chart-target, #reading-birth > summary) { scroll-margin-top: 28px; }
+.app-shell--reading :is(#reading-birth, #reading-outlook, #reading-natal, .reading-birth-chart-target):focus-visible { outline: 2px solid var(--jade-700); outline-offset: 5px; }
+@media (min-width: 768px) and (max-width: 940px) {
+  .reading-site-header nav { gap: 18px; }
+  .reading-site-header__inner { gap: 14px; }
+}
 .reading-site-header a:hover, .reading-site-footer a:hover { color: var(--jade-750); }
 .reading-site-header a:focus-visible, .reading-site-footer a:focus-visible { outline: 2px solid var(--jade-700); outline-offset: 3px; }
 .reading-site-footer {

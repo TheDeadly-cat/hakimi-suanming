@@ -23,6 +23,8 @@ const stars = {
   }
 } as const;
 
+export { positionsByStem as sealCarriageByStem, stars as sealCarriageLegend };
+
 export function readSealCarriageStars(revision: RevisionRecord, pillar: PillarFact): NatalStarReading[] {
   const readings: NatalStarReading[] = [];
   for (const id of ["guoyin", "jinyu"] as const) {

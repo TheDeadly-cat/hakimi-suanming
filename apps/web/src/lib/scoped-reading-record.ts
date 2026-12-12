@@ -6,6 +6,7 @@ import { isPackedReadingSnapshot, unpackReadingSnapshot } from "./local-reading-
 import { decodeScopedReadingReport, isScopedReadingReport, SCOPED_READING_REPORT_TAG, type ScopedReadingReport } from "./scoped-reading-report";
 import { MAIN_ROUTE_READING_REPORT_TAG } from "./main-route-reading-report";
 import { assertMainRouteReadingRecordBinding, readMainRouteReadingRecord } from "./main-route-reading-record";
+import { calendarTitle } from "./reading-calendar-selection";
 
 const titlePrefix = "hakimi.scoped-reading-title/v1:";
 export function scopedReadingTitle(report: ScopedReadingReport): string {
@@ -13,6 +14,7 @@ export function scopedReadingTitle(report: ScopedReadingReport): string {
   if (choice.kind === "summary") return "个人解读摘要";
   const path = choice.branchId === "forward" ? " · 按顺行假设" : choice.branchId === "backward" ? " · 按逆行假设" : "";
   if (choice.kind === "month") return `${report.index.conclusions[0]!.label}${path}`;
+  if (choice.kind === "calendar") return calendarTitle(choice) + path;
   const topic = { career: "工作", wealth: "收支", relationship: "感情" }[choice.domain];
   return `${choice.year ? `${choice.year}年` : ""}${topic}解读${path}`;
 }
