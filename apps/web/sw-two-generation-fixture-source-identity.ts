@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 export const SW_TWO_GENERATION_FIXTURE_CRITICAL_SOURCE_ALGORITHM = "sha256" as const;
 export const SW_TWO_GENERATION_FIXTURE_CRITICAL_SOURCE_DOMAIN =
-  "hakimi-sw-two-generation-critical-source-set-v3" as const;
+  "hakimi-sw-two-generation-critical-source-set-v4" as const;
 
 type ExpectedCriticalSource = Readonly<{
   role: string;
@@ -19,8 +19,8 @@ type ExpectedCriticalSource = Readonly<{
 // transitive build dependency has been frozen. This module's own bytes are
 // independently frozen by release governance to avoid a self-hash cycle.
 // Formal artifact inventories and real-host evidence remain separate gates.
-// Epoch v3 keeps the critical source scope and binds the new settings routes and archive error screen.
-// The complete v2 identity is retained in scripts/fixtures/sw-critical-source-226d155.json.
+// Epoch v4 binds the storage update for profile edits and filtered subject lookup.
+// The complete v3 identity is retained in scripts/fixtures/sw-critical-source-dc86553.json.
 export const SW_TWO_GENERATION_FIXTURE_EXPECTED_CRITICAL_SOURCES:
 readonly ExpectedCriticalSource[] = Object.freeze([
   { role: "harness_helper", path: "apps/web/e2e/full-backup-helpers.ts", size: 18199, rawSha256: "5ffe84fa87706e2f37eaec98a809b9b7ae602ff9df169a3610e82fbb2d9442c7", normalizedSha256: "5ffe84fa87706e2f37eaec98a809b9b7ae602ff9df169a3610e82fbb2d9442c7" },
@@ -42,13 +42,13 @@ readonly ExpectedCriticalSource[] = Object.freeze([
   { role: "harness_artifact_identity", path: "apps/web/sw-two-generation-artifact-identity.ts", size: 26306, rawSha256: "410051869e28b8f741736d0cae98cb93517be16196fe27fb99e97bcacc09a4fe", normalizedSha256: "410051869e28b8f741736d0cae98cb93517be16196fe27fb99e97bcacc09a4fe" },
   { role: "product_build_config", path: "apps/web/vite.config.ts", size: 17010, rawSha256: "1229622d77eb9f1c7cd1168f92be7d6bcf0025ae84b9ad0bc5b0c2ff715dd759", normalizedSha256: "1229622d77eb9f1c7cd1168f92be7d6bcf0025ae84b9ad0bc5b0c2ff715dd759" },
   { role: "harness_build_config", path: "apps/web/vite.sw-upgrade.config.ts", size: 2417, rawSha256: "a032c5703221f42973a745807b7e7f370b13f9ae2c694df2b4ece27ee3f63b81", normalizedSha256: "a032c5703221f42973a745807b7e7f370b13f9ae2c694df2b4ece27ee3f63b81" },
-  { role: "product_storage_runtime", path: "packages/storage/src/index.ts", size: 380330, rawSha256: "7f7f7039ecc4417bdc9f9aa10d0e7f644746618d18d243475e9590cc6a9d09dc", normalizedSha256: "7f7f7039ecc4417bdc9f9aa10d0e7f644746618d18d243475e9590cc6a9d09dc" },
+  { role: "product_storage_runtime", path: "packages/storage/src/index.ts", size: 382592, rawSha256: "4cc6a7a37713d73d4320184385adce411b9f88ca320637bd37a26b221f443435", normalizedSha256: "4cc6a7a37713d73d4320184385adce411b9f88ca320637bd37a26b221f443435" },
   { role: "harness_runner", path: "scripts/run-sw-two-generation-fixture.mjs", size: 7067, rawSha256: "43162cadc11940e13189c4cb036f720f078ef449006ad71e19dd36757e9e24f8", normalizedSha256: "43162cadc11940e13189c4cb036f720f078ef449006ad71e19dd36757e9e24f8" },
-  { role: "harness_contract_test", path: "scripts/sw-two-generation-fixture-contract.test.mjs", size: 52562, rawSha256: "54a9eb31a32f3c994bc04b1b6597fd207ca7f5e0e38a4de3469f4036b3b71bfa", normalizedSha256: "54a9eb31a32f3c994bc04b1b6597fd207ca7f5e0e38a4de3469f4036b3b71bfa" }
+  { role: "harness_contract_test", path: "scripts/sw-two-generation-fixture-contract.test.mjs", size: 53705, rawSha256: "3762db48bf24f9accd1a8d7aaa51db7451d2592e53de2878250694456873a27a", normalizedSha256: "3762db48bf24f9accd1a8d7aaa51db7451d2592e53de2878250694456873a27a" }
 ].map((entry) => Object.freeze(entry)));
 
 export const SW_TWO_GENERATION_FIXTURE_EXPECTED_CRITICAL_SOURCE_SET_SHA256 =
-  "2ecd000ad96a68b3f363624640a6a2e9eea5d01fc2626d0ac4b39e02688cfa61" as const;
+  "6925a20e94da9a86386b18461bceb632518cd2f21d941ddc9a700358c841f2b7" as const;
 
 export type SwTwoGenerationFixtureCriticalSourceIdentity = Readonly<{
   algorithm: typeof SW_TWO_GENERATION_FIXTURE_CRITICAL_SOURCE_ALGORITHM;

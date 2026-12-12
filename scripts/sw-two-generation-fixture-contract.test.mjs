@@ -981,7 +981,7 @@ test("the c0f9fdc source epoch cannot authorize the current fixture", async () =
   const historical = JSON.parse(bytes);
   assert.equal(createHash("sha256").update(historical.domain + "\0" + JSON.stringify(historical.files)).digest("hex"), historical.canonicalSha256);
   assert.equal(historical.domain, "hakimi-sw-two-generation-critical-source-set-v1");
-  assert.equal(criticalSourceIdentity.domain, "hakimi-sw-two-generation-critical-source-set-v3");
+  assert.equal(criticalSourceIdentity.domain, "hakimi-sw-two-generation-critical-source-set-v4");
   assert.throws(() => assertSwTwoGenerationFixtureCriticalSourceIdentity(historical), /critical source identity drifted/u);
   assert.doesNotThrow(() => assertSwTwoGenerationFixtureCriticalSourceIdentity(criticalSourceIdentity));
   assert.ok(criticalSourceIdentity.files.some(file => file.path === "apps/web/src/lib/app-failure-phase.ts"));
@@ -995,4 +995,17 @@ test("the reviewed 226d155 fixture cannot establish execution after the settings
   assert.equal(previous.canonicalSha256, "abd5e9c572f803a7ad5c48d06223f70e2e99e38948f8bb6a8382eb5539596cae");
   assert.throws(() => assertSwTwoGenerationFixtureCriticalSourceIdentity(previous), /drifted/u);
   assert.deepEqual(previous.files.map(entry => entry.path), criticalSourceIdentity.files.map(entry => entry.path));
+});
+
+test("the archived dc86553 storage fixture cannot establish execution after profile edits changed", async () => {
+  const bytes = await readFile(new URL("./fixtures/sw-critical-source-dc86553.json", import.meta.url));
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), "fe5011444b7e4aa6cc36b4407484ddb39dd1bdac3248db7d1fa76e44a6c8f577");
+  const previous = JSON.parse(bytes);
+  assert.equal(previous.domain, "hakimi-sw-two-generation-critical-source-set-v3");
+  assert.equal(previous.canonicalSha256, "2ecd000ad96a68b3f363624640a6a2e9eea5d01fc2626d0ac4b39e02688cfa61");
+  assert.equal(createHash("sha256").update(previous.domain + "\0" + JSON.stringify(previous.files)).digest("hex"), previous.canonicalSha256);
+  assert.throws(() => assertSwTwoGenerationFixtureCriticalSourceIdentity(previous), /drifted/u);
+  assert.deepEqual(previous.files.map(entry => entry.path), criticalSourceIdentity.files.map(entry => entry.path));
+  const storage = identity => identity.files.find(entry => entry.path === "packages/storage/src/index.ts");
+  assert.notEqual(storage(previous).rawSha256, storage(criticalSourceIdentity).rawSha256);
 });
