@@ -11,6 +11,7 @@ export function PersonalPage() {
       <AppLink href="/settings/profile">我的资料</AppLink>
       <AppLink href="/settings/display">显示设置</AppLink>
       <AppLink href="/settings/backup">备份与恢复</AppLink>
+      <AppLink href="/knowledge?view=library">资料管理与导入</AppLink>
       <AppLink href="/help">使用帮助</AppLink>
       <AppLink href="/settings/about">关于哈基米八字</AppLink>
     </nav>
@@ -21,9 +22,6 @@ export function PersonalPage() {
         <AppLink href="/knowledge?view=rights">资料与来源</AppLink>
         <AppLink href="/settings/data">完整资料管理</AppLink>
       </nav>
-    </details>
-    <details className="personal-extra"><summary>开发诊断</summary>
-      <AppLink href="/settings/diagnostics">查看版本、日志与技术校验</AppLink>
     </details>
   </div>;
 }
@@ -51,9 +49,9 @@ export function ReadingHelpPage() {
       <h2>第一次使用</h2>
       <ol className="personal-steps">
         <li><AppLink href="/new">填写出生资料</AppLink>，核对日期、地点和时间后建立档案。</li>
-        <li>读主结论时先看人名和年份。点“看今年重点”可以细看事业、收入或感情。</li>
-        <li>选择三年或十年，点“保存这条主走势”，核对人物和时间再确认。</li>
-        <li>下次打开<AppLink href="/reports">档案</AppLink>，选择人名，从已保存报告找回当时的内容。</li>
+        <li>点工作、收入或感情，进入这段解读。点句子里的词，可以对照命盘看依据。</li>
+        <li>想保留原文，找到这段解读下的保存按钮，核对姓名和时间后保存。</li>
+        <li>下次打开<AppLink href="/reports">我的报告</AppLink>，按名字找到当时保存的原文。</li>
       </ol>
     </section>
     <section id="local-data"><h2>更换浏览器或设备</h2>

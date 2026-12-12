@@ -1,15 +1,25 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LunarUtil } from "lunar-typescript";
 import { ReadingHandoverTime } from "./reading-handover-time";
 import { readChartBranch, readChartNayin, readChartStage, readChartStem, readTransitChart, transitRelations,
   type TransitChartInput, type TransitColumn } from "../lib/reading-transit-chart";
 import { referenceSources } from "../lib/pillar-reference-reading";
 import { hiddenStemLocation } from "../lib/hidden-stem-location";
+import "./reading-pillar-ink.css";
 import "./reading-transit-chart.css";
 
-type Mark = { id: string; at: "stem" | "branch" | "ganZhi" };
+type Mark = { id: string; at: "stem" | "branch" | "ganZhi"; trace?: "from" | "to" };
 type Explanation = { key: string; title: string; lines: string[]; marks: Mark[]; sources?: { title: string; url: string }[] };
 type Row = { name: string; cell: (column: TransitColumn) => ReactNode };
 const date = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
+
+function traceText(columns: TransitColumn[], marks: Mark[], side: Mark["trace"]) {
+  const labels = marks.filter(mark => mark.trace === side).map(mark => {
+    const column = columns.find(c => c.id === mark.id)!;
+    return column.label + (mark.at === "ganZhi" ? column.pair : column[mark.at]);
+  });
+  return [...new Set(labels)].join("、");
+}
 
 export function ReadingTransitChart(props: TransitChartInput & { branchId?: string }) {
   const { revision, year, month, luck } = props;
@@ -26,6 +36,9 @@ function Chart({ columns, revision, branchId }: { columns: TransitColumn[]; revi
   const id = useId();
   const day = columns.find(c => c.id === "day")!.stem;
   const natal = columns.filter(c => ["year", "month", "day", "hour"].includes(c.id));
+  const origin = selected && traceText(columns, selected.marks, "from");
+  const target = selected && traceText(columns, selected.marks, "to");
+  const current = columns.at(-1)!;
   useLayoutEffect(() => {
     if (selected) {
       heading.current?.focus({ preventScroll: true });
@@ -42,9 +55,12 @@ function Chart({ columns, revision, branchId }: { columns: TransitColumn[]; revi
   function word(c: TransitColumn, part: string, label: string, child: ReactNode, explain: () => Omit<Explanation, "key" | "title">) {
     const key = c.id + "/" + part;
     const title = c.label + c.pair + " · " + label;
-    const marked = selected?.marks.some(mark => mark.id === c.id && (mark.at === part || mark.at === "ganZhi" && (part === "branch" || part === "stem")));
+    const marks = selected?.marks.filter(mark => mark.id === c.id && (mark.at === part || mark.at === "ganZhi" && (part === "branch" || part === "stem")));
     return <button type="button" key={key} aria-label={title} aria-expanded={selected?.key === key}
-      data-chart-mark={marked || undefined} aria-controls={selected?.key === key ? id : undefined} onClick={event => {
+      data-chart-mark={marks?.length ? true : undefined}
+      data-chart-origin={marks?.some(mark => mark.trace === "from") || undefined}
+      data-chart-target={marks?.some(mark => mark.trace === "to") || undefined}
+      aria-controls={selected?.key === key ? id : undefined} onClick={event => {
         if (selected?.key === key) { close(); return; }
         trigger.current = event.currentTarget;
         setSelected({ key, title, ...explain() });
@@ -57,12 +73,12 @@ function Chart({ columns, revision, branchId }: { columns: TransitColumn[]; revi
   const rows: Row[] = [
     { name: "天干", cell: c => {
       const god = readChartStem(day, c.stem, c.id === "day");
-      return word(c, "stem", `天干${c.stem} ${god?.name ?? ""}`, <><b>{c.stem}</b><small>{god?.name}</small></>, () => {
+      return word(c, "stem", `天干${c.stem} ${god?.name ?? ""}`, <><b data-pillar-element={LunarUtil.WU_XING_GAN[c.stem]}>{c.stem}</b><small>{god?.name}</small></>, () => {
         const links = relations(c, "stem");
         return { lines: [god?.text ?? "", ...links.lines], marks: [...links.marks, { id: "day", at: "stem" }] };
       });
     } },
-    { name: "地支", cell: c => word(c, "branch", "地支" + c.branch, <b>{c.branch}</b>, () => {
+    { name: "地支", cell: c => word(c, "branch", "地支" + c.branch, <b data-pillar-element={LunarUtil.WU_XING_ZHI[c.branch]}>{c.branch}</b>, () => {
       const links = relations(c, "branch");
       return { lines: [readChartBranch(c), ...links.lines], marks: links.marks };
     }) },
@@ -91,23 +107,33 @@ function Chart({ columns, revision, branchId }: { columns: TransitColumn[]; revi
     } },
     { name: "神煞", cell: c => c.stars.length ? c.stars.map(star => word(c, "star:" + star.name, star.name, star.name, () => ({
       lines: [...star.traces.map(t => t.basis), star.meaning],
-      marks: star.traces.flatMap(t => [{ id: t.from, at: t.origin }, { id: c.id, at: t.at }]),
+      marks: star.traces.flatMap<Mark>(t => [{ id: t.from, at: t.origin, trace: "from" }, { id: c.id, at: t.at, trace: "to" }]),
       sources: [...new Map(star.traces.map(t => [t.source.url, t.source])).values()]
     }))) : "—" }
   ];
   return <section className="reading-transit-chart" aria-label="出生盘与岁运细盘" onKeyDown={e => {
     if (selected && e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); }
   }}>
-    <p>点干支看它跟哪些字有关系，点神煞看从哪里查到。大运、流年和流月都从出生盘起查，其中桃花和驿马同时看年支与日支。</p>
-    {columns.filter(c => c.luck).length > 1 &&
-      <p>{columns.filter(c => c.luck).map((c,i) => i === 0 ? `先走${c.pair}大运` : <Fragment key={c.id}>，
-        <ReadingHandoverTime revision={revision} branchId={branchId} instant={c.startInstant!} ganZhi={c.pair}>{date(c.startInstant!)}</ReadingHandoverTime> 起走{c.pair}大运</Fragment>)}。交运前后分开看。</p>}
+    <div className="reading-transit-layout">
+    <div className="reading-transit-rail">
     {selected && <div className="reading-transit-note" id={id} role="region" aria-labelledby={id + "-title"}>
       <h4 tabIndex={-1} id={id + "-title"} ref={heading}>{selected.title}</h4>
+      {origin && target && <div className="reading-transit-trace">
+        <span data-trace="from">从{origin}起查</span><span aria-hidden="true"> → </span><span data-trace="to">落在{target}</span>
+      </div>}
       {selected.lines.filter(Boolean).map((line,i) => <p key={i}>{line}</p>)}
       {selected.sources?.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.title}</a>)}
       <button type="button" onClick={close}>回到这个字</button>
     </div>}
+    {!selected && <div className="reading-transit-guide">
+      <h4>对照{current.label}的“{current.pair}”</h4>
+      <p>左边是出生盘，最右边是{current.label}。点干支看它跟哪些字有关系，点神煞看从哪里查到。</p>
+      <p>大运、流年和流月都从出生盘起查，其中桃花和驿马同时看年支与日支。</p>
+    </div>}
+    {columns.filter(c => c.luck).length > 1 &&
+      <p className="reading-transit-boundary">{columns.filter(c => c.luck).map((c,i) => i === 0 ? `先走${c.pair}大运` : <Fragment key={c.id}>，
+        <ReadingHandoverTime revision={revision} branchId={branchId} instant={c.startInstant!} ganZhi={c.pair}>{date(c.startInstant!)}</ReadingHandoverTime> 起走{c.pair}大运</Fragment>)}。交运前后分开看。</p>}
+    </div>
     <div className="reading-transit-scroll">
       <table aria-label="原盘、大运和所选年月的干支与神煞">
         <thead><tr><th scope="col">柱位</th>{columns.map(c => <th scope="col" key={c.id}>{c.label}</th>)}</tr></thead>
@@ -115,6 +141,7 @@ function Chart({ columns, revision, branchId }: { columns: TransitColumn[]; revi
           <th scope="row">{row.name}</th>{columns.map(c => <td key={c.id} data-chart-position={c.id}>{row.cell(c)}</td>)}
         </tr>)}</tbody>
       </table>
+    </div>
     </div>
     <p>三合、三会、三刑要凑齐三个字才列出。十恶大败只查出生日，词馆只查出生盘。单看这些字，不能断定会发生什么事。</p>
   </section>;

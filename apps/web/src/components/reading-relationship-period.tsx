@@ -88,13 +88,14 @@ interface MonthProps {
   branchId?: string;
   reading: RelationshipYearReading;
   monthId: string;
+  caseName?: string;
   revision: RevisionRecord;
   originStart?: string;
   onReturn: () => void;
   children?: ReactNode;
 }
 
-export function ReadingRelationshipMonth({ reading, monthId, revision, branchId, originStart, onReturn, children }: MonthProps) {
+export function ReadingRelationshipMonth({ reading, monthId, caseName, revision, branchId, originStart, onReturn, children }: MonthProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [showChart, setShowChart] = useState(false);
   const month = reading.months.find(item => item.id === monthId);
@@ -130,10 +131,15 @@ export function ReadingRelationshipMonth({ reading, monthId, revision, branchId,
       onReturn();
     }
   }}>
-    {back}
-    <h3 tabIndex={-1} ref={heading}>{wallTime(month.startInstant).slice(0, 4)} 年{month.label.replace(/月$/u, "")}后的感情</h3>
-    <p className="reading-period-note">从 <time dateTime={month.startInstant}>{wallTime(month.startInstant)}</time> 起，
-      到 <time dateTime={month.endExclusiveInstant}>{wallTime(month.endExclusiveInstant)}</time>{nextTerm && ` ${nextTerm}`}换月（北京时间）。</p>
+    <div className="reading-month-context">{back}{caseName && <span className="reading-topic-person">{caseName}</span>}</div>
+    <div className="reading-month-heading">
+      <h3 tabIndex={-1} ref={heading}>{wallTime(month.startInstant).slice(0, 4)} 年{month.label.replace(/月$/u, "")}后的感情</h3>
+      {children}
+    </div>
+    <p className="reading-period-note">
+      <time dateTime={month.startInstant}>{wallTime(month.startInstant).slice(0, 16)}</time> 至
+      {" "}<time dateTime={month.endExclusiveInstant}>{wallTime(month.endExclusiveInstant).slice(0, 16)}</time>{nextTerm && ` ${nextTerm}`}换月（北京时间）
+    </p>
     <p>这段属于{reading.year}年的{reading.ganZhi}流年，流月是{month.ganZhi}。
       {coversMonth && month.periods.length === 1 && first?.dayunGanZhi && <>这段时间走{first.dayunGanZhi}大运。</>}
       {sameText && month.periods.length > 1 && month.periods.map((part, i) => <Fragment key={part.id}>
@@ -153,9 +159,10 @@ export function ReadingRelationshipMonth({ reading, monthId, revision, branchId,
         <MonthWords revision={revision} reading={reading} month={month} period={part} />
       </section>)}</div>}
     {month.gap && <p className="reading-period-note">{month.gap}</p>}
-    {children}
     <details onToggle={event => setShowChart(event.currentTarget.open)}>
       <summary>对照出生盘和这段年月</summary>
+      <p className="reading-period-note">从 <time dateTime={month.startInstant}>{wallTime(month.startInstant)}</time> 起，
+        到 <time dateTime={month.endExclusiveInstant}>{wallTime(month.endExclusiveInstant)}</time> 前（北京时间）。</p>
       {showChart && <ReadingTransitChart revision={revision} year={reading.ganZhi} month={month.ganZhi} luck={yearLuck} branchId={branchId} />}
       {!monthHit && comparison}
       <p>{natalPillarLine(revision)}</p>
@@ -218,11 +225,14 @@ export function PeachTable({ chart, year, month, luck, originStart }: PeachTable
         </td>)}</tr>
       </tbody>
     </table>
+    <div className="reading-peach-guide">
+    <h4>桃花为什么{hit ? "落在这里" : "没有对上"}？</h4>
     <p ref={reason} tabIndex={-1} className="reading-peach-reason">
       {selected && active && hit && `看${active.label}${active.pair}下面的“${active.pair[1]}”。`}
       {chart.explanation}
       {monthHit && peachTiming(chart, year, luck.map(period => period.ganZhi))}
     </p>
     <p>桃花是传统上谈人缘的说法。{monthHit && `每年到这个节气，月支都是${month[1]}。只凭这个字，不能断定哪一年会遇到喜欢的人。`}<a href={periodPeachSource.url} target="_blank" rel="noreferrer">{periodPeachSource.label}</a></p>
+    </div>
   </section>;
 }

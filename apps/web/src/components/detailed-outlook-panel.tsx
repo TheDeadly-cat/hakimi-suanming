@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { LOCAL_DETAILED_QUERY_RANGE, type LocalLifeOutlook, type LocalMonthlyOutlook, type LocalDetailedTheme } from "../lib/local-detailed-outlook";
+import { type LocalLifeOutlook, type LocalMonthlyOutlook, type LocalDetailedTheme } from "../lib/local-detailed-outlook";
 import type { LocalAnnualYear } from "../lib/local-annual-outlook";
 import type { AnnualEventScenario } from "../lib/annual-event-scenarios";
 import type { RevisionRecord, TransitNodeRef } from "@hakimi/contracts";
@@ -14,9 +14,9 @@ import { OutlookJudgmentPanel } from "./outlook-judgment-panel";
 import { PersonalReadingScope } from "./personal-reading-note";
 import { ContextualReadingScope } from "./contextual-reading-provider";
 import { safeVisibleText } from "../lib/visible-text";
-import { annualHandoverPresentation, outlookDirectionCaption } from "../lib/outlook-judgment-presentation";
+import { ReadingHandoverTime } from "./reading-handover-time";
 import { plainOutlookCaption } from "../lib/plain-outlook-reading";
-import { plainYearCaption, plainYearSummary, plainYearTopic } from "../lib/plain-year-overview";
+import { plainYearCaption, plainYearSummary } from "../lib/plain-year-overview";
 import type { LocalMonthlyDomainReadings } from "../lib/local-monthly-domain-reading";
 import { MonthlyDomainPanel } from "./monthly-domain-panel";
 import { ReadingTransitChart } from "./reading-transit-chart";
@@ -35,7 +35,7 @@ import { LIFE_STAGE_YEARS_VERSION, type LocalLifeStageYears } from "../lib/local
 import type { LifeStageAnnualRange } from "../lib/local-annual-range";
 import { LifeStageYearsPanel } from "./life-stage-years-panel";
 import type { AnnualLifeStory, LocalReadingAnnualLifeStories } from "../lib/annual-life-story";
-import { annualAnswerForYear, annualAnswerYearTitle } from "../lib/annual-answer-navigation";
+import { OutlookTimeline, type OutlookFocus } from "./outlook-timeline";
 import "./detailed-outlook-panel.css";
 
 interface Props {
@@ -246,18 +246,40 @@ export function DetailedOutlookPanel({ revision, assessment, life, lifeStageStor
   }, [revision, assessment]);
   const [decadeId, setDecadeId] = useState("");
   const [monthId, setMonthId] = useState("");
-  const [yearDraft, setYearDraft] = useState(String(year));
-  const [yearError, setYearError] = useState("");
-  useEffect(() => { setYearDraft(String(year)); setYearError(""); }, [year]);
   const decade = life?.decades.find((item) => item.id === (selectedDecadeId ?? decadeId)) ?? life?.decades.find((item) => item.isCurrent) ?? life?.decades[0];
-  const selectDecade = (nextId: string) => { setDecadeId(nextId); onSelectDecade?.(nextId); };
+  const [choice, setChoice] = useState<OutlookFocus | null>(null);
+  const selectDecade = (nextId: string) => {
+    setChoice("life");
+    setDecadeId(nextId);
+    setMonthId("");
+    onSelectDecade?.(nextId);
+  };
+  const selectYear = (next: number) => {
+    setChoice("year");
+    setMonthId("");
+    onYearChange(next);
+  };
+  const selectMonth = (next: string) => {
+    setChoice("month");
+    setMonthId(next);
+  };
+  // Preserve the existing deep links from the report and section navigation.
+  useEffect(() => {
+    const readAnchor = () => {
+      if (window.location.hash === "#reading-yearly") setChoice("year");
+      if (window.location.hash === "#reading-life") setChoice("life");
+    };
+    readAnchor();
+    window.addEventListener("hashchange", readAnchor);
+    return () => window.removeEventListener("hashchange", readAnchor);
+  }, []);
   const selectedLifeStory = life && lifeStageStory && bindsLifeStageStory(lifeStageStory, life) ? lifeStageStory : null;
   const selectedStage = selectedLifeStory?.branches.flatMap((branch) => branch.stages).find((stage) => stage.decadeId === decade?.id);
   const selectedStageYears = !annualLoading && !annualError && !stageAnnualRangeLoading && lifeStageYears?.version === LIFE_STAGE_YEARS_VERSION && selectedStage
     && JSON.stringify(lifeStageYears.stage) === JSON.stringify(selectedStage)
     && JSON.stringify(lifeStageYears.sourceBinding) === JSON.stringify(selectedLifeStory?.sourceBinding) ? lifeStageYears : null;
   const selectedStageRange = stageAnnualRange?.decadeId === decade?.id && sameNodeRef(stageAnnualRange?.nodeRef ?? null, decade?.nodeRef ?? null) ? stageAnnualRange : null;
-  const month = monthly?.months.find((item) => item.id === monthId) ?? monthly?.months.find((item) => Date.now() >= Date.parse(item.startInstant) && Date.now() < Date.parse(item.endExclusiveInstant)) ?? monthly?.months[0];
+  const month = monthly?.year === year ? monthly.months.find(item => item.id === monthId) : undefined;
   const candidateMonthDomains = monthlyDomains && monthly && month && monthlyDomains.year === monthly.year
     && monthlyDomains.sourceBinding.revisionId === monthly.revisionId && monthlyDomains.sourceBinding.chartResultHash === monthly.chartResultHash
     && sameNodeRef(monthlyDomains.yearNodeRef, monthly.yearNodeRef) ? monthlyDomains.months.find((item) => item.monthId === month.id) : null;
@@ -291,72 +313,67 @@ export function DetailedOutlookPanel({ revision, assessment, life, lifeStageStor
     <div className="outlook-theme-grid">{[decade.career, decade.wealth, decade.relationship].map((theme) => <Theme key={theme.id} theme={theme} />)}</div>
     <Evidence items={[...decade.evidence, ...decade.sensitivity.flatMap((item) => [`${item.label}：${item.direction}`, ...item.evidence])]} conditions={decade.conditions} />
   </> : null;
-  function query(event: FormEvent) {
-    event.preventDefault();
-    const value = Number(yearDraft);
-    if (!/^\d{4}$/u.test(yearDraft) || !Number.isInteger(value) || value < LOCAL_DETAILED_QUERY_RANGE.fromYear || value > LOCAL_DETAILED_QUERY_RANGE.monthlyToYear) {
-      setYearError(`请输入 ${LOCAL_DETAILED_QUERY_RANGE.fromYear}—${LOCAL_DETAILED_QUERY_RANGE.monthlyToYear} 之间的年份。`); return;
-    }
-    setYearError(""); setMonthId(""); onYearChange(value);
-  }
+  const currentMonthly = personalReadingReady && monthly?.year === year ? monthly : null;
+  // Enter on the year the reader is already viewing, including their own
+  // amendments. Switch to the longer period only on an explicit decade choice.
+  const focus: OutlookFocus = choice === "month" && currentMonthly && month ? "month"
+    : (choice === "life" || (!choice && !selectedAnnual)) && decade ? "life" : "year";
+  // Only mark decades that actually cover this selection. A rolling ten-year
+  // window need not lie inside one decade, and a handover can split a month.
+  const segments = focus === "month" ? month?.branches.flatMap(branch => branch.segments) : selectedAnnual?.dayunSegments;
+  const background = life?.decades.filter(stage => segments?.some(segment =>
+    sameNodeRef(stage.nodeRef, segment.nodeRef)
+      && stage.ganZhi === segment.ganZhi && stage.startInstant === segment.sourceStartInstant
+      && stage.endExclusiveInstant === segment.sourceEndExclusiveInstant)) ?? [];
+  const boundRevision = revision && life?.revisionId === revision.id && life.chartResultHash === revision.manifest.resultHash ? revision : undefined;
   return <section className="detailed-outlook" aria-label="人生大运与逐月解读">
-    <section className="life-outlook" id="reading-life" tabIndex={-1} aria-labelledby={`${id}-life`} aria-busy={lifeLoading}>
-      <div className="reading-section-heading"><h2 id={`${id}-life`}>人生大运</h2><span>把阶段背景与每年变化连起来看</span></div>
-      {lifeLoading ? <p role="status">正在梳理人生阶段…</p> : lifeError ? <p role="alert">{lifeError}</p> : null}
-      {life ? <>
-        <PersonalReadingScope subjectId="life-overview">
-        {selectedLifeStory ? <details className="outlook-evidence"><summary>当前大运与精确交运日期</summary>
-          <p className="outlook-lead">{clean(life.summary)}</p><p className="outlook-period">{clean(life.referenceLabel)}</p>
-          {life.branches.length > 1 ? <div className="outlook-branches">{life.branches.map((branch) => <p key={branch.id}><strong>{branch.label}</strong> · {branch.summary}</p>)}</div> : null}
-        </details> : <>
-          <p className="outlook-lead">{clean(life.summary)}</p><p className="outlook-period">{clean(life.referenceLabel)}</p>
-          {life.branches.length > 1 ? <div className="outlook-branches">{life.branches.map((branch) => <p key={branch.id}><strong>{branch.label}</strong> · {branch.summary}</p>)}</div> : null}
-        </>}
-        </PersonalReadingScope>
-        {decade ? <>
-          <div className="outlook-period-overview" role="group" aria-label="人生大运总览">{life.decades.map((item) => <button key={item.id} type="button" aria-pressed={item.id === decade.id} data-direction={item.judgment?.label ?? item.direction ?? "暂不可判"} onClick={() => selectDecade(item.id)}>
-            <span>{life.branches.length > 1 ? item.branchLabel : item.isCurrent ? "当前大运" : `第${item.index}步`}</span>
-            <strong>{item.startYear}—{item.endYear}</strong><span>{item.ganZhi} · {plainOutlookCaption(item.judgment)}</span>
-          </button>)}</div>
-          <label className="outlook-select-label" htmlFor={`${id}-decade`}>选择人生阶段</label>
-          <select id={`${id}-decade`} className="outlook-select" value={decade.id} onChange={(event) => selectDecade(event.target.value)}>{life.decades.map((item) => <option key={item.id} value={item.id}>{life.branches.length > 1 ? `${item.branchLabel} · ` : ""}{item.startYear}—{item.endYear} · {item.ganZhi}大运 · {plainOutlookCaption(item.judgment)}{item.isCurrent ? " · 当前阶段" : ""}</option>)}</select>
-          <article className="outlook-period-reading" id="reading-life-stage" tabIndex={-1}>
+    <OutlookTimeline focus={focus} life={life} decade={decade} background={background} year={year} years={annualYears}
+      stories={!annualLoading && !annualError && !annualLifeStoryError ? annualLifeStories : null}
+      personalSources={annualLifeStoryPersonalSources} personalReady={personalReadingReady}
+      months={currentMonthly?.months} month={month} onSelectDecade={selectDecade} onYearChange={selectYear}
+      onSelectMonth={selectMonth} onFollowAnchor={setChoice} />
+    {lifeLoading ? <p role="status">正在梳理人生阶段…</p> : lifeError ? <p role="alert">{lifeError}</p> : null}
+    {!personalReadingReady && <p role="status">个人修订尚未核对完成，核对后显示本年的解读。</p>}
+    {annualLoading ? <p role="status">正在整理 {year} 年的完整解读…</p> : annualError ? <p role="alert">{annualError}</p> : null}
+    {monthlyLoading ? <p role="status">正在解读 {year} 年的十二个节令月…</p> : monthlyError ? <p role="alert">{monthlyError}</p> : null}
+    {selectedStageRange?.status === "unavailable" && <p role="status">这步大运的年度超出当前支持范围，阶段说明仍可阅读。</p>}
+    <section className="life-outlook" aria-label="人生大运" id="reading-life-stage" tabIndex={-1} aria-busy={lifeLoading}>
+      {focus !== "life" && background.length > 0 && <p className="life-stage-period outlook-background">
+        {background.map(stage => <span key={stage.id}>
+          {life && life.branches.length > 1 && `${stage.branchLabel} · `}{stage.ganZhi}大运
+          <ReadingHandoverTime revision={boundRevision} branchId={stage.branchId} ganZhi={stage.ganZhi}
+            instant={stage.startInstant}>{instantLabel(stage.startInstant)}</ReadingHandoverTime> 起
+        </span>)}
+      </p>}
+      {life && !decade && <p>此命盘目前没有可展示的大运区间，命局解读仍可阅读。</p>}
+      {life && (focus === "life" || !decade) && <>
+        {decade && <article className="outlook-period-reading">
             <PersonalReadingScope subjectId={`decade-${decade.id}`}>
             {selectedLifeStory && life ? <>
               <LifeStageStoryPanel revision={revision} story={selectedLifeStory} life={life} stageId={decade.id} task={readingTask} personal={personalReading} onFeedback={onFeedbackDomain} onSelectDecade={selectDecade}>
                 {lifeStageYears !== undefined || onSelectDecade ? <details className="outlook-evidence"><summary>展开这步大运的逐年对照与原判断</summary><LifeStageYearsPanel bridge={selectedStageYears} range={selectedStageRange}
                   loading={stageAnnualRangeLoading || annualLoading} error={lifeStageYearsError || annualError}
-                  onLoadAll={onSelectDecade ? () => selectDecade(decade.id) : undefined} onYearChange={(nextYear) => { setMonthId(""); onYearChange(nextYear); }}
+                  onLoadAll={onSelectDecade ? () => selectDecade(decade.id) : undefined} onYearChange={selectYear}
                   onFeedback={onFeedbackDomain} personalSources={lifeStageYearPersonalSources} /></details> : null}
               </LifeStageStoryPanel>
               <details className="outlook-evidence life-stage-original"><summary>查看本步大运的完整原判断 <ChevronDown size={16} aria-hidden="true" /></summary>{originalLifeReading}</details>
             </> : originalLifeReading}
             </PersonalReadingScope>
-          </article>
-        </> : <p>此命盘目前没有可展示的大运区间，命局解读仍可阅读。</p>}
-      </> : null}
+        </article>}
+        <PersonalReadingScope subjectId="life-overview">
+          <details className="outlook-evidence"><summary>当前大运与精确交运日期</summary>
+          <p className="outlook-lead">{clean(life.summary)}</p><p className="outlook-period">{clean(life.referenceLabel)}</p>
+          {life.branches.length > 1 ? <div className="outlook-branches">{life.branches.map((branch) => <p key={branch.id}><strong>{branch.label}</strong> · {branch.summary}</p>)}</div> : null}
+          </details>
+        </PersonalReadingScope>
+      </>}
     </section>
-    <section className="monthly-outlook" id="reading-yearly" tabIndex={-1} aria-labelledby={`${id}-monthly`} aria-busy={monthlyLoading || !personalReadingReady}>
-      <div className="reading-section-heading"><h2 id={`${id}-monthly`}>逐年与流月</h2><span>回看过去，也可查看未来年份</span></div>
-      {annualYears.length ? <div className="outlook-period-overview outlook-annual-overview" role="group" aria-label={annualYears.length === 10 ? "十年流年总览" : "流年总览"}>{annualYears.map((item) => {
-        const answer = personalReadingReady && !annualLoading && !annualError && !annualLifeStoryError ? annualAnswerForYear(item, annualLifeStories) : null;
-        return <button key={item.year} type="button" aria-pressed={item.year === year} data-direction={item.label} onClick={() => { setMonthId(""); onYearChange(item.year); }}>
-          <span>{item.yearGanZhi ?? "历法待定"}</span><strong>{item.year}</strong>
-          {answer ? <span className="outlook-year-answer">{clean(answer.branches.some(branch => branch.segments.some(segment => annualLifeStoryPersonalSources?.[`${item.year}:${segment.id}`]?.some(entry => entry.state === "adopted" && !entry.issues.length))) ? "已有个人修订，展开查看" : plainYearTopic(item))}</span> : null}
-          {personalReadingReady ? <span className="outlook-year-direction">{plainYearCaption(item)}</span> : null}
-        </button>;
-      })}</div> : null}
-      <form className="outlook-year-form" onSubmit={query} noValidate>
-        <label htmlFor={`${id}-query-year`}>查询年份</label><input id={`${id}-query-year`} type="number" min={LOCAL_DETAILED_QUERY_RANGE.fromYear} max={LOCAL_DETAILED_QUERY_RANGE.monthlyToYear} inputMode="numeric" value={yearDraft} onChange={(event) => setYearDraft(event.target.value)} aria-invalid={Boolean(yearError)} aria-describedby={yearError ? `${id}-year-error` : undefined} />
-        <button className="reading-button reading-button--primary" type="submit">查看这一年</button>
-        <button className="reading-button reading-button--secondary" type="button" onClick={() => { const current = new Date().getFullYear(); setYearDraft(String(current)); setMonthId(""); onYearChange(current); }}>回到今年</button>
-      </form>
-      {yearError ? <p className="outlook-error" id={`${id}-year-error`} role="alert">{yearError}</p> : null}
-      {!personalReadingReady ? <p role="status">个人修订尚未核对完成，核对后显示本年的解读。</p> : null}
+    <section className="monthly-outlook" aria-label="逐年与流月" aria-busy={monthlyLoading || !personalReadingReady}>
+      {annualLifeStoryError && focus !== "year" && <p role="alert">{clean(annualLifeStoryError)}</p>}
+      {focus === "year" &&
       <section className="annual-full-reading" aria-labelledby={`${id}-annual`} aria-busy={annualLoading}>
         <div className="outlook-reading-title"><h3 id={`${id}-annual`}>{year} 年度详解{selectedAnnual?.yearGanZhi ? ` · ${selectedAnnual.yearGanZhi}` : ""}</h3>
           {selectedAnnual ? <span>{clean(plainYearCaption(selectedAnnual))}</span> : null}</div>
-        {annualLoading ? <p role="status">正在整理 {year} 年的完整解读…</p> : annualError ? <p role="alert">{annualError}</p> : null}
         {selectedAnnual ? <>
           <PersonalReadingScope subjectId={`annual-${selectedAnnual.year}`}>
           {!selectedDomains ? <p className="outlook-lead">{clean(plainYearSummary(selectedAnnual))}</p> : null}
@@ -397,20 +414,9 @@ export function DetailedOutlookPanel({ revision, assessment, life, lifeStageStor
           </>}
           </PersonalReadingScope>
         </> : !annualLoading && !annualError ? <p>本年的完整年度解读尚未生成，可稍后重试或继续阅读其他内容。</p> : null}
-      </section>
-      {monthRhythm ? <MonthReadingRhythmPanel reading={monthRhythm} personal={personalReading} onSelectMonth={setMonthId} /> : null}
-      {selectedStory ? monthRhythm ? <details className="month-reading-full-details"><summary>展开逐月事项与完整解释</summary>
-        <AnnualMonthStoryPanel story={selectedStory} monthly={monthly} monthlyDomains={monthlyDomains} revision={revision} task={readingTask} contextual={personalLegacySource?.contextual} personal={personalReading} personalLegacySource={personalLegacySource}
-          onSelectMonth={setMonthId} onFeedback={onFeedbackDomain} /></details>
-        : <AnnualMonthStoryPanel story={selectedStory} monthly={monthly} monthlyDomains={monthlyDomains} revision={revision} task={readingTask} contextual={personalLegacySource?.contextual} personal={personalReading} personalLegacySource={personalLegacySource}
-          onSelectMonth={setMonthId} onFeedback={onFeedbackDomain} /> : null}
-      {monthlyLoading ? <p role="status">正在解读 {year} 年的十二个节令月…</p> : monthlyError ? <p role="alert">{monthlyError}</p> : null}
-      {personalReadingReady && monthly && monthly.year === year ? <>
-        <p className="outlook-lead">{clean(monthly.summary)}</p>
-        <div className="outlook-months" role="group" aria-label={`${year}年节令月份`}>{monthly.months.map((item) => <button key={item.id} type="button" aria-pressed={item.id === month?.id} onClick={() => setMonthId(item.id)}>
-          <strong>{clean(item.label)} · {item.ganZhi}</strong><small>{dateLabel(item.startInstant)} 起</small><span>{plainOutlookCaption(item.judgment)}</span>
-        </button>)}</div>
-        {month ? <article className="outlook-period-reading" id="reading-monthly-detail" tabIndex={-1}>
+      </section>}
+      {focus === "month" && month && currentMonthly &&
+        <article className="outlook-period-reading" id="reading-monthly-detail" tabIndex={-1} key={month.id}>
           {revision && selectedAnnual && selectedStory?.sourceBinding.includeHour && selectedStory.sourceBinding.revisionId === revision.id
             && selectedStory.sourceBinding.chartResultHash === revision.manifest.resultHash
             && <MonthComparison key={month.id} revision={revision} annual={selectedAnnual} month={month} />}
@@ -434,8 +440,20 @@ export function DetailedOutlookPanel({ revision, assessment, life, lifeStageStor
           <Evidence items={[...month.evidence, ...month.branches.flatMap((branch) => [branch.summary, ...branch.evidence]), ...month.sensitivity.flatMap((item) => [`${item.label}：${item.direction}`, ...item.evidence])]} conditions={month.conditions} />
           </>}
           </PersonalReadingScope>
-        </article> : null}
-      </> : null}
+        </article>}
+      {currentMonthly && <details className="outlook-evidence outlook-month-guide">
+        <summary>{year} 年的节令月怎么划分？</summary>
+        <p className="outlook-lead">{clean(currentMonthly.summary)}</p>
+      </details>}
+      {monthRhythm && <details className="outlook-evidence outlook-rhythm">
+        <summary>对照 {year} 年各月的变化</summary>
+        <MonthReadingRhythmPanel reading={monthRhythm} personal={personalReading} onSelectMonth={selectMonth} />
+      </details>}
+      {selectedStory ? monthRhythm ? <details className="month-reading-full-details"><summary>展开逐月事项与完整解释</summary>
+        <AnnualMonthStoryPanel story={selectedStory} monthly={monthly} monthlyDomains={monthlyDomains} revision={revision} task={readingTask} contextual={personalLegacySource?.contextual} personal={personalReading} personalLegacySource={personalLegacySource}
+          onSelectMonth={selectMonth} onFeedback={onFeedbackDomain} /></details>
+        : <AnnualMonthStoryPanel story={selectedStory} monthly={monthly} monthlyDomains={monthlyDomains} revision={revision} task={readingTask} contextual={personalLegacySource?.contextual} personal={personalReading} personalLegacySource={personalLegacySource}
+          onSelectMonth={selectMonth} onFeedback={onFeedbackDomain} /> : null}
     </section>
   </section>;
 }

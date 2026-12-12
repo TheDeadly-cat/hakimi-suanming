@@ -68,13 +68,14 @@
 .reading-workbench-columns { display: grid; grid-template-columns: minmax(320px, 39%) minmax(0, 1fr); align-items: start; }
 .chart-reading-workbench--trajectory .reading-answer-kicker { display: none; }
 .chart-reading-workbench--trajectory .reading-workbench-columns,
-.chart-reading-workbench--trajectory .reading-complete-edition { width: min(100%, 48rem); margin-inline: auto; }
+.chart-reading-workbench--trajectory .reading-complete-edition { width: min(100%, var(--reader-chart-width, 1072px)); margin-inline: auto; }
 .chart-reading-workbench--trajectory { background: transparent; }
 .reading-complete-edition > summary { display: none; }
 .chart-reading-workbench--trajectory .reading-complete-edition > summary {
   display: list-item; margin-inline: 40px; width: fit-content; padding-block: 9px; min-height: 44px; color: var(--reading-jade); cursor: pointer;
 }
-.chart-reading-workbench--trajectory .reading-answer-column { padding-bottom: 0; }
+.chart-reading-workbench--trajectory .reading-answer-column { padding: 0; }
+.chart-reading-workbench--trajectory .reading-complete-edition > summary { margin-inline: 0; }
 .chart-reading-workbench--trajectory .reading-chart-reference { margin-top: 6px; border: 0; }
 .chart-reading-workbench--trajectory .reading-chart-reference > summary {
   justify-content: flex-start; gap: 4px; min-height: 44px; padding: 8px 0; color: var(--reading-jade);

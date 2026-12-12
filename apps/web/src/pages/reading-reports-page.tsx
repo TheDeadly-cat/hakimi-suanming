@@ -11,9 +11,19 @@ import { readMainRouteReadingRecordSummary } from "../lib/main-route-reading-rec
 import { AppLink, useAppLocation } from "../lib/router";
 import { safeVisibleErrorMessage, safeVisibleText } from "../lib/visible-text";
 import { birthCaption } from "../lib/birth-caption";
+import { CurrentReadingNavigation } from "../components/reading-site-navigation";
+import { useDashboardReadingContext } from "../lib/use-dashboard-reading-context";
 import "./reading-reports-page.css";
 
 type ReportGroup = { chart: CaseRecord; reports: ResearchNoteRecord[]; error: string | null };
+
+// Keep the report's own revision, including after a birth-time correction.
+// A library without a selected report can only resume a verified prior reader.
+function LibraryNavigation({ requestedCase }: { requestedCase: string | null }) {
+  const { context } = useDashboardReadingContext();
+  if (context.status !== "ready" || (requestedCase && requestedCase !== context.caseRecord.id)) return null;
+  return <CurrentReadingNavigation href={context.href} person={context.caseRecord.alias} />;
+}
 
 export function ReadingReportsPage() {
   const params = new URLSearchParams(useAppLocation().search);
@@ -57,6 +67,9 @@ function SavedReportPage({ requestedCase, reportId }: { requestedCase: string | 
     </AppLink>
     {!result && <h1 className="sr-only">已保存的报告</h1>}
     {result ? <>
+      {result.record.anchor.kind === "revision" && <CurrentReadingNavigation
+        href={`/cases/${encodeURIComponent(result.chart.id)}/revisions/${encodeURIComponent(result.record.anchor.revisionId)}`}
+        person={result.chart.alias} />}
       {result.earlierBirth && <p className="report-birth-note">这份报告使用以前填写的出生资料（{result.earlierBirth}）。更改资料后，保存的原文仍会保留。</p>}
       <ReadingSavedRecord record={result.record} article reportLabel={reportPersonLabel(result.record, result.chart, result.earlierBirth)} />
       {result.chart.latestRevisionId && <AppLink className="text-link" href={`/cases/${encodeURIComponent(result.chart.id)}/revisions/${encodeURIComponent(result.chart.latestRevisionId)}`}>查看当前解读</AppLink>}
@@ -124,6 +137,7 @@ function ReportList({ requestedCase }: { requestedCase: string | null }) {
     ? groups.find(group => group.reports.length && (!requestedCase || group.chart.id === requestedCase)) : undefined;
   const newest = newestGroup?.reports[0];
   return <div className="page page--reading-reports">
+    <LibraryNavigation requestedCase={requestedCase} />
     <header className="report-library-heading">
       <h1>我的报告</h1>
       {(!requestedCase || state.groups.length > 0) && <label className="report-search"><Search aria-hidden="true" />

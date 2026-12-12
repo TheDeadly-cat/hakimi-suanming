@@ -15,7 +15,7 @@ async function createDemoChart(page: Page) {
   await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   await page.waitForURL(/\/cases\/[0-9a-f-]+\/revisions\/[0-9a-f-]+$/i);
   await waitForReady(page);
-  await page.getByText("看我的八字盘", { exact: true }).click();
+  await page.getByText("排盘资料与判断依据", { exact: true }).click();
   await page.getByText("更多命盘细节", { exact: true }).click();
   await page.getByRole("button", { name: "查看完整命盘", exact: true }).click();
   await page.getByRole("navigation", { name: "命盘视图" }).getByRole("link", { name: /概览/ }).click();

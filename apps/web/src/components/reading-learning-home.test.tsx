@@ -36,6 +36,9 @@ it("opens the existing 31 glossary entries directly without requiring a document
   expect(LEARNING_ENTRIES.every(entry => entry.group && entry.example.length > 10)).toBe(true);
   expect(screen.queryByRole("button", { name: "导入资料" })).toBeNull();
   expect(screen.getByRole("link", { name: "资料管理与导入" }).getAttribute("href")).toBe("/knowledge?view=library");
+  expect(within(screen.getByRole("navigation", { name: "学习页面去向" })).queryByRole("link", { name: "资料管理与导入" })).toBeNull();
+  expect(screen.getByRole("searchbox", { name: "搜索术语" }).compareDocumentPosition(
+    screen.getByRole("link", { name: "资料管理与导入" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole("link", { name: "到档案看报告" }).getAttribute("href")).toBe("/reports");
   expect(listDocuments).not.toHaveBeenCalled();
   expect(getCase).not.toHaveBeenCalled();

@@ -537,9 +537,10 @@ test("当年报告一次保存，重新打开仍有当时的工作、收入和�
 test("保存自己的完整报告，重新打开后从目录找到当时的桃花和十神", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   await createPerson(page, "小满", "1995-08-25", true);
-  await page.getByText("看我的八字盘", { exact: true }).click();
+  await page.getByText("排盘资料与判断依据", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "四柱命盘" })).toBeVisible();
-  await page.getByText("看我的八字盘", { exact: true }).click();
+  await expect(page.getByRole("region", { name: "出生时的命盘", exact: true })).toHaveCount(1);
+  await page.getByText("排盘资料与判断依据", { exact: true }).click();
   await page.getByRole("button", { name: "桃花与红艳煞", exact: true }).click();
   const original = await page.getByRole("region", { name: "出生盘里的桃花", exact: true }).getByRole("listitem").innerText();
   const chart = page.getByRole("region", { name: "出生时的命盘", exact: true });

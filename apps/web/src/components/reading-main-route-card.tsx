@@ -110,6 +110,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
       {range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" compact={Boolean(annualRows)} canLoadYear={canLoadYear}
         onChange={year => { if (year !== undefined) onYearChange(year); }} />}
     </div>
+    <div className="reading-year-intro">
     {index && model.primaryYear !== null && readings.length > 0 && <ReadingYearComparison
       key={`${model.sourceBinding.revisionId}/${model.selectedBranchId}/${range}/${model.primaryYear}`}
       years={readings} year={model.primaryYear} index={index} singleYear={range === "year"}
@@ -122,6 +123,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
         heading.current?.scrollIntoView?.({ block: "start" });
       }} />}
     {birthChartId && range === "year" && <a className="reading-jump-to-pillars" href={`#${birthChartId}`}>看出生盘，查十神和神煞 ↓</a>}
+    </div>
     <div className="reading-main-route-summary">
       {annualRows ? <div className="reading-annual-domains">{annualRows.map((line, n) => {
         const domain = annualDomains[n]!, separator = line.indexOf("："), label = line.slice(0, separator), meaning = line.slice(separator + 1);
@@ -129,7 +131,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
         return <div className="reading-annual-domain" key={domain} data-reading-domain={domain}>
           {onOpenDomain && domains.has(domain) ? <button className="reading-annual-opening" type="button" aria-label={label} aria-describedby={`${id}-${domain}-meaning`} onClick={() => onOpenDomain(domain, model.primaryYear!)}>
             <strong>{label}<ChevronRight size={14} aria-hidden="true" /></strong>{meaningText}</button> : <p className="reading-annual-opening"><strong>{label}</strong>{meaningText}</p>}
-          <ReadingAnnualDomainBasis model={model} index={index} domain={domain} label={`看${label}依据`} />
+          <div className="reading-annual-support"><ReadingAnnualDomainBasis model={model} index={index} domain={domain} label={`看${label}依据`} /></div>
         </div>;
       })}</div> : needsInput ? <p>{missingSex ? "出生性别未填写。补上这项资料，就能按所选规则确定各阶段的先后顺序。" : "现有资料给出了两种可能的阶段顺序。请先核对出生资料和排盘规则。"}</p>
         : (model.status === "ready" ? otherTopics : model.summary).map((line, n) => <p key={n}>{line}</p>)}

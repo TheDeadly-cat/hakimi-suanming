@@ -1,0 +1,78 @@
+import { expect, test } from "@playwright/test";
+
+test("小林的年度、感情和月份共用一张可点的命盘，宽屏查字时讲解留在右侧", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.clock.setFixedTime(new Date("2026-12-13T04:00:00Z"));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/new");
+  await page.getByLabel(/出生日期/).fill("1995-08-18");
+  await page.locator('input[type="time"]').fill("08:26");
+  await page.getByRole("searchbox", { name: "出生城市" }).fill("北京");
+  await page.getByRole("button", { name: /北京 · Beijing/ }).click();
+  await page.getByRole("combobox", { name: "出生性别" }).selectOption("male");
+  await page.getByLabel(/怎么称呼你/).fill("小林");
+  const check = page.getByRole("button", { name: "核对出生资料" });
+  await expect(check).toBeInViewport({ ratio: 1 });
+  await check.click();
+  await page.getByRole("button", { name: "保存出生资料，看解读" }).click();
+  const nav = page.getByRole("navigation", { name: "主导航" });
+  const go = (name: string) => nav.getByRole("link", { name, exact: true }).click();
+  const chart = page.getByRole("region", { name: "出生时的命盘" });
+  const verifyChart = async () => {
+    await go("我的命盘");
+    await expect(chart).toHaveCount(1);
+    await expect(chart.getByRole("heading", { name: "出生时的命盘" })).toBeInViewport({ ratio: 1 });
+    await expect(nav).toBeInViewport({ ratio: 1 });
+    const horse = chart.getByRole("button", { name: "年柱乙亥的驿马" });
+    await expect(horse).toBeInViewport({ ratio: 1 });
+    await horse.click();
+    const note = chart.getByRole("heading", { name: "年柱的驿马" });
+    await expect(note).toBeInViewport({ ratio: 1 });
+    expect((await note.boundingBox())!.x).toBeGreaterThan((await horse.boundingBox())!.x);
+    await expect(chart).toContainText("从巳起查");
+    await expect(chart).toContainText("落在亥");
+    await chart.getByRole("button", { name: "收起讲解" }).click();
+    await go("我的解读");
+  };
+  const topic = page.getByRole("button", { name: "感情", exact: true });
+  await expect(topic).toBeInViewport({ ratio: 1, timeout: 45000 });
+  await verifyChart();
+  await topic.click();
+  await page.getByRole("combobox", { name: "年份", exact: true }).selectOption("2028");
+  const segments = page.locator("article[data-period-start]").filter({ has: page.getByRole("heading", { name: /2028年.*感情/ }) });
+  await expect(segments).toHaveCount(2);
+  await verifyChart();
+  await segments.first().getByRole("button", { name: "大雪月的桃花" }).click();
+  const month = page.getByRole("region", { name: "流月感情解读" });
+  await expect(month.getByRole("button", { name: "保存2028年大雪月感情解读" })).toBeInViewport({ ratio: 1 });
+  await expect(month.locator("[data-peach-origin]")).toHaveText("亥");
+  await expect(month.locator("[data-peach-month]")).toHaveText("子");
+  await expect(month.locator(".reading-peach-guide")).toBeInViewport({ ratio: 1 });
+  await verifyChart();
+  await month.getByRole("button", { name: "回到这段感情原文" }).click();
+  await expect(segments.first().locator(".reading-summary-explanation").first()).toBeFocused();
+  await page.getByRole("button", { name: "回到报告里的感情原句" }).click();
+  await expect(topic).toBeFocused();
+
+  await go("大运流年");
+  const year = page.locator(".outlook-annual-overview button").filter({ hasText: "2028" });
+  await expect(year).toBeInViewport({ ratio: 1 });
+  await year.click();
+  const winter = page.getByRole("group", { name: "2028年节令月份" }).getByRole("button", { name: /大雪月/ });
+  await expect(winter).toBeInViewport({ ratio: 1 });
+  await winter.click();
+  for (const width of [1280, 1600]) {
+    await page.setViewportSize({ width, height: width === 1280 ? 720 : 900 });
+    await expect(winter).toBeInViewport({ ratio: 1 });
+    await expect(year).toBeInViewport({ ratio: 1 });
+    await expect(winter).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".outlook-decades button[aria-pressed=true]")).toHaveCount(2);
+    await expect(page.getByRole("combobox", { name: "选择人生阶段" })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: info.outputPath(`timeline-${width}.jpg`) });
+  }
+  await go("我的解读");
+  await expect(page.getByRole("heading", { name: "小林的2028年" })).toBeInViewport();
+  expect(errors).toEqual([]);
+});

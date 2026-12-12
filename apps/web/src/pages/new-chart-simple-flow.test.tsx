@@ -91,6 +91,8 @@ describe("新建命盘的简化主流程", () => {
     expect(screen.getByRole("heading", { name: "你的出生资料", level: 1 })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "排盘步骤" })).toBeNull();
     expect(screen.getByText("更多填写选项").parentElement).toHaveProperty("open", false);
+    expect(screen.getByRole("button", { name: "核对出生资料" }).compareDocumentPosition(
+      screen.getByRole("button", { name: "只有旧纸盘？用四柱找生日" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByLabelText(/怎么称呼你（可选）/)).toHaveProperty("value", "");
     expect(screen.getByLabelText(/怎么称呼你（可选）/)).toHaveProperty("required", false);
     expect(screen.getByLabelText(/怎么称呼你（可选）/).closest("details")).toBeNull();

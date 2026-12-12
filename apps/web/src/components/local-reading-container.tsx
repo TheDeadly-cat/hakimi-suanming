@@ -219,6 +219,7 @@ function LocalReadingContent(props: Props) {
   const currentYear = new Date(referenceInstant).getFullYear();
   const [initialReadingYear] = useState(() => props.example ? currentYear : readReadingNavigationYearSeed(revision) ?? currentYear);
   const [queryYear, setQueryYear] = useState(initialReadingYear);
+  const [outlookChoice, setOutlookChoice] = useState<{ year: number }>();
   const [monthRetry, setMonthRetry] = useState(0);
   const [selectedDecadeId, setSelectedDecadeId] = useState("");
   const [annualWindow, setAnnualWindow] = useState<
@@ -1142,13 +1143,13 @@ function LocalReadingContent(props: Props) {
     {keyMonthLoading ? <p className="reading-readonly" role="status">正在整理 {queryYear} 年的关键月份，本命与年度结论可先阅读。</p> : null}
     {completePreparing ? <p className="reading-readonly" role="status">正在补齐完整报告所需的 {plannedKeyYears.length} 年月份，完成核对后才会保存或导出。</p> : null}
     {keyMonthError ? <p className="reading-readonly" role="alert">{keyMonthError}</p> : null}
-    {displayedExplanation ? <CurrentReadingNavigation /> : <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />}
+    {displayedExplanation ? <CurrentReadingNavigation person={props.caseName} /> : <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />}
     <ChartReadingWorkbench revision={revision} caseName={props.caseName} assessment={assessment}
       comprehensive={comprehensive} synthesis={synthesis} briefReport={briefResult.value} priorities={priorities} annualEvents={annualEvents}
       explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision} timeReadingSource={timeReadingSource} chartTopics={chartTopics}
         mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour, canEdit: !props.readOnly }}
         records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear} monthsLoading={keyMonthLoading}
-        onSelectionChange={setReadingSelection}
+        onSelectionChange={setReadingSelection} outlookChoice={outlookChoice}
         onMainRouteSelectionChange={setMainRouteSelection}
         saveMainRouteAction={props.readOnly ? undefined : <ReadingMainRouteSave caseId={revision.caseId} scope={mainRouteDescription.scope}
           unavailable={mutation.status !== "idle" && mainRouteFeedback.status !== "working" ? "另一项保存正在进行或等待核对，请先核对记录。" : mainRouteDescription.error}
@@ -1189,7 +1190,10 @@ function LocalReadingContent(props: Props) {
     <DetailedOutlookPanel revision={revision} assessment={assessment} life={life} monthly={monthly} year={queryYear}
       selectedDecadeId={displayedDecadeId} onSelectDecade={selectDecade} lifeStageYears={lifeStageYears}
       lifeStageYearPersonalSources={stageYearPersonalResult.value} lifeStageYearsError={stageYearPersonalResult.error ?? lifeStageYearsResult.error} stageAnnualRange={stageAnnualRange}
-      stageAnnualRangeLoading={annualWindow.kind === "stage" && annualLoading} onYearChange={selectYear} annualYears={annual?.years ?? []} sources={assessment.sources}
+      stageAnnualRangeLoading={annualWindow.kind === "stage" && annualLoading} onYearChange={year => {
+        setOutlookChoice({ year });
+        selectYear(year);
+      }} annualYears={annual?.years ?? []} sources={assessment.sources}
       monthlyDomains={monthlyDomains} annualMonthStory={annualMonthStory} lifeStageStory={lifeStageStory} personalReading={personalReading} personalReadingReady={personalReadingReady} personalLegacySource={personalLegacySource}
       annualYear={selectedAnnual} annualScenarios={annualScenarios?.years.find((entry) => entry.year === queryYear)?.scenarios ?? []}
       annualDomainReading={annualDomains?.years.find((entry) => entry.year === queryYear) ?? null}

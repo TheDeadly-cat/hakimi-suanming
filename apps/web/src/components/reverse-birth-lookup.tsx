@@ -77,7 +77,7 @@ export function ReverseBirthLookup({ timeZone, zoneLabel, profile, onChoose }: P
         <label className="field"><span>找到哪一年</span><input type="number" min="1900" max="2100" value={toYear}
           onChange={event => { clearResults(); setToYear(event.target.value); }} /></label>
       </div>
-      <p>{timeZone ? "按出生地的当地钟表查找（" + zoneLabel + "）。" : "先在下方选好出生地。"}{profile.calendar.dayBoundary === "zi_start_23" ? "晚上 11 点" : "午夜 0 点"}起算新的一天。年柱从立春起算，月柱按交节时刻换月。可查公历 1900 年 1 月 31 日至 2100 年 12 月 31 日。</p>
+      <p>{timeZone ? "按出生地的当地钟表查找（" + zoneLabel + "）。" : "请先选好出生地。"}{profile.calendar.dayBoundary === "zi_start_23" ? "晚上 11 点" : "午夜 0 点"}起算新的一天。年柱从立春起算，月柱按交节时刻换月。可查公历 1900 年 1 月 31 日至 2100 年 12 月 31 日。</p>
       <div className="button-row"><button className="secondary-action" type="button" disabled={busy || !timeZone} onClick={() => void search()}>{busy ? "正在找日期…" : "查找可能的生日"}</button>
         <button className="reverse-birth-toggle" type="button" onClick={close}>收起</button></div>
       {error && <p role="alert">{error}</p>}

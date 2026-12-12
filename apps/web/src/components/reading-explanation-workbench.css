@@ -54,3 +54,15 @@
 .reading-annual-topic .reading-summary-explanation { font: 500 clamp(1.1rem, 2vw, 1.34rem)/1.75 var(--reading-serif); }
 .reading-annual-topic .reading-explanation-scope { font-size: .94rem; }
 .reading-annual-topic .reading-explanation-results article > details > summary { padding-block: 10px; color: var(--reading-jade); cursor: pointer; }
+.reading-topic-person { font-weight: 600; color: var(--reading-muted); overflow-wrap: anywhere; }
+.reading-topic-toolbar .reading-primary-selectors { margin-inline-start: auto; }
+.reading-birth-chart-target { border-top: 1px solid var(--reading-line); padding-block: 16px 10px; margin-top: 16px; }
+.reading-birth-chart-target > .reading-chart-topics { margin-top: 0; }
+@media (min-width: 768px) {
+  .app-shell--reading:has(.reading-site-person) .reading-topic-person { display: none; }
+  .local-reading-document .reading-explanation-workbench { padding-top: 20px; }
+  .reading-explanation-workbench > :is(.reading-topic-toolbar,.reading-explanation-results,.reading-summary-groups,.reading-explanation-question,.reading-explanation-time,.reading-main-route:not([data-range="year"])),
+  .reading-annual-topic > :is(.reading-selection-save,.reading-person-navigation,.reading-more-methods) {
+    max-width: var(--reader-prose-width, 45rem); margin-inline: auto;
+  }
+}

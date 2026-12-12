@@ -384,11 +384,11 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
       <aside className="reading-chart-column" aria-label="命盘结构与运势">
         <section className="reading-pillars-section" aria-labelledby={`${sectionId}-pillars`}>
           <div className="reading-section-heading reading-section-heading--calendar"><h2 id={`${sectionId}-pillars`}>四柱命盘</h2><div><p>{text(revision.facts.calendar.solarText)}</p><p>{text(revision.facts.calendar.lunarText)}</p><p>时区 {text(revision.input.timeZone)}</p></div></div>
-          <table className="reading-pillars"><caption className="sr-only">四柱天干、地支与五行</caption><thead><tr>{PILLARS.map((position) => <th key={position} scope="col">{pillars[position].label}</th>)}</tr></thead>
+          {!explanationPanel && <table className="reading-pillars"><caption className="sr-only">四柱天干、地支与五行</caption><thead><tr>{PILLARS.map((position) => <th key={position} scope="col">{pillars[position].label}</th>)}</tr></thead>
             <tbody><tr className="reading-pillar-stems">{PILLARS.map((position) => <td key={position} className={`reading-element--${SYMBOL_ELEMENT[pillars[position].stem] ?? "unknown"}`}>{position === "hour" && !includeHour ? "—" : pillars[position].stem}</td>)}</tr>
               <tr className="reading-pillar-branches">{PILLARS.map((position) => <td key={position} className={`reading-element--${SYMBOL_ELEMENT[pillars[position].branch] ?? "unknown"}`}>{position === "hour" && !includeHour ? "—" : pillars[position].branch}</td>)}</tr>
               <tr className="reading-pillar-elements">{PILLARS.map((position) => <td key={position}>{position === "hour" && !includeHour ? "待定" : <>{ELEMENTS[SYMBOL_ELEMENT[pillars[position].stem] ?? ""]} <span>{ELEMENTS[SYMBOL_ELEMENT[pillars[position].branch] ?? ""]}</span></>}</td>)}</tr></tbody>
-          </table>
+          </table>}
           {!includeHour ? <p className="reading-small-note">时辰未定，本次解读不使用时柱作判断。</p> : null}
         </section>
 
@@ -470,7 +470,7 @@ function ReadingWorkbenchContent({ revision, caseName, assessment, comprehensive
           </section>
         </div> : null}
         {explanationPanel && <details id="reading-birth" tabIndex={-1} className="reading-fold reading-chart-reference">
-          <summary><span>看我的八字盘</span><ChevronRight size={18} aria-hidden="true" /></summary>
+          <summary><span>排盘资料与判断依据</span><ChevronRight size={18} aria-hidden="true" /></summary>
           {chartColumn}
           {boundBrief && <details className="reading-fold" onToggle={event => setCompleteNatalOpen(event.currentTarget.open)}>
             <summary>展开完整本命阅读</summary>

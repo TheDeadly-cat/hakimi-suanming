@@ -41,6 +41,7 @@ interface Props {
   index: ReadingExplanationIndex; revision: RevisionRecord; records: ResearchNoteRecord[];
   example?: boolean;
   chartTopics?: ReactNode;
+  outlookChoice?: { year: number };
   timeReadingSource?: ReadingTimeSource;
   onTimeUncertaintyChange?: (value: ReadingTimeUncertainty) => void;
   onRequestYear?: (year: number, span?: number) => void; monthsLoading?: boolean; loading?: boolean;
@@ -139,7 +140,7 @@ export function ReadingExplanationWorkbench(props: Props) {
   return <ReadingExplanationContent key={identity} {...props} />;
 }
 
-function ReadingExplanationContent({ index: liveIndex, revision, records, example = false, chartTopics, timeReadingSource, onTimeUncertaintyChange, onRequestYear, onSelectionChange, onMainRouteSelectionChange, saveScopeAction, saveMainRouteAction, mainRouteSource, monthsLoading, loading = false }: Props) {
+function ReadingExplanationContent({ index: liveIndex, revision, records, example = false, chartTopics, outlookChoice, timeReadingSource, onTimeUncertaintyChange, onRequestYear, onSelectionChange, onMainRouteSelectionChange, saveScopeAction, saveMainRouteAction, mainRouteSource, monthsLoading, loading = false }: Props) {
   const componentId = useId();
   const periodIdentity = periodHistoryIdentity(revision, example);
   const [step, setStep] = useState(() => timeReadingSource ? readPeriodStep(periodIdentity) : null);
@@ -290,6 +291,20 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   const previous = oldResult?.key === oldKey ? oldResult : null;
   const answer = useMemo(() => queryReadingExplanation(index, { ...query, previousIndex: previous?.index }), [index, query, previous]);
   const mainVisible = Boolean(mainRouteSource && answer.topic === "summary" && overview.view === "main");
+  // An explicit year choice in the time strip follows the annual overview.
+  // Background requests, a multi-year window and an open passage own their
+  // own dates; none should silently replace the sentence being read.
+  const lastOutlookChoice = useRef(outlookChoice);
+  useLayoutEffect(() => {
+    if (!outlookChoice || lastOutlookChoice.current === outlookChoice) return;
+    lastOutlookChoice.current = outlookChoice;
+    if (!mainVisible || overview.range !== "year" || routeDetail || !navigationRestored) return;
+    if (step?.view === "overview") {
+      writePeriodStep(periodIdentity, null, "replace");
+      setStep(null);
+    }
+    setBaseQuery({ topic: "summary", year: outlookChoice.year, branchId: query.branchId });
+  }, [outlookChoice, mainVisible, overview.range, routeDetail, navigationRestored, step, periodIdentity, query.branchId]);
   const origin = overview.fromMain;
   const dashboardReturn = origin && origin.domain === query.topic && origin.domainYear === query.year && origin.branchId === query.branchId
     && answer.conclusions.some(item => item.origin === "calculated" && item.scope.level === "year" && item.domain === origin.domain
@@ -515,6 +530,11 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
         }}>收起详情</button>
       </div>
     </section> : null;
+  // The same interactive pillars must remain available from an annual reading,
+  // a single topic and a month. Keep them outside the period history itself.
+  const birthChart = chartTopics && <div id={`${componentId}-birth-chart`} tabIndex={-1} className="reading-birth-chart-target">
+    {chartTopics}
+  </div>;
   if (step?.view === "month") {
     const original = index.conclusions.find(item => item.domain === "relationship" && item.scope.level === "year"
       && item.scope.year === step.year && item.scope.branchId === step.branch && item.scope.startInstant === step.segmentStart);
@@ -523,11 +543,12 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     const findingMonth = loading || timeReadingSource?.loading || timeReadingSource?.requestedYear !== step.year;
     return <section className="reading-explanation-workbench" ref={workbenchRef} aria-label="按问题阅读与查看依据">
       {month && relationshipYear ? <ReadingRelationshipMonth reading={relationshipYear} monthId={month.id}
-        revision={revision} branchId={periodBranch} originStart={step.segmentStart} onReturn={returnOnePeriod}>{saveScopeAction}</ReadingRelationshipMonth> : <>
+        revision={revision} caseName={mainRouteSource?.caseName} branchId={periodBranch} originStart={step.segmentStart} onReturn={returnOnePeriod}>{saveScopeAction}</ReadingRelationshipMonth> : <>
         <p role="status">{timeReadingSource?.error || (findingMonth
           ? `正在找回 ${step.year} 年的这段流月。` : "这份报告里没有找到刚才选的月份。")}</p>
         <button type="button" onClick={returnOnePeriod}>回到这段感情原文</button>
       </>}
+      {birthChart}
     </section>;
   }
   if (loading && !yearRequest) return <section className="reading-explanation-workbench" aria-label="按问题阅读与查看依据" aria-busy="true">
@@ -598,7 +619,8 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       onYearChange={year => {
         setQuery({ topic: "summary", year, branchId: query.branchId }); setRouteDetail(null);
         if (overview.range !== "year") requestWindow(year, overview.range);
-        else if (!mainRouteSource!.annual?.years.some(item => item.year === year)) requestYear(year);
+        else if ((!example && timeReadingSource && year !== timeReadingSource.requestedYear) ||
+          !mainRouteSource!.annual?.years.some(item => item.year === year)) requestYear(year);
       }}
       onBranchChange={branchId => { setQuery({ ...query, branchId }); setRouteDetail(null); }}
       onOpenDomain={choose}
@@ -618,12 +640,13 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       }}>
       {detailPanel}
       {saveMainRouteAction}
-      {chartTopics && <div id={`${componentId}-birth-chart`} tabIndex={-1} className="reading-birth-chart-target">{chartTopics}</div>}
+      {birthChart}
     </ReadingMainRouteCard> : null}
     {mainVisible && !mainRoute ? saveMainRouteAction : null}
     {mainRouteSource && summaryOverview}
     {!annualOverview && !annualTopic && <h3 className="reading-navigation-heading" tabIndex={-1}>想先看什么</h3>}
     <div className={annualTopic ? "reading-topic-toolbar" : undefined}>
+    {annualTopic && mainRouteSource?.caseName && <span className="reading-topic-person">{mainRouteSource.caseName}</span>}
     {!mainVisible && step?.view === "year" && step.originYear !== null
       ? <button type="button" className="reading-return-button" onClick={returnOnePeriod}><ArrowLeft size={15} aria-hidden="true" /> 回到报告里的感情原句</button>
       : !mainVisible && (mainReturn.current || dashboardReturn) ? <button type="button" className="reading-return-button" onClick={() => {
@@ -674,7 +697,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     {!["summary", "uncertainty", "report_comparison"].includes(answer.topic) ? <ReadingBranchGuide index={index} branches={branches} selected={query.branchId}
       needed={answer.status === "needs_selection"}
       onChange={branchId => { setSelectedId(null); setQuery({ ...query, branchId, monthId: undefined }); }} /> : null}
-    {summaryOverview && !selected ? chartTopics : null}
+    {summaryOverview && !selected ? birthChart : null}
     {!mainRouteSource && summaryOverview}
     {answer.topic === "report_comparison" ? <div className="reading-explanation-selectors"><label>选择旧报告<select value={oldId} onChange={event => setOldId(event.target.value)}>
       <option value="">选择已保存报告</option>{reports.map(record => <option key={record.id} value={record.id}>{formatTime(record.createdAt)} · 保存记录 {record.editVersion}</option>)}</select></label>
@@ -726,5 +749,6 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     {!mainVisible ? saveScopeAction : null}
     {!annualOverview && (annualTopic ? <details className="reading-more-methods"><summary>更多读法</summary>{topicMenu}{searchTools}{structureLink}</details> : searchTools)}
     {(annualOverview || annualTopic || natalChapter) && personNavigation}
+    {!(mainVisible && mainRoute) && !(summaryOverview && !selected) && birthChart}
   </section>;
 }

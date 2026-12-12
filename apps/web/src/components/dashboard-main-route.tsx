@@ -13,7 +13,10 @@ import { ReadingMainRouteCard } from "./reading-main-route-card";
 const PreviewSource = lazy(() => import("./local-reading-container").then(module => ({ default: module.LocalReadingContainer })));
 const noAction = () => {};
 
-function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePreviewInput; index: ReadingExplanationIndex; caseName: string; href: string }) {
+type PreviewProps = { source: MainRoutePreviewInput; caseName: string; href: string;
+  onSelection: (revision: RevisionRecord, query: ReadingExplanationQuery, presentation: ReadingOverviewNavigation) => void };
+
+function ReadyMainRoute({ source, index, caseName, href, onSelection }: PreviewProps & { index: ReadingExplanationIndex }) {
   const identity = periodHistoryIdentity(source.revision, false);
   const [restored] = useState(() => {
     const step = readPeriodStep(identity);
@@ -31,9 +34,10 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
     if (pendingYear.current !== null && pendingYear.current === query.year && index.conclusions.some(item => item.scope.year === query.year)) {
       writeReadingNavigation(index, source.revision, query);
       writeReadingOverviewNavigation(index, source.revision, overview);
+      onSelection(source.revision, readReadingNavigation(index, source.revision), readReadingOverviewNavigation(index, source.revision));
       pendingYear.current = null;
     }
-  }, [index, source.revision, query, overview]);
+  }, [index, source.revision, query, overview, onSelection]);
   const result = useMemo(() => {
     try { return { model: buildMainRouteReading({ revision: source.revision, annual: source.annual, timeline: source.timeline,
       includeHour: source.includeHour, explanationIndex: index, selectedYear: query.year ?? (overview.range === "year" ? new Date().getFullYear() : undefined), range: overview.range,
@@ -65,6 +69,7 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
     clearReturn();
     writeReadingNavigation(index, source.revision, next);
     writeReadingOverviewNavigation(index, source.revision, presentation);
+    onSelection(source.revision, readReadingNavigation(index, source.revision), readReadingOverviewNavigation(index, source.revision));
     setHandoffError("");
     setQuery(next); setOverview(presentation);
   };
@@ -125,17 +130,19 @@ function ReadyMainRoute({ source, index, caseName, href }: { source: MainRoutePr
   </div>;
 }
 
-export function DashboardMainRoute({ caseRecord, revision, href }: { caseRecord: CaseRecord; revision: RevisionRecord; href: string }) {
+export function DashboardMainRoute({ caseRecord, revision, href, onSelection = noAction }: {
+  caseRecord: CaseRecord; revision: RevisionRecord; href: string; onSelection?: PreviewProps["onSelection"]
+}) {
   const pending = <p role="status">{caseRecord.alias} · 正在核对主判断与时间范围…</p>;
   return <div className="chart-reading-workbench dashboard-main-route-preview">
     <Suspense fallback={pending}><PreviewSource revision={revision} caseName={caseRecord.alias} readOnly
       onEditBirthData={noAction} onOpenDetails={noAction} onOpenTransit={noAction} onOpenRecords={noAction}
-      renderMainRoutePreview={source => <DashboardPreview source={source} caseName={caseRecord.alias} href={href} />} />
+      renderMainRoutePreview={source => <DashboardPreview source={source} caseName={caseRecord.alias} href={href} onSelection={onSelection} />} />
     </Suspense>
   </div>;
 }
 
-function DashboardPreview({ source, caseName, href }: { source: MainRoutePreviewInput; caseName: string; href: string }) {
+function DashboardPreview({ source, caseName, href, onSelection }: PreviewProps) {
   const previous = useRef<MainRoutePreviewInput | null>(null);
   const ready = Boolean(source.index && !source.error && !source.loading);
   useEffect(() => { if (ready) previous.current = source; }, [source, ready]);
@@ -143,6 +150,6 @@ function DashboardPreview({ source, caseName, href }: { source: MainRoutePreview
   return <>
     {source.error ? <p role="alert">{source.error} 可打开原解读核对。</p> : !ready && <p role="status">正在读取{caseName}的解读…</p>}
     {shown?.index && <div hidden={!ready}><ReadyMainRoute key={`${source.revision.caseId}:${source.revision.id}`}
-      source={shown} index={shown.index} caseName={caseName} href={href} /></div>}
+      source={shown} index={shown.index} caseName={caseName} href={href} onSelection={onSelection} /></div>}
   </>;
 }

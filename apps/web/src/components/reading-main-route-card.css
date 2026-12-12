@@ -73,4 +73,32 @@
 .reading-main-route-evidence p { overflow-wrap: anywhere; }
 .reading-route-detail { margin-block: 24px; padding: 16px; background: #f0f4ed; border: 1px solid var(--reading-line); scroll-margin-top: 110px; }
 .reading-route-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.reading-annual-support { min-width: 0; }
+.reading-year-intro:empty { display: none; }
+@media (min-width: 900px) {
+  .reading-main-route[data-range="year"] .reading-main-route-heading { margin-bottom: 4px; }
+  .reading-main-route .reading-main-route-heading h2.reading-main-route-identity { font-size: clamp(2rem, 3.2vw, 2.7rem); }
+  .reading-main-route[data-range="year"] .reading-year-intro {
+    display: flex; gap: 4px 32px; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  }
+  .reading-year-intro .reading-year-comparison { margin: 0; }
+  .reading-year-intro .reading-year-comparison:not(:has(details[open])) {
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 22px;
+  }
+  .reading-year-intro .reading-jump-to-pillars { margin-left: auto; }
+  .reading-year-intro .reading-year-comparison:has(details[open]) { flex-basis: 100%; }
+  .reading-main-route .reading-annual-domains { gap: 0; margin: 12px 0 20px; border-bottom: 1px solid var(--reading-line); }
+  .reading-main-route .reading-annual-domain {
+    border-top: 1px solid var(--reading-line); padding: 18px 0 12px; display: grid;
+    grid-template-columns: minmax(0, 35fr) minmax(0, 65fr); column-gap: clamp(28px, 4vw, 64px); align-items: start;
+  }
+  .reading-main-route .reading-annual-domain > .reading-annual-opening { gap: 8px; }
+  .reading-annual-domain .reading-annual-opening strong { font: 650 1rem/1.5 var(--font-body, sans-serif); }
+  .reading-annual-domain .reading-annual-opening span { font: 600 1.24rem/1.65 var(--reading-serif); text-wrap: pretty; }
+  .reading-main-route .reading-annual-support .reading-annual-explanation {
+    margin: 0; font: 400 1rem/1.85 var(--font-body,sans-serif); color: var(--ink-750, #344b43);
+  }
+  .reading-annual-support .reading-annual-basis { margin-top: 0; }
+  .reading-main-route .reading-annual-support .reading-annual-basis > summary { min-height: 34px; padding-block: 5px; font-size: .88rem; }
+}
 @media (max-width: 430px) { .reading-main-route-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); } .reading-main-route-stages li > button { padding: 10px 8px; } }

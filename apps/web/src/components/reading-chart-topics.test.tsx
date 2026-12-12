@@ -20,6 +20,27 @@ async function fixture(date: string, time: string = exampleBirthInput.time) {
 }
 
 describe("出生时的命盘", () => {
+  it("keeps a single four-column chart when changing between the day guide and a star", async () => {
+    render(<ReadingChartTopics revision={await fixture("1995-08-18")} />);
+    const chart = screen.getByLabelText("四柱与神煞");
+    expect(screen.getByRole("heading", { name: "先看日柱的“辛”" })).toBeTruthy();
+    expect([...chart.querySelectorAll("strong [data-pillar-element]")].map(button =>
+      button.textContent + button.getAttribute("data-pillar-element"))).toEqual(["乙木","亥水","甲木","申金","辛金","巳火","壬水","辰土"]);
+    expect(chart.querySelectorAll("dd > button:not(.reading-pillar-stars__nayin)")).toHaveLength(24);
+    const yearHorse = within(chart).getByRole("button", { name: "年柱乙亥的驿马" });
+    const dayHorse = within(chart).getByRole("button", { name: "日柱辛巳的驿马" });
+    fireEvent.click(yearHorse);
+    expect(chart.querySelector('[data-trace="from"]')?.textContent).toBe("从巳起查");
+    expect(chart.querySelector('[data-trace="to"]')?.textContent).toBe("落在亥");
+    expect(screen.queryByText("先看日柱的“辛”")).toBeNull();
+    fireEvent.click(dayHorse);
+    expect(screen.getByLabelText("四柱与神煞")).toBe(chart);
+    expect(chart.querySelector('[data-trace="from"]')?.textContent).toBe("从亥起查");
+    expect(chart.querySelector('[data-trace="to"]')?.textContent).toBe("落在巳");
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(dayHorse);
+    expect(screen.getByRole("heading", { name: "先看日柱的“辛”" })).toBeTruthy();
+  });
   it("opens the hidden stem at its actual branch and returns to the exact word", async () => {
     render(<ReadingChartTopics revision={await fixture("1995-08-18")} sample="intro" />);
     for (const [entry, stem] of [["年柱乙亥的亥", "甲（正财）"], ["月柱甲申的申", "庚（劫财）"], ["时柱壬辰的辰", "乙（偏财）"]] as const) {

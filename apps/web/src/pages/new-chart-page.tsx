@@ -1500,7 +1500,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 {simple && revisionSource && revisionSource.revision.id !== revisionSource.caseRecord.latestRevisionId &&
                   <p>你打开的是较早的出生记录。保存后，这次填写的资料会用于以后的解读。</p>}
               </div>
-              {!revisionMode && <ReverseBirthLookup timeZone={form.timeZone}
+              {!simple && !revisionMode && <ReverseBirthLookup timeZone={form.timeZone}
                 zoneLabel={timeZones.get(form.timeZone) ?? form.timeZone} profile={activeRule}
                 onChoose={applyReverseBirthDate} />}
               {form.paperChart && <p className="reverse-birth-source">从纸盘上的「{form.paperChart.pillars}」查到这个日期。{form.paperChart.partial ? partialPaperChartMessage : "只填入时段，具体几点留空。"}</p>}
@@ -1793,6 +1793,9 @@ export function NewChartPage(props: NewChartPageProps = {}) {
             <button type="submit" className="primary-action" disabled={calculating || saving || writeCommitted || Boolean(commitReceiptIssue)} aria-busy={calculating || saving}>
               {step < 3 ? <>{simple ? "核对出生资料" : "下一步"} <ArrowRight aria-hidden="true" /></> : candidateTime ? candidateResult ? <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {saving ? "正在保存候选组" : simple ? "保存资料，看可能的命盘" : "保存并打开候选组"}</> : <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在生成候选" : "生成 13 个候选"}</> : !calculated ? <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在计算" : "生成命盘"}</> : <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {revisionMode ? simple ? saving ? "正在保存修改…" : "保存修改" : saving ? "正在保存新修订" : "保存为新修订并打开" : saving ? "正在保存" : simple ? "保存出生资料，看解读" : "保存并打开"}</>}
             </button>
+            {simple && step === 1 && !revisionMode && <ReverseBirthLookup timeZone={form.timeZone}
+              zoneLabel={timeZones.get(form.timeZone) ?? form.timeZone} profile={activeRule}
+              onChoose={applyReverseBirthDate} />}
           </div>
         </fieldset>
 

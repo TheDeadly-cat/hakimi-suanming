@@ -211,7 +211,7 @@ describe("priority-year event reading on actual charts", () => {
       await userEvent.click(outer.querySelector("summary")!); expect(outer.open).toBe(false);
       const chart = view.container.querySelector<HTMLDetailsElement>(".reading-chart-reference")!;
       expect(chart.open).toBe(false);
-      await userEvent.click(within(chart).getByText("看我的八字盘", { exact: true }));
+      await userEvent.click(within(chart).getByText("排盘资料与判断依据", { exact: true }));
       await userEvent.click(screen.getByRole("link", { name: "展开逐年判断与完整依据" }));
       await waitFor(() => expect(outer.open).toBe(true));
       expect(document.getElementById(targetId)).toBe(target);

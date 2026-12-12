@@ -7,6 +7,7 @@ import { ReadingPillarReferences } from "./reading-pillar-references";
 import { natalStarsScope, readNatalPillarStars, type NatalStarLocation } from "../lib/natal-pillar-stars";
 import { readPillarNayin } from "../lib/pillar-nayin";
 import { buildTenGodChartReading } from "../lib/ten-god-chart-reading";
+import "./reading-pillar-ink.css";
 import "./reading-chart-topics.css";
 
 const RelationshipStars = lazy(() => import("./reading-relationship-stars").then(module => ({ default: module.ReadingRelationshipStars })));
@@ -35,8 +36,8 @@ export function ReadingChartTopics(props: ChartTopicsProps) {
 }
 
 type Pillar = ReturnType<typeof readNatalPillarStars>[number];
-function PillarCharacters({ pillar, locations, stemButton, palaceButton }: {
-  pillar: Pillar; locations: NatalStarLocation[];
+function PillarCharacters({ pillar, elements, locations, stemButton, palaceButton }: {
+  pillar: Pillar; elements: string; locations: NatalStarLocation[];
   stemButton: ButtonHTMLAttributes<HTMLButtonElement>;
   palaceButton?: ButtonHTMLAttributes<HTMLButtonElement>;
 }) {
@@ -45,7 +46,7 @@ function PillarCharacters({ pillar, locations, stemButton, palaceButton }: {
   const match = matchedLocation ? matchedLocation.atField ?? "branch" : null;
   const wholePillar = origin === "ganZhi" && match === "ganZhi";
   return <>
-    <strong>{(["stem", "branch"] as const).map(field => {
+    <strong>{(["stem", "branch"] as const).map((field, index) => {
       const fromHere = origin === "ganZhi" || origin === field;
       const foundHere = match === "ganZhi" || match === field;
       const character = fromHere || foundHere
@@ -53,13 +54,14 @@ function PillarCharacters({ pillar, locations, stemButton, palaceButton }: {
         : pillar[field];
       const button = field === "stem" ? stemButton : palaceButton;
       return button
-        ? <button key={field} type="button" className="reading-pillar-stars__character" {...button}>{character}</button>
+        ? <button key={field} type="button" data-pillar-element={elements[index]} className="reading-pillar-stars__character" {...button}>{character}</button>
         : <span key={field}>{character}</span>;
     })}</strong>
-    {locations.length > 0 && <small className="reading-pillar-stars__location">
-      {origin && <span>{wholePillar ? "整柱对照" : `从${pillar[origin]}起查`}</span>}
-      {match && !wholePillar && <span>落在{pillar[match]}</span>}
-    </small>}
+    <small className="reading-pillar-stars__location">
+      {origin && <span data-trace="from">{wholePillar ? "整柱对照" : `从${pillar[origin]}起查`}</span>}
+      {match && !wholePillar && <span data-trace="to">落在{pillar[match]}</span>}
+      {!origin && !match && <>{elements[0]} · {elements[1]}</>}
+    </small>
   </>;
 }
 
@@ -118,11 +120,12 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
       tenGodEntry.current = null;
     } else if (selectedKey && starHeading.current) {
       const chart = chartWithExplanation.current;
-      if (chart?.offsetHeight && chart.offsetHeight + 24 <= window.innerHeight) {
+      if (chart?.offsetHeight && chart.offsetHeight + 100 <= window.innerHeight) {
         starHeading.current.focus({ preventScroll: true });
         chart.scrollIntoView({ block: "nearest" });
       } else {
-        starHeading.current.focus();
+        starHeading.current.focus({ preventScroll: true });
+        starHeading.current.scrollIntoView?.({ block: "nearest" });
       }
     }
   }, [selectedKey, showingGods]);
@@ -159,9 +162,10 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
     </Suspense>}</div>
     {!showingGods && <>
     <div ref={chartWithExplanation} className="reading-pillar-lookup">
+    <div className="reading-pillar-lookup__chart">
     <dl className="reading-pillar-stars" aria-label="四柱与神煞">{pillars.map(pillar => <div key={pillar.name}>
       <dt>{pillar.label}</dt><dd>
-        <PillarCharacters pillar={pillar} locations={locations} stemButton={{
+        <PillarCharacters pillar={pillar} elements={revision.facts.pillars[pillar.name].wuXing} locations={locations} stemButton={{
           id: `${id}-${pillar.name}-stem`, "aria-label": `${pillar.label}${pillar.ganZhi}的${pillar.stem}，查看${pillar.name === "day" ? "日主" : "十神"}`,
           "aria-controls": `${id}-gods`, onClick: () => openGods(pillar.name)
         }} palaceButton={pillar.name === "day" ? {
@@ -175,7 +179,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
           const nayin = item.key.endsWith("-nayin") ? item.name.slice(2) : null;
           const fromNayin = nayin && locations.some(location =>
             location.fromPillar === pillar.name && location.fromNayin === nayin);
-          return <button type="button" key={item.key}
+          return <button type="button" key={item.key} className={nayin ? "reading-pillar-stars__nayin" : undefined}
             id={`${id}-${item.key}`} aria-label={pillar.label + pillar.ganZhi + "的" + item.name}
             aria-expanded={selectedKey === item.key} aria-controls={"voidPillar" in item && item.voidPillar ? `${id}-references` : `${id}-star-reading`}
             onClick={() => {
@@ -187,8 +191,15 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
         })}
         {!pillar.stars.length && <small className="reading-pillar-stars__empty">这柱未见所列神煞</small>}
       </dd>
-    </div>)}</dl>
-    {pillars.length === 3 && <p>出生时刻不详，时柱留空。</p>}
+    </div>)}{pillars.length === 3 && <div><dt>时柱</dt><dd className="reading-pillar-stars__unknown">时刻不详</dd></div>}</dl>
+    <p className="reading-chart-topics__scope">{natalStarsScope(revision)}点柱下的名字，可以对照起查的字和落点。</p>
+    </div>
+    <div className="reading-pillar-lookup__notes">
+    {!star && !referenceOpen?.startsWith("references") && <div className="reading-pillar-guide">
+      <h4>先看日柱的“{day.stem}”</h4>
+      <p>左起第三列“{day.ganZhi}”对应出生那天。上面的“{day.stem}”属{day.wuXing[0]}，叫日主。看十神时，其他天干都和它比较。</p>
+      <p>下面的“{day.branch}”属{day.wuXing[1]}，这个位置也叫夫妻宫。点“{day.branch}”，就能看它在感情里怎么读。</p>
+    </div>}
     <div id={`${id}-star-reading`} hidden={!star || !!voidEntry} aria-labelledby={star && !voidEntry ? `${id}-${star.key}` : undefined}
       role="region" className="reading-pillar-stars__explanation">
       {star && !voidEntry && <><h4 ref={starHeading} tabIndex={-1}>{star.title}</h4>
@@ -207,15 +218,15 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
         <button className="reading-pillar-stars__close" type="button" onClick={closeStar}>{previousTerm ? `回到${previousTerm.title}` : "收起讲解"}</button>
       </>}
     </div>
-    </div>
-    <p className="reading-chart-topics__scope">{natalStarsScope(revision)}点柱下的名字，可以对照起查的字和落点。</p>
     <ReadingPillarReferences id={`${id}-references`} revision={revision} open={referenceOpen}
       voidEntry={voidEntry} onReturn={closeStar} onChange={next => {
         if (!voidEntry) setOpen(next);
         else if (next) setOpen(`${voidEntry.key}/${next}`);
         else closeStar();
       }} />
-    <ReadingChartImage revision={revision} />
+    </div>
+    </div>
+    <div className="reading-chart-topics__tools">
     {[topics, comparisons].map((group, index) => <div key={index} className="reading-chart-topics__buttons">{group.map(topic =>
       <button key={topic.id} type="button" id={`${id}-${topic.id}-button`} aria-expanded={open === topic.id}
         aria-controls={`${id}-${topic.id}`} onClick={() => choose(topic.id)}>
@@ -223,6 +234,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
       </button>)}
       {index === 0 && open && canSave && !comparisons.some(topic => topic.id === open) && <a className="reading-chart-example-link" href="#reading-complete-save">去保存完整报告</a>}
     </div>)}
+    </div>
     {allTopics.map(topic => <div key={topic.id} id={`${id}-${topic.id}`} hidden={open !== topic.id}
       role="region" aria-labelledby={`${id}-${topic.id}-button`}>
       {open === topic.id && <Suspense fallback={<p role="status">正在打开解读…</p>}>
@@ -235,6 +247,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
         {topic.id === "stars" && sample !== "day-stars" && <AppLink className="reading-chart-example-link" href="/example?sample=day-stars">看一个桃花和红艳都落在日柱的例子 →</AppLink>}
       </Suspense>}
     </div>)}
+    <ReadingChartImage revision={revision} />
     </>}
     {sample === "day-stars" && <AppLink className="reading-chart-example-link" href="/example">← 回到小林的示例</AppLink>}
   </section>;

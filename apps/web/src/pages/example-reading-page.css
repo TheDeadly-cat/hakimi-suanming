@@ -1,11 +1,11 @@
 .page.reading-example-page {
-  width: min(100%, 48rem);
+  width: min(100%, calc(var(--reader-chart-width, 1072px) + 2 * clamp(20px, 3vw, 48px)));
   margin-inline: auto;
 }
 .reading-example-page .chart-reading-workbench { background: transparent; }
 .reading-example-intro {
   display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
-  gap: 0 12px; margin-bottom: clamp(16px, 3vw, 32px);
+  gap: 0 12px; margin-bottom: 12px;
 }
 .reading-example-intro h1, .reading-example-intro p {
   margin: 0; color: var(--ink-600, #52605a); font: 400 .94rem/1.6 var(--font-body, sans-serif);

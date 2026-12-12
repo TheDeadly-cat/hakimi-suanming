@@ -191,15 +191,16 @@ function Brand({ reading = false }: { reading?: boolean }) {
   );
 }
 
-function ReadingHeader({ pathname, readingHref }: { pathname: string; readingHref?: string }) {
+function ReadingHeader({ pathname, readingHref, person }: { pathname: string; readingHref?: string; person?: string }) {
   return <header className="reading-site-header" aria-label="哈基米八字">
     <div className="reading-site-header__inner">
       <AppLink href="/" className="reading-site-brand" aria-label="哈基米八字首页">
         <img src="/brand-mark.svg" alt="" width="35" height="35" /><span>哈基米八字</span>
       </AppLink>
+      {person && <span className="reading-site-person" title={person}>{person}</span>}
       <nav aria-label="主导航">
         <AppLink href="/" aria-current={pathname === "/" ? "page" : undefined}>首页</AppLink>
-        {readingHref ? <ReadingSectionLinks key={readingHref} href={readingHref} here={pathname !== "/"} />
+        {readingHref ? <ReadingSectionLinks key={readingHref} href={readingHref} here={CASE_REVISION_ROUTE.test(pathname)} />
           : <AppLink href="/new" aria-current={pathname === "/new" ? "page" : undefined}>填出生资料</AppLink>}
         <AppLink href="/reports" aria-current={pathname === "/reports" ? "page" : undefined}>我的报告</AppLink>
       </nav>
@@ -531,7 +532,7 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {online ? "浏览器报告当前在线。" : "浏览器报告当前离线；部分联网功能不可用。"}
       </span>
-      {readingMode ? <ReadingHeader pathname={pathname} readingHref={readingHref} /> : <MemoizedDesktopSidebar pathname={pathname} context={routeContext} />}
+      {readingMode ? <ReadingHeader pathname={pathname} readingHref={readingHref} person={readingHref ? reading?.person : undefined} /> : <MemoizedDesktopSidebar pathname={pathname} context={routeContext} />}
       <MemoizedMobileTopBar pathname={pathname} context={routeContext} readingMode={readingMode} />
       <div className="app-column">
         {!online ? (

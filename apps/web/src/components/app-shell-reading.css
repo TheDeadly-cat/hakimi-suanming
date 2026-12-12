@@ -1,5 +1,7 @@
 .app-shell.app-shell--reading {
   --reader-width: 1120px;
+  --reader-chart-width: 1072px;
+  --reader-prose-width: 45rem;
   --reader-gutter: clamp(24px, 5vw, 72px);
   display: flex;
   flex-direction: column;
@@ -11,7 +13,7 @@
 .reading-site-header { margin-inline: var(--reader-gutter); }
 .reading-site-header__inner {
   max-width: var(--reader-width);
-  min-height: 76px;
+  min-height: 68px;
   margin: auto;
   display: flex;
   align-items: center;
@@ -25,11 +27,22 @@
 .reading-site-header nav, .reading-site-footer nav { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(20px, 3vw, 38px); }
 .reading-site-header nav a, .reading-site-footer nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; color: var(--ink-650); font-size: .95rem; }
 .reading-site-header nav a[aria-current] { color: var(--jade-750); font-weight: 650; text-decoration: underline; text-underline-offset: .5em; }
-.app-shell--reading :is(#reading-birth, #reading-outlook, #reading-natal, .reading-birth-chart-target, #reading-birth > summary) { scroll-margin-top: 28px; }
+.reading-site-person {
+  margin-inline-end: auto; padding-left: 20px; border-left: 1px solid var(--line-200);
+  color: var(--ink-650); max-width: 18em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+@media (min-width: 768px) {
+  .reading-site-header { position: sticky; top: 0; z-index: 12; margin: 0; padding-inline: var(--reader-gutter); background: var(--paper-0); }
+  .reading-site-header :is(.reading-site-brand,nav) { flex-shrink: 0; }
+  html:has(.reading-site-header) { scroll-padding-top: 69px; }
+  .app-shell--reading :is(#reading-birth, #reading-outlook, #reading-natal, .reading-birth-chart-target, #reading-birth > summary,
+    .reading-main-route-heading h2, .reading-relationship-month h3, .reading-primary-selectors) { scroll-margin-top: 14px; }
+}
 .app-shell--reading :is(#reading-birth, #reading-outlook, #reading-natal, .reading-birth-chart-target):focus-visible { outline: 2px solid var(--jade-700); outline-offset: 5px; }
 @media (min-width: 768px) and (max-width: 940px) {
   .reading-site-header nav { gap: 18px; }
   .reading-site-header__inner { gap: 14px; }
+  .reading-site-person { font-size: .88rem; padding-left: 10px; }
 }
 .reading-site-header a:hover, .reading-site-footer a:hover { color: var(--jade-750); }
 .reading-site-header a:focus-visible, .reading-site-footer a:focus-visible { outline: 2px solid var(--jade-700); outline-offset: 3px; }
@@ -47,9 +60,6 @@
 .reading-site-footer .app-feedback-details[open] { flex-basis: 100%; }
 .reading-site-footer .app-feedback-details__body { margin: 0 auto; }
 .app-shell--reading .app-main > .page { padding: 32px clamp(20px, 3vw, 48px); }
-.app-shell--reading .dashboard-masthead { background: var(--paper-raised); box-shadow: none; border-top: 0; padding-inline: 0; }
-.app-shell--reading .dashboard-masthead::before, .app-shell--reading .dashboard-masthead::after { display: none; }
-.app-shell--reading .dashboard-masthead .page-heading h1 { font-size: clamp(30px, 3.5vw, 46px); line-height: 1.35; }
 .dashboard-more-tools { margin-block: 20px; border-block: 1px solid var(--line-200); }
 .dashboard-more-tools > summary, .wizard-technical-details > summary { min-height: 48px; padding: 13px 4px; cursor: pointer; color: var(--jade-750); font-size: 14px; font-weight: 600; }
 .dashboard-more-tools > summary:focus-visible, .wizard-technical-details > summary:focus-visible { outline: 2px solid var(--jade-700); outline-offset: 3px; }

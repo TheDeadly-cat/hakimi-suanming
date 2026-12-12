@@ -81,6 +81,7 @@ describe("DashboardPage", () => {
     const link = await header.findByRole("link", { name: "大运流年" }, { timeout: 8_000 });
     expect(link.getAttribute("href")).toBe(`/cases/${old.caseId}/revisions/${current.caseRecord.latestRevisionId}#reading-outlook`);
     expect(await screen.findByRole("heading", { name: "小林 · 2028—2037年完整报告" }, { timeout: 8_000 })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "回到上次读到的地方", description: "小林 · 2030 年收入" })).toBeTruthy();
     expect(screen.getByText(/更改前的出生资料/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "这个人的报告" }).getAttribute("href")).toBe(`/reports?case=${old.caseId}`);
     expect(screen.getByRole("link", { name: "用另一份出生资料" }).getAttribute("href")).toBe("/new");
@@ -138,6 +139,7 @@ describe("DashboardPage", () => {
     expect(screen.getByRole("link", { name: "打开我的报告" }).classList.contains("primary-action")).toBe(true);
     expect(screen.getAllByRole("link").filter(link => link.classList.contains("primary-action"))).toHaveLength(1);
     fireEvent.click(screen.getByText("专业工具"));
+    fireEvent.click(screen.getByText("导入资料与备份"));
     expect(screen.getByRole("link", { name: /CSV 批量导入/ }).getAttribute("href")).toBe("/cases?import=csv");
     expect(screen.getByRole("link", { name: /完整备份与恢复/ }).getAttribute("href")).toBe("/settings/data");
     expect(screen.queryByRole("img", { name: /72/ })).toBeNull();
@@ -219,7 +221,9 @@ describe("DashboardPage", () => {
     const card = document.querySelector(".reading-main-route")!;
     expect(card.compareDocumentPosition(document.querySelector(".dashboard-overview-tools")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(card.compareDocumentPosition(document.querySelector(".dashboard-grid")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "读懂命局，看见岁运变化" }).closest("details")!.open).toBe(false);
+    expect(screen.queryByRole("heading", { name: "读懂命局，看见岁运变化" })).toBeNull();
+    expect(screen.getByText("工作台概览与资料统计").closest("details")!.open).toBe(false);
+    expect(screen.getByRole("link", { name: "回到上次读到的地方" }).textContent).toContain(`${selectedYear} 年起的三年走势`);
     expect(result.range.label).toBe(`${selectedYear}—${selectedYear + 2}年`);
     expect(within(card as HTMLElement).getByLabelText("查看范围")).toHaveProperty("value", "three_years");
     expect(result.domainNotes.length).toBeGreaterThanOrEqual(3);
@@ -312,6 +316,22 @@ describe("DashboardPage", () => {
     expect(await screen.findByText(/上次阅读的资料已不可用/)).toBeTruthy();
   });
 
+  it("续读只显示有效年份和已知主题，不把保存位置中的任意文本显示出来", async () => {
+    const person = await caseRepository.createCase({ alias: "小林", calculated: await calculateChart(exactInput, WORKING_DEFAULT_RULE_PROFILE) });
+    rememberReading(person);
+    const saved = JSON.parse(window.sessionStorage.getItem(READING_NAVIGATION_STORAGE_KEY)!);
+    saved.selection = { topic: "relationship", year: 2028, monthId: "未核实的月份" };
+    window.sessionStorage.setItem(READING_NAVIGATION_STORAGE_KEY, JSON.stringify(saved));
+    render(<DashboardPage />);
+    expect(await screen.findByRole("link", { name: "回到上次读到的地方", description: "小林 · 2028 年感情" })).toBeTruthy();
+    expect(screen.queryByText(/未核实的月份/)).toBeNull();
+    saved.selection = { topic: "陌生主题", year: 9999 };
+    window.sessionStorage.setItem(READING_NAVIGATION_STORAGE_KEY, JSON.stringify(saved));
+    fireEvent(window, new Event("focus"));
+    expect(await screen.findByRole("link", { name: "回到上次读到的地方", description: "小林" })).toBeTruthy();
+    expect(screen.queryByText(/陌生主题|9999 年/)).toBeNull();
+  });
+
   it.each(["report", "index", "main-route", "missing-main-route", "hour"] as const)("拒绝 %s 展示范围或版本已经变化的首页续读上下文", async reason => {
     const original = await caseRepository.createCase({ alias: "旧显示版本的人", calculated: await calculateChart(exactInput, WORKING_DEFAULT_RULE_PROFILE) });
     rememberReading(original);
@@ -344,6 +364,7 @@ describe("DashboardPage", () => {
     expect(await screen.findByRole("heading", { name: "读一读你的八字" })).toBeTruthy();
     const start = screen.getByRole("link", { name: "先看一个例子" });
     expect(start.getAttribute("href")).toBe("/example");
+    expect(start.textContent).toContain("小林的年度解读");
     const own = screen.getByRole("link", { name: "用我的出生资料" });
     expect(screen.getAllByRole("link").filter(link => link.classList.contains("primary-action"))).toEqual([own]);
     expect(own.getAttribute("href")).toBe("/new");
@@ -354,6 +375,10 @@ describe("DashboardPage", () => {
     expect(start.compareDocumentPosition(screen.getByText("工作台概览与资料统计")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("保存的研究筛选条件").closest("details")).toHaveProperty("open", false);
     fireEvent.click(screen.getByText("专业工具"));
+    expect(screen.getByRole("navigation", { name: "命盘与依据" }).closest("details")!.open).toBe(true);
+    expect(screen.queryByText(/migrationId|LIBRARY \/ LOCAL/)).toBeNull();
+    expect(screen.getByText("导入资料与备份").closest("details")!.open).toBe(false);
+    fireEvent.click(screen.getByText("导入资料与备份"));
     expect(screen.getByRole("link", { name: /CSV 批量导入/ }).getAttribute("href")).toBe("/cases?import=csv");
     expect(screen.getByRole("link", { name: /CSV/ }).closest("details")!.open).toBe(true);
     expect(await screen.findByText("在专业研究检索中保存常用条件后，会出现在这里。")).toBeTruthy();
