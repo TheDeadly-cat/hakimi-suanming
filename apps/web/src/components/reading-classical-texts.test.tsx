@@ -18,6 +18,8 @@ describe("跟着古书读本盘", () => {
     fireEvent.click(screen.getByRole("button", { name: "《穷通宝鉴》" }));
     expect(await screen.findByText(/按辛日、申月，翻到.*三秋辛金/)).toBeTruthy();
     expect(screen.getByText(/时柱上写着“壬”/)).toBeTruthy();
+    expect(screen.getByText("壬水为尊，甲戊酌用可也。").closest("blockquote")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "CC BY-SA 4.0" }).getAttribute("href")).toContain("creativecommons.org/licenses/by-sa/4.0");
     expect(screen.getByRole("link", { name: /读〈三秋辛金〉/ }).getAttribute("href")).toMatch(/oldid=2294674#三秋辛金/);
     let exercise = within(screen.getByRole("group", { name: /哪个字是日主/ }));
     fireEvent.click(exercise.getByRole("button", { name: "巳" }));
@@ -26,12 +28,24 @@ describe("跟着古书读本盘", () => {
     expect(exercise.getByRole("status").textContent).toContain("日主就是“辛”");
     fireEvent.click(screen.getByRole("button", { name: "《滴天髓阐微》" }));
     expect(screen.queryByText(/按辛日、申月，翻到/)).toBeNull();
+    expect(screen.queryByText("壬水为尊，甲戊酌用可也。")).toBeNull();
     expect(screen.getByText(/申里藏着庚、壬、戊.*时柱的“壬”/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /滴天髓阐微·通神论/ }).getAttribute("href")).toContain("oldid=2600158#十五、月令");
+    expect(screen.getByRole("link", { name: /十七〈衰旺〉/ }).getAttribute("href")).toContain("oldid=2600158#十七、衰旺");
     exercise = within(screen.getByRole("group", { name: /哪个字是月令/ }));
     expect(exercise.getByRole("status").textContent).toBe("");
     fireEvent.click(exercise.getByRole("button", { name: "申" }));
     expect(exercise.getByRole("status").textContent).toContain("月令就是“申”");
+  });
+
+  it.each([
+    ["1995-08-16", "一个季节"],
+    ["1995-09-11", "月内不同节气"],
+    ["2000-01-21", "相邻月份"]
+  ])("preserves the scope of the passage for %s", async (date, expected) => {
+    render(<ReadingClassicalTexts revision={await chart(date)} />);
+    fireEvent.click(screen.getByRole("button", { name: "《穷通宝鉴》" }));
+    expect(await screen.findByText(new RegExp(expected))).toBeTruthy();
   });
 
   it("binds the passage to a different person's day stem and suppresses an unknown hour in both books", async () => {
@@ -52,5 +66,8 @@ describe("跟着古书读本盘", () => {
     const source = await screen.findByRole("link", { name: /影印本第69页/ });
     expect(source.getAttribute("href")).toMatch(/48608_.*#page=69$/);
     expect(screen.getByText(/按乙日、丑月/)).toBeTruthy();
+    expect(screen.getByText("十二月乙木，木寒宜丙，有寒谷回春之象。").closest("blockquote")?.getAttribute("cite")).toBe(source.getAttribute("href"));
+    expect(screen.getByRole("link", { name: "影印件来源与许可" }).getAttribute("href")).toContain("commons.wikimedia.org");
+    expect(screen.queryByText(/维基文库/)).toBeNull();
   });
 });

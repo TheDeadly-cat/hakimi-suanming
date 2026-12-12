@@ -20,6 +20,7 @@ import { assertScopedReadingRecordBinding, listedScopedReadingTitle, scopedReadi
 import { decodeMainRouteReadingReport, isMainRouteReadingReport, MAIN_ROUTE_READING_REPORT_TAG, type MainRouteReadingReport } from "../lib/main-route-reading-report";
 import { assertMainRouteReadingRecordBinding, mainRouteLibraryTitle, readMainRouteReadingRecordSummary } from "../lib/main-route-reading-record";
 import { ReadingSavedMainRoute } from "./reading-saved-main-route";
+import { LinkedPostscript, matchesReview, postscriptLabel, ProfilePostscript, ReadingPostscripts } from "./reading-postscript";
 import "./reading-saved-record.css";
 
 const EMPTY_RECORDS: readonly ResearchNoteRecord[] = [];
@@ -45,7 +46,8 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
   const context = record.tags.includes(LOCAL_READING_CONTEXT_TAG) || parseReadingContext(record.body).kind !== "legacy";
   const parsedFeedback = feedback ? parseReadingFeedback(record.body) : null;
   const reviewRecord = record.tags.includes(LOCAL_READING_REVIEW_TAG) || parsedFeedback?.kind === "review";
-  const caseReview = record.tags.includes(LOCAL_READING_CASE_REVIEW_TAG) || parseReadingCaseReview(record.body).kind !== "legacy";
+  const parsedReview = useMemo(() => parseReadingCaseReview(record.body), [record.body]);
+  const caseReview = record.tags.includes(LOCAL_READING_CASE_REVIEW_TAG) || parsedReview.kind !== "legacy";
   const allowBundle = !feedback && !context && !reviewRecord && !caseReview;
   const scopedTag = record.tags.includes(SCOPED_READING_REPORT_TAG);
   const mainRouteTag = record.tags.includes(MAIN_ROUTE_READING_REPORT_TAG);
@@ -125,7 +127,9 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
         : "多年解读 · 打开查看保存的原文"
       : scopedTag ? `${reportLabel ? `${reportLabel} · ` : ""}${scoped ? scopedReadingTitle(scoped) : listedScopedReadingTitle(record) ?? "专题解读"}`
       : bundle ? `${reportLabel ? `${reportLabel} · ` : ""}完整报告`
-        : caseReview ? "具体结论复盘" : context ? "阅读背景记录" : reviewRecord ? "追加复核记录" : feedback ? "用户反馈" : reportLabel ?? "解读快照";
+        : caseReview ? parsedReview.kind === "entry" && matchesReview(record, parsedReview.value)
+          ? "后记 · " + postscriptLabel(parsedReview.value.target.conclusion) : "具体结论复盘"
+          : context ? "阅读背景记录" : reviewRecord ? "追加复核记录" : feedback ? "用户反馈" : reportLabel ?? "解读快照";
   const savedTime = <time dateTime={record.createdAt}>{formatDateTime(record.createdAt)}</time>;
   const body = <>
     {open && text === null && !error ? <p role="status">正在打开保存的报告…</p> : null}
@@ -134,8 +138,11 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
     {open && feedback && !reviewRecord ? <ReadingFeedbackReview record={record} records={relatedRecords} onAppendReview={onAppendReview}
       onExportThread={(body) => setArtifact({ blob: new Blob([body], { type: "text/markdown;charset=utf-8" }), filename: `hakimi-feedback-review-${record.id}.md`,
         title: "反馈与追加复核", description: "包含原反馈及按顺序追加的个人复核原文。", sharePolicy: "blocked_sensitive" })} /> : null}
+    {open && parsedReview.kind === "entry" && <ProfilePostscript record={record} note={parsedReview.value} />}
+    {open && parsedReview.kind === "invalid" && <p role="alert">{parsedReview.message}</p>}
     {open && mainRoute ? <ReadingSavedMainRoute report={mainRoute} exportActions={exportActions} /> : open && scoped ? <ReadingSavedScope report={scoped} exportActions={exportActions} /> : open && bundle ? <>
-      {explanation.index && <ReadingSavedPeriods key={recordIdentity} index={explanation.index} />}
+      {explanation.index && <><LinkedPostscript conclusions={explanation.index.conclusions} />
+        <ReadingSavedPeriods key={recordIdentity} index={explanation.index} /></>}
       <ReadingReportText text={bundle.reading} />
       {explanation.error ? <p role="alert">{explanation.error}</p> : null}
       <details className="reading-saved-more"><summary>更多</summary>
@@ -149,7 +156,7 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
         <summary>查看已保存的完整档案</summary>
         {archiveOpen?.body === record.body && archiveOpen.open ? <pre tabIndex={0} aria-label="已保存完整档案全文">{bundle.archive.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ")}</pre> : null}
       </details></details>
-    </> : text !== null && !bundle && !scoped && !mainRoute ? parsedFeedback?.kind === "feedback" || parsedFeedback?.kind === "review"
+    </> : text !== null && !bundle && !scoped && !mainRoute ? parsedReview.kind === "entry" || parsedFeedback?.kind === "feedback" || parsedFeedback?.kind === "review"
       ? <details className="reading-feedback-original"><summary>查看保存原文与来源</summary><pre tabIndex={0} aria-label="已保存记录全文">{text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ")}</pre></details>
       : <pre tabIndex={0} aria-label="已保存记录全文">{text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ")}</pre> : null}
     {open && !mainRoute && !scoped && !bundle ? exportActions : null}
@@ -157,7 +164,9 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
   </>;
   return <>{article
     ? <article className="reading-saved-record reading-saved-article" data-report-id={record.id}>
-        <header><h1>{title}</h1><p>保存于 {savedTime}</p></header>{body}
+        <header><h1>{title}</h1><p>保存于 {savedTime}</p></header>
+        {mainRoute || scoped || explanation.index
+          ? <ReadingPostscripts key={recordIdentity + record.editVersion} report={record}>{body}</ReadingPostscripts> : body}
       </article>
     : <details className="reading-saved-record" data-report-id={record.id} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
         <summary><strong>{title}</strong>{savedTime}</summary>{body}

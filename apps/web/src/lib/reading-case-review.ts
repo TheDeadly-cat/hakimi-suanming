@@ -3,14 +3,16 @@ import { researchNoteRecordSchema, type ResearchNoteRecord } from "@hakimi/contr
 import { sha256BytesHex } from "@hakimi/integrity";
 import { isPackedReadingSnapshot, unpackReadingSnapshot } from "./local-reading-snapshot-codec";
 import { readScopedReadingRecord } from "./scoped-reading-record";
+import { readMainRouteReadingRecord } from "./main-route-reading-record";
+import { MAIN_ROUTE_READING_REPORT_TAG } from "./main-route-reading-report";
 import { SCOPED_READING_REPORT_TAG } from "./scoped-reading-report";
 import { decodeReadingReportBundle } from "./local-reading-report-bundle";
-import { LOCAL_READING_SNAPSHOT_TAG } from "./local-reading-record";
+import { LOCAL_READING_CASE_REVIEW_TAG, LOCAL_READING_SNAPSHOT_TAG } from "./local-reading-record";
 import { parseReadingFeedback } from "./local-reading-feedback";
 import { readReadingExplanationIndex, type ReadingExplanationIndex, type ReadingConclusion } from "./reading-explanation-index";
 
 export const READING_CASE_REVIEW_FORMAT = "hakimi.reading-case-review/1" as const;
-export const LOCAL_READING_CASE_REVIEW_TAG = "具体结论复盘";
+export { LOCAL_READING_CASE_REVIEW_TAG };
 export const CASE_REVIEW_EVALUATIONS = {
   not_evaluated: "暂未评价",
   wording_unclear: "文字难懂",
@@ -134,12 +136,13 @@ export function parseReadingCaseReview(body: string): ParsedReadingCaseReview {
 export async function loadReadingCaseReviewTargets(record: ResearchNoteRecord): Promise<ReadingCaseReviewTarget[]> {
   researchNoteRecordSchema.parse(record);
   if (!record.tags.includes(LOCAL_READING_SNAPSHOT_TAG) || record.anchor.kind !== "revision") return [];
-  const scoped = record.tags.includes(SCOPED_READING_REPORT_TAG) ? await readScopedReadingRecord(record) : null;
-  const raw = scoped ? "" : isPackedReadingSnapshot(record.body) ? await unpackReadingSnapshot(record.body) : record.body;
-  const bundle = scoped ? null : await decodeReadingReportBundle(raw);
-  if (!bundle && !scoped) return [];
-  const reportVersion = scoped?.source.reportVersion ?? bundle!.version;
-  const index = scoped?.index ?? readReadingExplanationIndex(bundle!.archive);
+  const saved = record.tags.includes(MAIN_ROUTE_READING_REPORT_TAG) ? await readMainRouteReadingRecord(record)
+    : record.tags.includes(SCOPED_READING_REPORT_TAG) ? await readScopedReadingRecord(record) : null;
+  const bundle = saved ? null : await decodeReadingReportBundle(
+    isPackedReadingSnapshot(record.body) ? await unpackReadingSnapshot(record.body) : record.body);
+  if (!bundle && !saved) return [];
+  const reportVersion = saved?.source.reportVersion ?? bundle!.version;
+  const index = saved?.index ?? readReadingExplanationIndex(bundle!.archive);
   if (!index) return [];
   if (index.sourceSnapshot.caseId !== record.caseId || index.sourceSnapshot.revisionId !== record.anchor.revisionId)
     throw new Error("报告中的命盘与保存位置不一致，不能建立复盘。");
@@ -151,7 +154,7 @@ export async function loadReadingCaseReviewTargets(record: ResearchNoteRecord): 
     indexVersion: index.version, generatedAt: index.generatedAt, sourceSnapshot: index.sourceSnapshot,
     uncertainty:index.uncertainty,indexLimitations:index.limitations,conclusion,
     evidenceSources:index.sources.filter(source=>conclusion.evidence.citations.includes(source.id)
-      || Boolean(scoped && conclusion.evidence.ruleApplications.some(rule=>rule.sourceIds.includes(source.id)))),
+      || Boolean(saved && conclusion.evidence.ruleApplications.some(rule=>rule.sourceIds.includes(source.id)))),
     citationBindings:index.citationBindings.filter(binding=>binding.conclusionId===conclusion.stableId) }) as unknown as ReadingCaseReviewTarget);
 }
 export async function resolveReadingCaseReviewTarget(record: ResearchNoteRecord, conclusionId: string): Promise<ReadingCaseReviewTarget> {

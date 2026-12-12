@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Postscript, useLinkedConclusion, useSavingPostscript } from "./reading-postscript";
 import type { ScopedReadingReport } from "../lib/scoped-reading-report";
 import type { CalendarMonth, CalendarSelection } from "../lib/reading-calendar-selection";
 import { ReadingGlossaryText } from "./reading-glossary-text";
@@ -35,12 +36,20 @@ function SavedMonth({ calendar, month, report }: {
       {p.item.origin === "personal" && <p>当时采用的个人原文</p>}
       <ReadingGlossaryText text={p.item.text} className="reading-month-meaning" />
       {p.support.map(reason => <p key={reason}>{reason}</p>)}<p>{p.basis}</p>
+      {(shared ? parts : [p]).map(item => <Postscript key={item.id} conclusion={item.id}
+        label={parts.length > 1 ? date(item.startInstant) + " 起" : month.label} />)}
     </section>)}
   </section>;
 }
 
 export function ReadingSavedCalendar({ calendar, report }: { calendar: CalendarSelection; report: ScopedReadingReport }) {
   const [selected, setSelected] = useState(0);
+  const linked = useLinkedConclusion();
+  const saving = useSavingPostscript();
+  useEffect(() => {
+    const found = calendar.months.findIndex(item => item.periods.some(period => period.id === linked));
+    if (found >= 0) setSelected(found);
+  }, [linked, calendar]);
   const id = useId();
   const picker = useRef<HTMLSelectElement>(null);
   const month = calendar.months[selected] ?? calendar.months[0]!;
@@ -49,10 +58,10 @@ export function ReadingSavedCalendar({ calendar, report }: { calendar: CalendarS
   return <section className="saved-calendar" aria-label="保存的逐月感情解读">
     <h3>{calendar.year} 年每个月的感情</h3>
     {!!highlighted.length && <p>按出生盘查，这一年的{highlighted.map((m,i) => <span key={m.startInstant}>
-      {i > 0 && "、"}<button type="button" className="reading-text-button" aria-controls={id}
+      {i > 0 && "、"}<button type="button" className="reading-text-button" aria-controls={id} disabled={saving}
         onClick={() => { setSelected(calendar.months.indexOf(m)); picker.current?.focus(); }}>{m.label}的桃花</button>
     </span>)}都能在流月上找到。</p>}
-    <select aria-label="查看保存的流月" ref={picker} aria-controls={id} value={selected} onChange={e => setSelected(Number(e.target.value))}>
+    <select aria-label="查看保存的流月" ref={picker} aria-controls={id} disabled={saving} value={selected} onChange={e => setSelected(Number(e.target.value))}>
       {calendar.months.map((m,i) => <option key={m.startInstant} value={i}>{date(m.startInstant).slice(0,10)} 起 · {m.label}（{m.ganZhi}）</option>)}
     </select>
     <div id={id} aria-live="polite"><SavedMonth key={month.startInstant} month={month} calendar={calendar} report={report} /></div>

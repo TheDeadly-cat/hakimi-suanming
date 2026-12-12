@@ -4,6 +4,8 @@ import { calculateChart, calculateUnknownHourCandidates } from "@hakimi/bazi-cor
 import { withTimeRules, WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
 import { caseRepository, researchRepository } from "@hakimi/storage";
 import { LOCAL_READING_FEEDBACK_TAG, LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
+import { createTimeObservation } from "../lib/reported-time-window";
+import { saveObservedTimeRange } from "../lib/save-observed-time-range";
 import { ReadingReportsPage } from "./reading-reports-page";
 
 async function chart(alias: string) {
@@ -16,6 +18,65 @@ beforeEach(async () => { await caseRepository.clearAll(); window.history.replace
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await caseRepository.clearAll(); });
 
 describe("我的报告", () => {
+  it("同名同日的准确钟点、辰时和时辰不详，在搜索和重开后都能区分", async () => {
+    const alias = "小林", exact = await chart(alias), first = exact.revisions[0]!;
+    const note = await researchRepository.createResearchNote({ caseId: first.caseId, anchor: { kind: "revision", revisionId: first.id },
+      body: "准确钟点保存的原文", tags: [LOCAL_READING_SNAPSHOT_TAG], sourceRefs: ["hakimi.complete-reading-years/v1:2028-2028"], lifecycle: "active" });
+    const input = { ...first.input, time: null, timePrecision: "unknown_hour" as const };
+    const observation = await createTimeObservation(input, alias, { startInclusive: "07:00", endExclusive: "09:00" });
+    const range = await saveObservedTimeRange(caseRepository, { alias,
+      candidateSet: await calculateUnknownHourCandidates(observation.input, WORKING_DEFAULT_RULE_PROFILE) }, observation.observation);
+    const unknown = await caseRepository.createCandidateSet({ alias, candidateSet: await calculateUnknownHourCandidates(input, WORKING_DEFAULT_RULE_PROFILE) });
+    const savedUrl = `/reports?case=${first.caseId}&report=${note.id}`;
+    const initial = render(<ReadingReportsPage />);
+    expect((await screen.findByRole("link", { name: "打开这份原文", description: /小林.*2028年完整报告.*08:26/ })).getAttribute("href")).toBe(savedUrl);
+    initial.unmount();
+    render(<ReadingReportsPage />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: alias } });
+    const saved = await screen.findByRole("link", { name: /小林.*2028年完整报告.*1995-08-18.*08:26/ });
+    expect(saved.getAttribute("href")).toBe(savedUrl);
+    const approximate = await screen.findByRole("link", { name: /小林.*1995-08-18.*07:00—09:00.*辰时/ }, { timeout: 10_000 });
+    expect(approximate.getAttribute("href")).toBe(`/candidate-sets/${range.id}?view=reading`);
+    const unconfirmed = screen.getByRole("link", { name: /小林.*1995-08-18.*出生时间待确认/ });
+    expect(unconfirmed.getAttribute("href")).toBe(`/candidate-sets/${unknown.id}?view=reading`);
+    expect(approximate.textContent + unconfirmed.textContent).not.toContain("08:26");
+    fireEvent.click(saved);
+    expect(await screen.findByText(note.body)).toBeTruthy();
+    expect(screen.getByText("出生资料 · 公历 1995-08-18 · 08:26")).toBeTruthy();
+  }, 20_000);
+  it("两份同名正式档案和更正前的多份报告分别指向原来的钟点，筛选不重复读取", async () => {
+    const person = await chart("小林"), old = person.revisions[0]!;
+    const other = await caseRepository.createCase({ alias: "小林", calculated: await calculateChart({ ...old.input, time: "08:26:15", timePrecision: "exact_second" }, WORKING_DEFAULT_RULE_PROFILE) });
+    const amended = await caseRepository.addRevision(old.caseId, await calculateChart({ ...old.input, time: "07:26" }, WORKING_DEFAULT_RULE_PROFILE));
+    for (let i = 0; i < 4; i++) await researchRepository.createResearchNote({ caseId: old.caseId, anchor: { kind: "revision", revisionId: old.id },
+      body: `改时间以前的第${i}份`, tags: [LOCAL_READING_SNAPSHOT_TAG], sourceRefs: [], lifecycle: "active" });
+    const read = vi.spyOn(caseRepository, "getRevision");
+    render(<ReadingReportsPage />);
+    expect(await screen.findByRole("link", { name: "打开这份原文", description: /更改前的出生资料.*08:26/ })).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "小林" } });
+    const exact = (time: RegExp) => screen.getByRole("link", { name: "查看当前解读", description: time }).getAttribute("href");
+    expect(exact(/07:26$/)).toBe(`/cases/${old.caseId}/revisions/${amended.caseRecord.latestRevisionId}`);
+    expect(exact(/08:26:15$/)).toBe(`/cases/${other.caseRecord.id}/revisions/${other.caseRecord.latestRevisionId}`);
+    fireEvent.click(screen.getByText("查看更早的 1 份报告"));
+    expect(screen.getAllByRole("link", { name: /小林.*更改前的出生资料.*08:26/ })).toHaveLength(4);
+    expect(read.mock.calls.filter(([id]) => id === old.id)).toHaveLength(1);
+  });
+  it("无法核对的旧修订不显示当前生日或其他人的时间", async () => {
+    const person = await chart("小林"), previous = person.revisions[0]!;
+    const other = await caseRepository.createCase({ alias: "另一人", calculated: await calculateChart({ ...previous.input, time: "12:34" }, WORKING_DEFAULT_RULE_PROFILE) });
+    await caseRepository.addRevision(previous.caseId, await calculateChart({ ...previous.input, time: "07:26" }, WORKING_DEFAULT_RULE_PROFILE));
+    await researchRepository.createResearchNote({ caseId: previous.caseId, anchor: { kind: "revision", revisionId: previous.id },
+      body: "旧报告原文", tags: [LOCAL_READING_SNAPSHOT_TAG], sourceRefs: [], lifecycle: "active" });
+    const getRevision = caseRepository.getRevision.bind(caseRepository);
+    vi.spyOn(caseRepository, "getRevision").mockImplementation(id => id === previous.id ? Promise.resolve(other.revisions[0]!) : getRevision(id));
+    window.history.replaceState({}, "", `/reports?case=${previous.caseId}`);
+    render(<ReadingReportsPage />);
+    const link = await screen.findByRole("link", { name: "打开这份原文", description: /更改前的出生资料 · 待核对/ });
+    expect(link.textContent).not.toMatch(/07:26|12:34/);
+    fireEvent.click(link);
+    expect((await screen.findByRole("alert")).textContent).toContain("和出生记录对不上");
+    expect(screen.queryByText("旧报告原文")).toBeNull();
+  });
   it.each([false, true])("出生时间不详的资料可按名直接找回，含正式命盘=%s", async (withChart) => {
     if (withChart) await chart("小林");
     const candidateSet = await calculateUnknownHourCandidates({ schemaVersion: "1.0.0", calendarType: "gregorian",

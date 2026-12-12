@@ -16,6 +16,7 @@ import { READING_EXPLANATION_INDEX_VERSION, unassessedReadingTime, type ReadingE
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
 import { packReadingSnapshot } from "../lib/local-reading-snapshot-codec";
 import { ReadingSavedRecord } from "./reading-saved-record";
+import { loadReadingCaseReviewTargets } from "../lib/reading-case-review";
 import { ReadingReportsPage } from "../pages/reading-reports-page";
 import { resetPreparedFileDeliveryCoordinatorForTests } from "./prepared-file-delivery-coordinator";
 
@@ -73,6 +74,15 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); resetPreparedFileDeliveryCoordinatorForTests(); window.history.replaceState({}, "", "/"); });
 
 describe("saved main-route reader", () => {
+  it("binds notes to the saved report and exact conclusion, rejecting a mismatched revision", async () => {
+    const targets = await loadReadingCaseReviewTargets(record);
+    expect(targets.map(target => target.conclusion)).toEqual(report.index.conclusions);
+    expect(targets.length).toBeGreaterThan(0);
+    expect(targets[0]?.reportRef.noteId).toBe(record.id);
+    expect(targets[0]?.evidenceSources.map(source => source.id)).toContain("synthetic-reader-source");
+    await expect(loadReadingCaseReviewTargets({ ...record, anchor: { kind: "revision", revisionId: crypto.randomUUID() } }))
+      .rejects.toThrow("不一致");
+  });
   it("lists the frozen identity before decode and reopens every saved stage, turn and original without current builders", async () => {
     const before = JSON.stringify(record);
     const build = vi.spyOn(routeModule, "buildMainRouteReading").mockImplementation(() => { throw new Error("must not rebuild saved route"); });

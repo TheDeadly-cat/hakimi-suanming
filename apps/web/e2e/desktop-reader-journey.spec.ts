@@ -1,29 +1,112 @@
-import { expect, test, type Page } from "@playwright/test";
+import { chromium, expect, test, type Page } from "@playwright/test";
 
-async function enterDetails(page: Page, approximate: boolean) {
+async function enterDetails(page: Page, precision: "exact" | "range" | "unknown", alias?: string) {
   await page.goto("/new");
   await page.getByLabel(/出生日期/).fill("1995-08-18");
-  if (approximate) {
+  if (precision === "unknown") {
     await page.getByRole("radio", { name: "不知道几点出生" }).check();
-    await page.getByLabel(/怎么称呼你/).fill("小程");
+  } else if (precision === "range") {
+    await page.getByRole("radio", { name: "只知道大概时段" }).check();
+    await page.getByRole("combobox", { name: "记得的出生时段" }).selectOption("07:00—09:00");
   } else await page.locator('input[type="time"]').fill("08:26");
+  if (alias) await page.getByLabel(/怎么称呼你/).fill(alias);
   await page.getByRole("searchbox", { name: "出生城市" }).fill("北京");
   await page.getByRole("button", { name: /北京 · Beijing/ }).click();
   await page.getByRole("combobox", { name: "出生性别" }).selectOption("male");
   await page.getByRole("button", { name: "核对出生资料" }).click();
-  await page.getByRole("button", { name: approximate ? "保存资料，看可能的命盘" : "保存出生资料，看解读" }).click();
+  await page.getByRole("button", { name: precision === "exact" ? "保存出生资料，看解读" : "保存资料，看可能的命盘" }).click();
 }
+
+test("同名同生日的小林，关闭浏览器再按名字找回 08:26 的原文、辰时和时辰不详三份资料", async ({ baseURL }, info) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const open = async () => {
+    const context = await chromium.launchPersistentContext(info.outputPath("same-name-profile"), {
+      channel: "msedge", baseURL, viewport: { width: 1440, height: 960 }, reducedMotion: "reduce"
+    });
+    context.on("weberror", event => errors.push(event.error().message));
+    return context;
+  };
+  let context = await open();
+  try {
+    let page = context.pages()[0]!;
+    await page.clock.setFixedTime(new Date("2026-12-13T04:00:00Z"));
+    await enterDetails(page, "exact", "小林");
+    await page.getByRole("button", { name: "感情", exact: true }).click({ timeout: 45_000 });
+    await page.getByRole("combobox", { name: "年份", exact: true }).selectOption("2027");
+    const live = page.locator("article[data-reading-conclusion]")
+      .filter({ has: page.getByRole("heading", { name: /2027年.*感情/ }) }).locator(".reading-summary-explanation");
+    await expect(live).toBeVisible();
+    const original = await live.innerText();
+    expect(original.trim()).not.toBe("");
+    await page.getByRole("button", { name: "保存2027年感情解读", exact: true }).click();
+    const receipt = page.getByRole("link", { name: "打开刚保存的原文" });
+    await expect(receipt).toBeVisible({ timeout: 45_000 });
+    const reportUrl = await receipt.getAttribute("href");
+    expect(reportUrl).toMatch(/^\/reports\?case=.+&report=.+$/);
+
+    await enterDetails(page, "range", "小林");
+    const rangeText = "记得的出生时段为 07:00—09:00（辰时）";
+    await expect(page.getByText(rangeText)).toBeVisible();
+    const rangeUrl = page.url();
+    await enterDetails(page, "unknown", "小林");
+    await expect(page.getByText("出生时间还不知道。")).toBeVisible();
+    const unknownUrl = page.url();
+    expect(rangeUrl).not.toBe(unknownUrl);
+
+    await context.close();
+    context = await open();
+    page = context.pages()[0]!;
+    await page.goto("/");
+    const recent = page.getByRole("region", { name: "最近保存" });
+    await expect(recent).toContainText("小林 · 2027年感情解读");
+    await expect(recent).toContainText("公历 1995-08-18 · 08:26");
+    await expect(recent.getByRole("link", { name: "打开这份报告" })).toHaveAttribute("href", reportUrl!);
+    const search = async () => {
+      await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "我的报告", exact: true }).click();
+      await page.getByRole("searchbox", { name: "按名字找报告" }).fill("小林");
+    };
+    await search();
+    const exact = page.getByRole("link", { name: /小林.*2027年感情解读.*1995-08-18.*08:26/ });
+    const range = page.getByRole("link", { name: /小林.*1995-08-18.*07:00—09:00.*辰时/ });
+    const unknown = page.getByRole("link", { name: /小林.*1995-08-18.*出生时间待确认/ });
+    await expect(exact).toHaveAttribute("href", reportUrl!);
+    await expect(range).toBeVisible();
+    await expect(unknown).toBeVisible();
+    await expect(page.getByRole("region", { name: "出生时段资料" })).not.toContainText("08:26");
+    await page.screenshot({ path: info.outputPath("same-name-birth-times.png") });
+    await unknown.click();
+    await expect(page).toHaveURL(unknownUrl);
+    await expect(page.getByRole("heading", { name: "小林", exact: true })).toBeVisible();
+    await expect(page.getByText("出生时间还不知道。")).toBeVisible();
+    await expect(page.getByText(rangeText)).toHaveCount(0);
+    await search();
+    await range.click();
+    await expect(page).toHaveURL(rangeUrl);
+    await expect(page.getByText(rangeText)).toBeVisible();
+    await expect(page.getByText(/查看这个时段的 1 个候选/)).toBeVisible();
+    await search();
+    await exact.click();
+    await expect(page).toHaveURL(reportUrl!);
+    await expect(page.getByText("出生资料 · 公历 1995-08-18 · 08:26")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /小林.*2027年感情解读/ })).toBeVisible();
+    await expect(page.locator("article.reading-saved-record .reading-summary-explanation")).toHaveText(original);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
 
 test("时间不详的资料与完整资料都能按名字找，改正生日后按新日期查找", async ({ page }, info) => {
   await page.clock.setFixedTime(new Date("2026-12-12T07:00:00Z"));
-  await enterDetails(page, true);
+  await enterDetails(page, "unknown", "小程");
   await expect(page.getByRole("heading", { name: "小程" })).toBeVisible();
   const reports = page.getByRole("link", { name: "我的报告", exact: true }).first();
   const search = page.getByRole("searchbox", { name: "按名字找报告" });
   await reports.click();
   await expect(page.getByRole("link", { name: /小程.*1995/ })).toBeVisible();
   await expect(page.getByText("还没有保存的报告")).toHaveCount(0);
-  await enterDetails(page, false);
+  await enterDetails(page, "exact");
   await expect(page.getByRole("link", { name: "我的命盘", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "我的命盘", exact: true }).click();
   await expect(page.getByRole("region", { name: "出生时的命盘" })).toBeInViewport();

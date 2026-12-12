@@ -114,7 +114,7 @@ export function OutlookTimeline({ focus, life, decade, background, year, years, 
               <span>{item.year}</span><strong>{item.yearGanZhi ?? "待定"}</strong>
               {personalReady && <span className="outlook-year-preview">
                 {answer && <span className="outlook-year-answer">{revised ? "已有个人修订，展开查看" : plainYearTopic(item)}</span>}
-                <span>{plainYearCaption(item)}</span>
+                <span className="outlook-year-direction">{plainYearCaption(item)}</span>
               </span>}
             </button>;
           })}

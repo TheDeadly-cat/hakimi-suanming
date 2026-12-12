@@ -14,7 +14,8 @@ import * as codec from "../lib/local-reading-snapshot-codec";
 import * as reportBundle from "../lib/local-reading-report-bundle";
 import { ReadingSavedRecord } from "./reading-saved-record";
 import { ReadingReportText } from "./reading-report-text";
-import { syntheticIndexedReport, syntheticReviewIndex } from "../test/reading-case-review-fixture";
+import { syntheticIndexedReport, syntheticReviewIndex, syntheticReviewNote } from "../test/reading-case-review-fixture";
+import { buildReadingCaseReviewEntry, emptyReadingCaseReviewDraft, loadReadingCaseReviewTargets, readReadingCaseReviewThread } from "../lib/reading-case-review";
 import * as explanationIndex from "../lib/reading-explanation-index";
 
 function note(body: string): ResearchNoteRecord {
@@ -35,6 +36,30 @@ async function toggle(container: HTMLElement) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("saved reading text publication", () => {
+  it("keeps the postscript date, report and monthly segment distinct, without linking a mismatched note", async () => {
+    const index = syntheticReviewIndex();
+    const item = index.conclusions[1]!;
+    item.scope.level = "month";
+    item.stableId = `${index.sourceSnapshot.revisionId}/month/2027/relationship`;
+    item.scope.startInstant = "2027-12-21T01:30:00Z";
+    item.label = "大雪月 · 感情";
+    const report = await syntheticIndexedReport(index);
+    const target = (await loadReadingCaseReviewTargets(report))[1]!;
+    const body = await buildReadingCaseReviewEntry(target, await readReadingCaseReviewThread(target, []), {
+      ...emptyReadingCaseReviewDraft(), fact: { description: "接到朋友的电话。", occurredAt: "2027-12-25" }
+    }, []);
+    const saved = syntheticReviewNote(body);
+    const view = render(<ReadingSavedRecord record={saved} defaultOpen />);
+    expect(view.container.querySelector("summary")?.textContent).toContain("2027年 · 大雪月 · 感情 · 2027-12-21 09:30 起");
+    expect(screen.getByText("接到朋友的电话。")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "回到这条后记的原句" });
+    expect(link.getAttribute("href")).toBe(`/reports?case=${report.caseId}&report=${report.id}&review=${saved.id}`);
+    view.rerender(<ReadingSavedRecord record={{ ...saved, caseId: crypto.randomUUID() }} defaultOpen />);
+    expect(screen.queryByRole("link", { name: "回到这条后记的原句" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("关联需要核对");
+    expect(view.container.querySelector("pre")?.textContent).toContain("接到朋友的电话。");
+    view.unmount();
+  });
   it("reads topics and original evidence only from the saved index, including saved months and time uncertainty", async () => {
     const index = syntheticReviewIndex(), annual = index.conclusions[0]!;
     index.conclusions.unshift({ ...structuredClone(annual), stableId: `${index.sourceSnapshot.revisionId}/natal:career`, label: "保存时的事业整体",

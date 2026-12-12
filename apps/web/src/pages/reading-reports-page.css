@@ -40,9 +40,11 @@
 .report-library-group { padding-block: 16px; border-bottom: 1px solid var(--library-line); }
 .report-library-group header { display: flex; align-items: baseline; gap: 8px 24px; justify-content: space-between; flex-wrap: wrap; }
 .report-library-group h2 { font-size: 1.4rem; max-width: 100%; }
+.report-library-birth { display: block; font-size: .93rem; line-height: 1.6; color: var(--library-secondary); font-variant-numeric: tabular-nums; }
+.report-library-group header .report-library-birth { margin-inline-end: auto; }
 .report-profile-link { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration-thickness: 1px; text-underline-offset: .22em; }
 .report-library-entry { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 24px; min-height: 44px; padding: 12px 0; line-height: 1.55; color: var(--library-link); text-decoration: none; }
-.report-library-entry:hover span, .report-profile-link:hover { text-decoration: underline; }
+.report-library-entry:hover > span, .report-profile-link:hover { text-decoration: underline; }
 .report-library-entry time { flex: none; color: var(--library-secondary); font-size: .87rem; }
 .report-library-older > summary, .report-library-manage > summary { cursor: pointer; width: fit-content; padding-block: 12px; min-height: 44px; color: var(--library-secondary); }
 .report-library-manage { margin-top: 22px; }

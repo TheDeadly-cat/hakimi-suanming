@@ -82,7 +82,8 @@ describe("DashboardPage", () => {
     expect(link.getAttribute("href")).toBe(`/cases/${old.caseId}/revisions/${current.caseRecord.latestRevisionId}#reading-outlook`);
     expect(await screen.findByRole("heading", { name: "小林 · 2028—2037年完整报告" }, { timeout: 8_000 })).toBeTruthy();
     expect(screen.getByRole("link", { name: "回到上次读到的地方", description: "小林 · 2030 年收入" })).toBeTruthy();
-    expect(screen.getByText(/更改前的出生资料/)).toBeTruthy();
+    expect(screen.getByText(/更改前的出生资料/).textContent).toContain("公历 1995-08-18 · 08:26");
+    expect(screen.getByRole("region", { name: "最近保存" }).textContent).not.toContain("1995-08-19");
     expect(screen.getByRole("link", { name: "这个人的报告" }).getAttribute("href")).toBe(`/reports?case=${old.caseId}`);
     expect(screen.getByRole("link", { name: "用另一份出生资料" }).getAttribute("href")).toBe("/new");
   }, 20_000);
@@ -100,6 +101,7 @@ describe("DashboardPage", () => {
     const view = render(<DashboardPage />);
     expect(await screen.findByRole("link", { name: "打开这份报告" }, { timeout: 8_000 })).toHaveProperty("pathname", "/reports");
     expect(screen.getByRole("link", { name: "打开这份报告" }).getAttribute("href")).toBe(route(two));
+    expect(screen.getByRole("region", { name: "最近保存" }).textContent).toContain("出生资料 · 公历 1995-08-18 · 08:26");
     view.unmount();
     rememberReading(a);
     render(<DashboardPage />);

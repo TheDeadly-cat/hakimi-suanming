@@ -3,6 +3,7 @@ import type { MainRouteReadingReport } from "../lib/main-route-reading-report";
 import type { ReadingConclusion, ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { formatDateTime } from "../lib/format";
 import { ReadingAnnualDomainBasis } from "./reading-annual-basis";
+import { LinkedPostscript, Postscript } from "./reading-postscript";
 import "./reading-saved-main-route.css";
 
 const time = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
@@ -76,12 +77,16 @@ export function ReadingSavedMainRoute({ report, exportActions }: { report: MainR
       </details></li>)}
     </ol>;
   return <section className="reading-saved-main-route" aria-label="保存时的主走势快照" data-main-route-version={model.version}>
+    <LinkedPostscript conclusions={report.index.conclusions.filter(item => model.range.mode !== "year" ||
+      !savedAnnualTopics.some(topic => topic.domain === item.domain && model.summary.some(line => line.startsWith(topic.label + "："))
+        && item.origin === "calculated" && model.domainNotes.some(note => note.conclusionId === item.stableId)))} />
     {model.range.mode !== "year" && <h3>{plainFirst ? model.summary[0] : model.headline}</h3>}
     {(model.range.mode !== "year" && plainFirst ? model.summary.slice(1) : model.summary).map((line, index) => {
       const topic = model.range.mode === "year" && savedAnnualTopics.find(item => line.startsWith(item.label + "："));
-      return topic ? <div key={index}>
+      return topic ? <div key={index} className="reading-saved-year-topic">
         <p>{line}</p>
-        <ReadingAnnualDomainBasis model={model} index={report.index} domain={topic.domain} label={`当时的${topic.label}依据`} />
+        <ReadingAnnualDomainBasis model={model} index={report.index} domain={topic.domain} label={`当时的${topic.label}依据`}
+          afterPeriod={(id, label) => <Postscript key={id} conclusion={id} label={label} />} />
       </div> : <p key={index}>{line}</p>;
     })}
     {model.assumption ? <p>{model.assumption}</p> : null}

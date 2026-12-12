@@ -91,6 +91,7 @@
 }
 
 .dashboard-saved-reading > a { margin-top: 20px; }
+.dashboard-saved-birth { margin: 10px 0 0; color: var(--ink-650); line-height: 1.6; font-variant-numeric: tabular-nums; }
 .dashboard-person-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
 .dashboard-person-summary a {
   display: inline-flex; align-items: center; min-height: 44px;

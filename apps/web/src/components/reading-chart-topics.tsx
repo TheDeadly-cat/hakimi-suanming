@@ -3,6 +3,7 @@ import type { RevisionRecord } from "@hakimi/contracts";
 import type { NatalUsefulGuidance } from "../../../../packages/bazi-interpretation/src/natal-useful-guidance";
 import { AppLink } from "../lib/router";
 import { ReadingChartImage } from "./reading-chart-image";
+import { ReadingClassicalTexts } from "./reading-classical-texts";
 import { ReadingPillarReferences } from "./reading-pillar-references";
 import { natalStarsScope, readNatalPillarStars, type NatalStarLocation } from "../lib/natal-pillar-stars";
 import { readPillarNayin } from "../lib/pillar-nayin";
@@ -67,7 +68,13 @@ function PillarCharacters({ pillar, elements, locations, stemButton, palaceButto
 
 function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTopicsProps) {
   const id = useId();
-  const [open, setOpen] = useState<string | null>(sample === "day-stars" ? "stars" : null);
+  // Looking up a historical case keeps the selected word, book and exercise mounted.
+  const [{ open, comparing }, setView] = useState<{ open: string | null; comparing: boolean }>({
+    open: sample === "day-stars" ? "stars" : null, comparing: false
+  });
+  const setOpen = (next: string | null) => setView({ open: next, comparing: false });
+  const activeTopic = comparing ? "cases" : open;
+  const caseRegion = useRef<HTMLDivElement>(null);
   const [initialPosition, setInitialPosition] = useState<Pillar["name"]>();
   const [initialHidden, setInitialHidden] = useState<number>();
   const tenGodEntry = useRef<{ trigger: string; previousTopic: string | null } | null>(null);
@@ -129,7 +136,24 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
       }
     }
   }, [selectedKey, showingGods]);
-  const choose = (key: string) => setOpen(current => current === key ? null : key);
+  useLayoutEffect(() => {
+    if (comparing) caseRegion.current?.focus();
+  }, [comparing]);
+  const previousTopic = allTopics.find(topic => topic.id === open);
+  const returnLabel = selectedBranch ? `${selectedBranch.label}${selectedBranch.ganZhi}的“${selectedBranch.branch}”`
+    : star?.title ?? previousTopic?.label ?? (open?.startsWith("references") ? "星运、自坐和空亡" : "出生盘");
+  const closeCases = () => {
+    setOpen(open);
+    const references = open?.startsWith("references") ? document.getElementById(`${id}-references`) : null;
+    const trigger = references?.querySelector<HTMLElement>('button[aria-expanded="true"]') ?? references?.querySelector("summary")
+      ?? document.getElementById(`${id}-${selectedKey ?? (previousTopic?.id ?? "cases") + "-button"}`);
+    trigger?.focus();
+  };
+  const choose = (key: string) => {
+    if (key !== "cases") setOpen(activeTopic === key ? null : key);
+    else if (comparing) closeCases();
+    else setView({ open, comparing: true });
+  };
   const returnFromTrial = () => {
     setOpen(null);
     document.getElementById(`${id}-hour-button`)?.focus();
@@ -144,10 +168,11 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
     document.getElementById(`${id}-${star.key}`)?.focus();
   };
   return <section className="reading-chart-topics" aria-label="出生时的命盘" onKeyDown={event => {
-    if (event.key === "Escape" && !event.defaultPrevented && (star || showingGods)) {
+    if (event.key === "Escape" && !event.defaultPrevented && (star || showingGods || comparing)) {
       event.preventDefault();
       event.stopPropagation();
-      if (showingGods) closeGods();
+      if (comparing) closeCases();
+      else if (showingGods) closeGods();
       else closeStar();
     }
   }}>
@@ -214,6 +239,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
               className="reading-evidence-word" onClick={() => openGods(branchWords.position, i)}>{spot.stem}（{spot.name}）</button>
           </span>)}。排在第一位的{branchWords.hidden[0]!.stem}叫本气。点字就能看它和日主{day.stem}的关系。
         </p>}
+        {selectedBranch?.name === "month" && <ReadingClassicalTexts revision={revision} atMonth />}
         {sharedSource && <a className="reading-chart-example-link" href={sharedSource.url} target="_blank" rel="noreferrer">{sharedSource.title}</a>}
         <button className="reading-pillar-stars__close" type="button" onClick={closeStar}>{previousTerm ? `回到${previousTerm.title}` : "收起讲解"}</button>
       </>}
@@ -228,22 +254,25 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
     </div>
     <div className="reading-chart-topics__tools">
     {[topics, comparisons].map((group, index) => <div key={index} className="reading-chart-topics__buttons">{group.map(topic =>
-      <button key={topic.id} type="button" id={`${id}-${topic.id}-button`} aria-expanded={open === topic.id}
+      <button key={topic.id} type="button" id={`${id}-${topic.id}-button`} aria-expanded={activeTopic === topic.id}
         aria-controls={`${id}-${topic.id}`} onClick={() => choose(topic.id)}>
-        {topic.label}<span aria-hidden="true">{open === topic.id ? "−" : "+"}</span>
+        {topic.label}<span aria-hidden="true">{activeTopic === topic.id ? "−" : "+"}</span>
       </button>)}
-      {index === 0 && open && canSave && !comparisons.some(topic => topic.id === open) && <a className="reading-chart-example-link" href="#reading-complete-save">去保存完整报告</a>}
+      {index === 0 && activeTopic && canSave && !comparisons.some(topic => topic.id === activeTopic) && <a className="reading-chart-example-link" href="#reading-complete-save">去保存完整报告</a>}
     </div>)}
     </div>
-    {allTopics.map(topic => <div key={topic.id} id={`${id}-${topic.id}`} hidden={open !== topic.id}
+    {allTopics.map(topic => <div key={topic.id} id={`${id}-${topic.id}`} hidden={activeTopic !== topic.id}
+      ref={topic.id === "cases" ? caseRegion : undefined} tabIndex={topic.id === "cases" ? -1 : undefined}
       role="region" aria-labelledby={`${id}-${topic.id}-button`}>
-      {open === topic.id && <Suspense fallback={<p role="status">正在打开解读…</p>}>
+      {(open === topic.id || activeTopic === topic.id) && <Suspense fallback={<p role="status">正在打开解读…</p>}>
         {topic.id === "pillars" && <Pillars revision={revision} guidance={guidance} />}
         {topic.id === "relations" && <Relations revision={revision} />}
         {topic.id === "stars" && <RelationshipStars revision={revision} />}
         {topic.id === "hour" && <HourTrial revision={revision} onReturn={returnFromTrial} />}
         {topic.id === "solar" && <SolarComparison revision={revision} />}
-        {topic.id === "cases" && <ClassicalCases revision={revision} />}
+        {topic.id === "cases" && <><ClassicalCases revision={revision} />
+          <button className="reading-pillar-stars__close" type="button" onClick={closeCases}>回到{returnLabel}</button>
+        </>}
         {topic.id === "stars" && sample !== "day-stars" && <AppLink className="reading-chart-example-link" href="/example?sample=day-stars">看一个桃花和红艳都落在日柱的例子 →</AppLink>}
       </Suspense>}
     </div>)}

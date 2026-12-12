@@ -406,4 +406,17 @@ test("个人报告和新保存的原文都定位到这个人的日支", async ({
     await expect(dialog.locator("mark[data-pillar]")).toHaveCount(2);
     await returnToWord(page, dialog, savedStar);
   }
+  const feelingNote = "一起商量了搬家的时间。";
+  await saved.getByRole("button", { name: "感情 · 写后记" }).click();
+  const input = saved.getByLabel("后来发生了什么？");
+  await input.fill("   ");
+  await expect(saved.getByRole("button", { name: "保存后记" })).toBeDisabled();
+  await input.fill(feelingNote);
+  await saved.getByRole("button", { name: "保存后记" }).click();
+  await expect(saved.getByText(feelingNote)).toBeVisible();
+  await page.reload();
+  await saved.getByRole("button", { name: /感情 · 查看后记（1）/ }).click();
+  await expect(savedText).toHaveText(original);
+  await expect(saved.getByText(feelingNote)).toBeVisible();
+  await expect(saved.getByRole("button", { name: "工作 · 写后记" })).toBeVisible();
 });

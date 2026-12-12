@@ -64,8 +64,9 @@ export function ReadingAnnualBasis({ conclusion, index, label, children }: { con
   </>;
 }
 
-export function ReadingAnnualDomainBasis({ model, index, domain, label }: {
+export function ReadingAnnualDomainBasis({ model, index, domain, label, afterPeriod }: {
   model: AnnualModel; index?: ReadingExplanationIndex; domain: Domain; label?: string;
+  afterPeriod?: (id: string, label: string) => ReactNode;
 }) {
   const { primaryYear: year, selectedBranchId: branchId, sourceBinding } = model;
   const source = index?.sourceSnapshot;
@@ -97,5 +98,7 @@ export function ReadingAnnualDomainBasis({ model, index, domain, label }: {
           {conclusion ? <BasisText conclusion={conclusion} index={index} /> : <p>这份报告没有记下这段的{labels[domain]}依据。</p>}
         </div>)}
     </BasisDisclosure>
+    {afterPeriod && segments.map(({ period, conclusion }) => conclusion && afterPeriod(conclusion.stableId,
+      labels[domain] + (segments.length > 1 ? " · " + readableTime(period.startInstant) + " 起" : "")))}
   </>;
 }

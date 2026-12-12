@@ -4,6 +4,7 @@ import { formatDateTime } from "../lib/format";
 import { ReadingGlossaryText } from "./reading-glossary-text";
 import { ReadingAnnualBasis } from "./reading-annual-basis";
 import { ReadingSavedCalendar } from "./reading-saved-calendar";
+import { Postscript } from "./reading-postscript";
 import { ReadingConclusionEvidence, readingConclusionScopeText } from "./reading-explanation-workbench";
 import { frozenPlainConditionText, supportsFrozenPlainConditions } from "../lib/plain-reading-condition";
 
@@ -21,6 +22,7 @@ export function ReadingSavedScope({ report, exportActions }: { report: ScopedRea
         {visible.length > 1 && conclusion.scope.level === "year" && <p className="saved-calendar-date">{readingConclusionScopeText(conclusion).split("；")[0]}</p>}
         <ReadingGlossaryText text={presentation.kind === "plain_summary" ? presentation.literal.explanation : presentation.literal.meaning} className="reading-summary-explanation" />
         {conclusion.scope.level === "year" && <ReadingAnnualBasis index={report.index} conclusion={conclusion} label="这句话当时的依据" />}
+        <Postscript conclusion={conclusion.stableId} />
       </article>;
     })}</div>
     {calendar && <ReadingSavedCalendar key={report.reportId} calendar={calendar} report={report} />}

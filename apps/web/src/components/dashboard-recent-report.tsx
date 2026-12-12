@@ -2,11 +2,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { liveQuery } from "dexie";
 import { caseRepository } from "@hakimi/storage";
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
+import { readBirthCaption } from "../lib/birth-caption";
 import { reportTitle } from "../lib/reading-library-title";
 import { safeVisibleText } from "../lib/visible-text";
 import { AppLink } from "../lib/router";
 
-type RecentReport = { id: string; caseId: string; title: string; createdAt: string; earlier: boolean };
+type RecentReport = { id: string; caseId: string; revisionId: string; title: string; createdAt: string; earlier: boolean };
 
 async function newestSavedReport(caseId?: string): Promise<RecentReport | null> {
   const db = caseRepository.database;
@@ -22,7 +23,7 @@ async function newestSavedReport(caseId?: string): Promise<RecentReport | null> 
       if (!chart || note.lifecycle !== "active" || note.anchor.kind !== "revision"
         || !note.tags.includes(LOCAL_READING_SNAPSHOT_TAG)) return;
       if (newest && (newest.createdAt > note.createdAt || (newest.createdAt === note.createdAt && newest.id <= note.id))) return;
-      newest = { id: note.id, caseId: note.caseId, createdAt: note.createdAt,
+      newest = { id: note.id, caseId: note.caseId, revisionId: note.anchor.revisionId, createdAt: note.createdAt,
         earlier: chart.latestRevisionId !== note.anchor.revisionId, title: safeVisibleText(reportTitle(note, chart), "已保存的报告", 200) };
     });
     return newest;
@@ -30,10 +31,13 @@ async function newestSavedReport(caseId?: string): Promise<RecentReport | null> 
 }
 
 export function DashboardRecentReport({ caseId, children }: { caseId?: string; children?: ReactNode }) {
-  const [recent, setRecent] = useState<RecentReport | null>(null);
+  const [recent, setRecent] = useState<(RecentReport & { birth: string | null }) | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    const subscription = liveQuery(() => newestSavedReport(caseId)).subscribe({
+    const subscription = liveQuery(async () => {
+      const report = await newestSavedReport(caseId);
+      return report && { ...report, birth: await readBirthCaption(report.caseId, report.revisionId) };
+    }).subscribe({
       next: value => { setRecent(value); setFailed(false); },
       error: () => { setRecent(null); setFailed(true); }
     });
@@ -46,7 +50,7 @@ export function DashboardRecentReport({ caseId, children }: { caseId?: string; c
       {caseId && <AppLink href={`/reports?case=${encodeURIComponent(caseId)}`}>这个人的报告</AppLink>}
     </p>
     <h1 id="dashboard-reading-person-title">{recent.title}</h1>
-    {recent.earlier && <p>这份报告用的是更改前的出生资料，打开后可以查看当时的生日。</p>}
+    <p className="dashboard-saved-birth">{recent.earlier ? "更改前的出生资料" : "出生资料"} · {recent.birth ?? "待核对"}</p>
     <AppLink className="primary-action" href={`/reports?case=${encodeURIComponent(recent.caseId)}&report=${encodeURIComponent(recent.id)}`}>打开这份报告</AppLink>
   </section>{!caseId && <div className="dashboard-reading-context__actions">
     <AppLink href="/reports" className="text-link">打开我的报告</AppLink>

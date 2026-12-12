@@ -1,12 +1,11 @@
 import type { ResearchNoteRecord, RevisionRecord } from "@hakimi/contracts";
 import { canonicalStringify } from "@hakimi/integrity";
-import { LOCAL_READING_FEEDBACK_TAG, LOCAL_READING_SNAPSHOT_TAG } from "./local-reading-record";
+import { LOCAL_READING_CASE_REVIEW_TAG, LOCAL_READING_FEEDBACK_TAG, LOCAL_READING_SNAPSHOT_TAG } from "./local-reading-record";
 import { isPackedReadingSnapshot, unpackReadingSnapshot } from "./local-reading-snapshot-codec";
 import { decodeMainRouteReadingReport, isMainRouteReadingReport, MAIN_ROUTE_READING_REPORT_TAG, type MainRouteReadingReport } from "./main-route-reading-report";
 import { SCOPED_READING_REPORT_TAG } from "./scoped-reading-report";
 import { LOCAL_READING_REVIEW_TAG } from "./local-reading-feedback";
 import { LOCAL_READING_CONTEXT_TAG } from "./local-reading-context";
-import { LOCAL_READING_CASE_REVIEW_TAG } from "./reading-case-review";
 
 const summaryPrefix = "hakimi.main-route-summary/v1:";
 export type MainRouteReadingRecordSummary = { caseName: string; scopeTitle: string; branchLabel: string; reportId: string };

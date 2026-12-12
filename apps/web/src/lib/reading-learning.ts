@@ -46,10 +46,17 @@ const readingExamples: Record<string, { group: LearningGroup; example: string }>
 
 export const LEARNING_ENTRIES = READING_GLOSSARY.map(entry => ({ ...entry, ...readingExamples[entry.id] }));
 
+// The chart and the navigation sometimes name the same concept differently.
+const searchAliases = new Map<string, readonly string[]>([
+  ["岁运", ["decade", "year"]], ["大运流年", ["decade", "year"]], ["大运与流年", ["decade", "year"]],
+  ["日干", ["day-master"]], ["月支", ["month-command"]], ["日主强弱", ["strength"]], ["流月", ["month"]]
+]);
+
 export function filterLearningEntries(query: string, group: LearningGroup | "all") {
   const search = query.normalize("NFKC").trim().toLocaleLowerCase();
+  const aliases = searchAliases.get(search.replace(/\s+/gu, ""));
   return LEARNING_ENTRIES.filter(entry => (group === "all" || entry.group === group)
-    && (!search || `${entry.term} ${entry.explanation} ${entry.example}`.toLocaleLowerCase().includes(search)))
+    && (!search || aliases?.includes(entry.id) || `${entry.term} ${entry.explanation} ${entry.example}`.toLocaleLowerCase().includes(search)))
     .sort((left, right) => Number(right.term === search) - Number(left.term === search));
 }
 

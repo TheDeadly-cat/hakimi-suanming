@@ -61,6 +61,73 @@ describe("出生时的命盘", () => {
       expect(document.activeElement).toBe(restored);
     }
   });
+  it("reads the relevant excerpt at the month branch and returns there from the historical example without losing the exercise", async () => {
+    render(<ReadingChartTopics revision={await fixture("1995-08-18")} sample="intro" />);
+    const branch = screen.getByRole("button", { name: "月柱甲申的申，查看藏干" });
+    branch.focus();
+    await userEvent.keyboard("{Enter}");
+    const books = within(screen.getByRole("region", { name: "辛日申月，古书怎么说？" }));
+    const seasonal = books.getByRole("button", { name: "《穷通宝鉴》", description: "节选" });
+    await userEvent.click(seasonal);
+    const excerpt = await books.findByText("壬水为尊，甲戊酌用可也。");
+    expect(excerpt.closest("blockquote")?.getAttribute("cite")).toContain("oldid=2294674#三秋辛金");
+    await userEvent.click(books.getByText("这段话在什么条件下适用？"));
+    expect(books.getByText(/壬越多越好/).closest("details")?.open).toBe(true);
+    await userEvent.click(books.getByRole("button", { name: "辛" }));
+    const cases = screen.getByRole("button", { name: "找个相似古例" });
+    cases.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { name: "姜应熊的命盘" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "找个相似古例" }));
+    await userEvent.click(screen.getByRole("button", { name: "回到月柱甲申的“申”" }));
+    expect(document.activeElement).toBe(branch);
+    expect(branch.getAttribute("aria-expanded")).toBe("true");
+    expect(books.getByRole("status").textContent).toContain("日主就是“辛”");
+    expect(books.getByText(/壬越多越好/).closest("details")?.open).toBe(true);
+    await userEvent.click(books.getByRole("button", { name: "辛" }));
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(seasonal);
+    expect(seasonal.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(branch);
+    expect(branch.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("returns from the case list with Escape to the same pillar, including when no case matches", async () => {
+    for (const [date, found] of [["1995-08-18", true], ["2000-01-01", false]] as const) {
+      const view = render(<ReadingChartTopics revision={await fixture(date)} />);
+      const spot = screen.getByRole("button", { name: /^日柱..的纳音/ });
+      fireEvent.click(spot);
+      fireEvent.click(screen.getByRole("button", { name: "找个相似古例" }));
+      await screen.findByText(found ? "姜应熊的命盘" : /暂时没有找到两柱都对得上/);
+      await userEvent.keyboard("{Escape}");
+      expect(document.activeElement).toBe(spot);
+      expect(spot.getAttribute("aria-expanded")).toBe("true");
+      expect(screen.queryByRole("region", { name: "找个相似古例" })).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("keeps the book open in the older entry point and restores a selected reference cell", async () => {
+    render(<ReadingChartTopics revision={await fixture("1995-08-18")} />);
+    const pillars = screen.getByRole("button", { name: "四柱、阴阳与五行" });
+    const cases = screen.getByRole("button", { name: "找个相似古例" });
+    fireEvent.click(pillars);
+    fireEvent.click(await screen.findByRole("button", { name: "《滴天髓阐微》" }));
+    fireEvent.click(cases);
+    expect(screen.queryByRole("region", { name: "四柱、阴阳与五行" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "回到四柱、阴阳与五行" }));
+    expect(document.activeElement).toBe(pillars);
+    expect(screen.getByRole("button", { name: "《滴天髓阐微》" }).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByText("星运、自坐和空亡"));
+    const cell = screen.getByRole("button", { name: /^月柱甲申的自坐/ });
+    fireEvent.click(cell);
+    fireEvent.click(cases);
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(cell);
+    expect(cell.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("六十柱各自对应一段纳音讲解", () => {
     for (const ganZhi of LunarUtil.JIA_ZI) expect(readPillarNayin(ganZhi, LunarUtil.NAYIN[ganZhi]!)?.text).toContain(ganZhi);
     expect(readPillarNayin("辛巳", "海中金")).toBeNull();

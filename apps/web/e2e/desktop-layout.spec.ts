@@ -1,5 +1,26 @@
 import { expect, test } from "@playwright/test";
 
+test("从小林的月令读节选，查看古例后回到原字，再按岁运查词", async ({ page }) => {
+  await page.goto("/example");
+  const month = page.getByRole("button", { name: "月柱甲申的申，查看藏干" });
+  await month.click();
+  await page.getByRole("button", { name: "《穷通宝鉴》" }).click();
+  const quote = page.locator(".classical-texts__excerpt blockquote");
+  await expect(quote).toContainText("壬水为尊");
+  await page.getByText("这段话在什么条件下适用？").click();
+  await page.getByRole("button", { name: "找个相似古例" }).click();
+  await expect(page.getByRole("button", { name: "回到月柱甲申的“申”" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(month).toBeFocused();
+  await expect(quote).toBeVisible();
+  await expect(page.locator(".classical-texts__conditions")).toHaveAttribute("open", "");
+  await page.goto("/");
+  await page.getByRole("link", { name: "学习", exact: true }).click();
+  await page.getByRole("searchbox", { name: "搜索术语" }).fill("岁运");
+  await expect(page.getByRole("main")).toContainText("大运");
+  await expect(page.getByRole("main")).toContainText("流年");
+});
+
 test("小林的年度、感情和月份共用一张可点的命盘，宽屏查字时讲解留在右侧", async ({ page }, info) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));

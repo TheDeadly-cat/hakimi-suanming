@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { isCandidateSetRecord } from "@hakimi/contracts";
 import { caseRepository, type ResearchSubjectPageCursor } from "@hakimi/storage";
-import { formatReportedWindow, verifyTimeObservation } from "../lib/reported-time-window";
+import { formatReportedWindow, timeWindowChoices, verifyTimeObservation } from "../lib/reported-time-window";
 import { AppLink } from "../lib/router";
 import { safeVisibleText } from "../lib/visible-text";
 
@@ -31,7 +31,11 @@ export function useBirthTimePage(query: string, enabled = true, refresh = 0) {
         let precision = "出生时间待确认";
         try {
           const bound = await verifyTimeObservation(record);
-          if (bound) precision = "约 " + formatReportedWindow(bound.observation.range);
+          if (bound) {
+            const range = formatReportedWindow(bound.observation.range);
+            const choice = timeWindowChoices.find(item => formatReportedWindow(item.window) === range);
+            precision = `约 ${range}${choice ? "（" + choice.label + "）" : ""}`;
+          }
         } catch {
           precision = "出生时段需要核对";
         }

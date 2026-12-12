@@ -1,8 +1,17 @@
 .classical-texts { margin: 18px 0 8px; }
-.classical-texts__books { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.classical-texts h5 { margin: 0; font: 600 1.04rem/1.5 var(--reading-serif); }
+.classical-texts__books { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .classical-texts button { min-width: 44px; min-height: 44px; padding: 4px; font: inherit; cursor: pointer; }
-.classical-texts__books button { border: 0; background: transparent; color: var(--reading-jade, #216b61); }
-.classical-texts__books button[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 4px; }
+.classical-texts__books button { padding-inline: 0; border: 0; background: transparent; color: var(--reading-jade, #216b61); }
+.classical-texts__books small, .classical-texts__credit { color: var(--reading-muted); font-size: .84rem; }
+.classical-texts__books button:is(:hover, [aria-expanded="true"]) span { text-decoration: underline; text-underline-offset: 4px; }
+.classical-texts__excerpt { margin: .8rem 0; padding-inline-start: .9rem; border-inline-start: 3px solid var(--reading-jade); }
+.classical-texts__excerpt figcaption { color: var(--reading-muted); font-size: .88rem; }
+.classical-texts__excerpt blockquote { margin: .2rem 0; font: 600 1.12rem/1.7 var(--reading-serif); }
+.classical-texts__conditions summary { min-height: 44px; padding-block: 8px; color: var(--reading-jade); cursor: pointer; }
+.classical-texts__conditions ul { padding-inline-start: 1.4rem; margin-block: .25rem; }
+.classical-texts__credit { display: block; }
+.classical-texts__credit a { color: var(--reading-jade); text-underline-offset: 3px; }
 .classical-texts__exercise { margin: 10px 0; padding: 8px 0 0; border: 0; }
 .classical-texts__exercise button { border: 1px solid var(--reading-line); background: transparent; color: var(--reading-ink); margin-right: 8px; font-family: var(--reading-serif); }
 .classical-texts__exercise button[aria-pressed="true"] { color: var(--reading-jade, #216b61); border-color: currentColor; }
