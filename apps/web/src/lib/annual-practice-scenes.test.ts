@@ -39,7 +39,11 @@ describe("从当前年段的事回看这个人的做法", () => {
     expect(question(pm)?.heading).toContain("多管一道手续");
     expect(question(am)).toEqual(question(copy));
     expect(workExample(pm.practice, pm.actor)?.basis.join("")).toContain("在时干也能找到");
+    expect(workExample(pm.practice, pm.actor)?.scene).toContain("由你点头");
+    expect(workExample(pm.practice, pm.actor)?.scene).not.toBe(workExample(am.practice, am.actor)?.scene);
     expect(question(am)?.boundary).toContain("不能直接换算成报酬");
+    expect(question(pm)?.example).toContain("等整批验收");
+    expect(question(pm)?.boundary).toBe("结账的时间变了，金额未必变。");
     expect(question(am)?.basis).toContainEqual({ word: "伤官", position: "hour", part: "stem", char: "壬" });
   });
 
@@ -48,6 +52,9 @@ describe("从当前年段的事回看这个人的做法", () => {
     expect(rows.map(o => o.actor.tenGod)).toEqual(["偏印", "偏印", "偏印"]);
     const scenes = rows.map(o => workExample(o.practice, o.actor)!.scene);
     expect(new Set(scenes).size).toBe(3);
+    const cautions = rows.map(o => incomeQuestion(o.practice, o.actions)?.boundary);
+    expect(cautions.every(Boolean)).toBe(true);
+    expect(new Set(cautions).size).toBe(3);
     for (const line of scenes) expect(line).not.toMatch(/一定|必将|你已经|肯定|undefined|今年会/u);
   });
 

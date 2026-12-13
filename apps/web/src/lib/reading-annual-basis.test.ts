@@ -198,6 +198,8 @@ it("traces the public example through its three annual conclusions", async () =>
   expect(marksFor(yearContact, "庚冲甲")).toEqual([[["month", "stem", "甲"], ["dayun", "stem", "庚"]]]);
   expect(yearContact.find(w => w.word === "庚冲甲")!.pillars.find(p => p.position === "dayun")?.ganZhi).toBe("庚辰");
   expect(marksFor(words("career", 2034), "寅申冲")).toEqual([[["month", "branch", "申"], ["annual", "branch", "寅"]]]);
+  expect(annualExplanation(2034, "career")).toMatch(/寅申冲。月干甲是正财。.*分成几次验收/u);
+  expect(marksFor(words("career", 2034), "正财")[0]?.at(-1)).toEqual(["month", "stem", "甲"]);
   expect(words("career", 2034)[0]!.explanation).not.toContain("夫妻宫");
   const changedLuck = structuredClone(saved);
   const changed = changedLuck.conclusions.find(item => item.stableId === love.stableId)!;

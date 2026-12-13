@@ -51,6 +51,20 @@ function roleWord(role: Role): AnnualWordPart {
   return { word: role.god, position: role.position, part: "stem", char: role.stem };
 }
 
+// Called only for a job-change event already linked to the monthly branch.
+// A clash need not mean a change of employer. Illustrate what could move.
+export function changedWorkExample({ month, work }: Practice): AnnualWordPart[] {
+  const changes: Record<TenGodGroup, string> = {
+    resource: "比如带你的人换了，同一件事从前照着样稿做就行，现在得自己判断哪些地方能改。",
+    authority: "比如做的事没变，最后点头的人换了。原先当面说好就能办的事，现在得先把细节写下来。",
+    peer: "比如常搭档的人调去做别的事，原来两人各管一半的活，谁先接手空下来的那一半？",
+    output: "比如你原来只管把东西做出来，后来还得教新来的人。自己做得快，和让别人也学得会，费的是两种心思。",
+    wealth: "比如同一份活，以前按月交一次，后来分成几次验收。总量没变，你安排时间的办法可能得改。"
+  };
+  return [month.place + "是", roleWord(month), "。", work === "self_employed"
+    ? "比如长期合作的客户换了经手人，原来一通电话就能定下来的事，哪些得重新谈？" : changes[month.group]];
+}
+
 // Rows describe the work habit suggested by the month stem. Columns describe
 // what the selected actor asks of it this year. Never infer an occupation.
 const workScenes: Record<TenGodGroup, Record<TenGodGroup, string>> = {
@@ -97,7 +111,8 @@ export function workExample(practice: Practice, actor: OutlookStemAction): { bas
   if (!role) return;
   const emphasis: Record<TenGodGroup, string> = {
     output: "看手上能做出什么", resource: "看已有的经验和帮手", wealth: "看谈好的条件能否兑现",
-    authority: month.god === "七杀" ? "常用来讲有时限的急事" : "常用来看分工和责任", peer: "看和同伴怎么配合"
+    authority: month.god === "七杀" ? "常用来讲有时限的急事" : "常用来看分工和责任",
+    peer: month.god === "比肩" ? "看自己能拿主意的那一部分" : "看同伴加入以后，活怎么分"
   };
   const basis: AnnualWordPart[] = [month.place + "是", roleWord(month), "，" + emphasis[month.group] + "。"];
   let scene = workScenes[month.group][role];
@@ -115,7 +130,9 @@ export function workExample(practice: Practice, actor: OutlookStemAction): { bas
     basis.push(`流年的${actor.stem}，在时干也能找到。`);
     // A repeated stem adds familiarity to this year's task. Keep the month's
     // specific constraint instead of replacing every case with the same story.
-    if (role === "authority" && month.group === "resource") {
+    if (role === "authority" && month.group === "wealth") {
+      scene = "比如两个人分别交了自己的那份，最后却由你点头才算交齐。碰上其中一份要返工，你能直接请对方重做，还是只能自己补上？";
+    } else if (role === "authority" && month.group === "resource") {
       scene = "熟悉流程的人常会被请来把最后一道关。要是中途改了要求，哪些你能直接确认，哪些得回头问清楚？";
     } else if (role === "resource" && month.group === "authority") {
       scene = "赶时间时，你可能先想到上回救急的办法。要是这次验收的条件变了，哪一步还可以照搬？";
@@ -174,14 +191,14 @@ type Focus = { heading: string; example: string };
 const spending: Record<"resource" | "authority" | "output", Record<TenGodGroup, Focus>> = {
   resource: {
     authority: { heading: "为达到要求花的工夫，算进报酬了吗？", example: "比如一份材料要反复核对，约好的价钱是只算最后交的那份，还是把核对也算进去？" },
-    output: { heading: "学会一个省时的办法，省下的时间值多少钱？", example: "按件算，省下的时间还能接下一件。按时算，同样的改法就未必多一份收入。" },
+    output: { heading: "学会一个省时的办法，省下的时间值多少钱？", example: "原来一天能做两件，学会新办法后能做三件。对方是按天付，还是按件付？" },
     peer: { heading: "一起用的东西，费用也一起分吗？", example: "比如两个人合用一套工具，一个人先买，另一个人出工。最后怎么算才知道各自花了多少？" },
     wealth: { heading: "一笔报酬里，准备工作占了多少？", example: "同样的报价，一次能沿用旧资料，另一次要从头搜集。到账金额一样，花的工夫却不同。" },
     resource: { heading: "为学会一件事，哪笔花费能反复用上？", example: "一份资料只解决眼下这一次，还是下回遇到同类问题也能直接用？两种花法的分量不同。" }
   },
   authority: {
     output: { heading: "做得更快，多出的那份活怎么算？", example: "改好做法以后，可能多接一份活，报酬还照旧。要分清对方按件付钱，还是按原来约好的总数付。" },
-    authority: { heading: "多管一道手续，报酬也重新谈了吗？", example: "比如以前只负责交货，现在还要确认别人交的那一份。多出来的责任和另算的报酬是两回事。" },
+    authority: { heading: "多管一道手续，报酬也重新谈了吗？", example: "比如以前交完货就能结账，现在还得等整批验收。多等的这几天，下一件活还能照常接吗？" },
     wealth: { heading: "谈好的钱，要等谁确认才能结？", example: "事情做完、对方验收、款项到账可能是三个日期。只看第一个，容易把还没结的钱算进去。" },
     peer: { heading: "责任由一个人担，报酬又怎样分？", example: "几个人一起完成的活，收尾的人还得负责后续。原先说好的分法，有没有算上这部分时间？" },
     resource: { heading: "为交差添的东西，谁来承担费用？", example: "比如对方指定一种工具。由对方提供、事后报销和自己买下来，最后留下的钱并不一样。" }
@@ -228,11 +245,25 @@ export function incomeQuestion(practice: Practice, actions: readonly OutlookStem
   } else if (practice.work === "self_employed" && family === "authority") {
     focus = { heading: "客户改了要求，报价还照旧吗？", example: "如果交付后还要代为维护，把一次性收的费用摊到后续每一次上门，才看得出这单活实际值多少。" };
   }
-  const boundary = {
-    正官: "责任多了多少，不能直接换算成报酬。",
-    七杀: "事情有多急，和收入有多少，是两回事。",
-    正印: "有人帮得上忙，未必就能省下一笔钱。",
-    偏印: "要找新办法，不一定要多花钱。"
-  }[visible.tenGod];
+  let boundary: string | undefined;
+  if (family === "authority") {
+    boundary = visible.tenGod === "七杀" ? "事情有多急，和收入有多少，是两回事。"
+      : point.group === "authority" ? "结账的时间变了，金额未必变。"
+        : "责任多了多少，不能直接换算成报酬。";
+    if (practice.work === "employed" || practice.work === "self_employed") {
+      boundary = "职责有变化，还看不出这笔钱会多还是少。";
+    }
+  } else if (family === "resource") {
+    // Keep the uncertainty tied to the expense in the example. An offer of
+    // help, a shorter task and a shared purchase have different trade-offs.
+    const limits: Record<TenGodGroup, string> = {
+      peer: "有人搭手，自己掏的钱未必就少。",
+      output: "手上做得多，最后到手的未必多。",
+      resource: "学会了新办法，单凭这一点还看不出收支会怎样变。",
+      wealth: "准备得快慢，不能用来推算这次能赚多少。",
+      authority: point.god === "七杀" ? "花了时间，不一定还要额外掏钱。" : "多花的工夫，未必能单独计费。"
+    };
+    boundary = limits[point.group];
+  }
   return { ...focus, basis, boundary };
 }

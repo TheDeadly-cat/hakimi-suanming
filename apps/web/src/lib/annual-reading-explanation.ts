@@ -9,7 +9,7 @@ import type { AnnualRelationshipTimingSignal } from "./annual-relationship-timin
 import { annualWordScopeKey, finishAnnualExplanation, natalWordPillars, type AnnualWordPart } from "./annual-word-evidence";
 import { readNatalStarLookup } from "./natal-relationship-stars";
 import { preparationExpense, sharedExpense } from "./annual-money-display";
-import { incomeQuestion, inflowExample, practiceFor, workExample } from "./annual-practice-scenes";
+import { changedWorkExample, incomeQuestion, inflowExample, practiceFor, workExample } from "./annual-practice-scenes";
 import { relationshipScene } from "./annual-relationship-scene";
 import type { ReadingContextWork } from "./local-reading-context";
 
@@ -332,9 +332,10 @@ export function explainAnnualReading(input: AnnualReadingInput, revision: Revisi
       if (clash) {
         const branch = yearGanZhi[1]!;
         parts.push(`出生时的月柱是${month.ganZhi}，用它看平常的工作环境。${yearGanZhi}年的${branch}和月支${month.branch}相冲，叫`,
-          { word: branch + month.branch + "冲", position: "annual", part: "branch", char: branch },
-          event.workState === "self_employed" ? "。比如换了合作方，原先约好的做法也得跟着调整。"
-            : "。比如团队重新分工，哪怕还在原来的单位，手头负责的事也可能换了。");
+          { word: branch + month.branch + "冲", position: "annual", part: "branch", char: branch }, "。");
+        if (practice) parts.push(...changedWorkExample(practice));
+        else parts.push(event.workState === "self_employed" ? "比如换了合作方，原先约好的做法也得跟着调整。"
+          : "比如团队重新分工，哪怕还在原来的单位，手头负责的事也可能换了。");
       } else {
         const source = actorsFor(event)[0];
         if (!source || !roleMeanings[source.tenGod]) {
