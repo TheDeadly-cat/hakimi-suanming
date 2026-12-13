@@ -27,7 +27,7 @@
     text-decoration: none;
     background: radial-gradient(ellipse 3px 3px at 50% 95%, #b95038 95%, transparent);
   }
-  .app-shell--reading .app-main:has(.reading-main-route[data-range=year], .page--wizard, .report-library-empty) {
+  .app-shell--reading .app-main:has(:where(.reading-main-route[data-range=year], .page--wizard, .report-library-empty)) {
     background:
       url("../assets/reading-mountains-v1.png") no-repeat right -32px top -25px / min(58vw, 900px) 240px,
       url("../assets/reading-horizon.svg") no-repeat right 4vw top -28px / min(52vw, 780px) 226px;
@@ -38,6 +38,10 @@
   .app-shell--reading .app-main:has(.page--wizard, .report-library-empty) {
     background-position: right -50px bottom 0, right -20px bottom 12px;
     background-size: min(25vw, 420px) auto, min(23vw, 400px) auto;
+  }
+  .app-shell--reading .app-main:has(.report-library-empty) {
+    background-position: right -1vw bottom 0, right 2vw bottom 1rem;
+    background-size: min(54vw, 760px) auto, min(49vw, 660px) auto;
   }
   .app-shell--reading .page--wizard[data-presentation=simple] .field-grid .field :is(input:not([type=radio],[type=checkbox]),select) {
     border-radius: 9px;
@@ -149,6 +153,9 @@
     color: var(--reading-muted); font-size: .9rem;
   }
   .app-shell--reading .reading-annual-domain .reading-annual-basis > summary:hover { color: var(--chapter); }
+  @media (max-height: 760px), (max-width: 1100px) {
+    .app-shell--reading .app-main:has(.page--wizard) { background: none; }
+  }
   @media (max-width: 899px) {
     .app-shell--reading .app-main:has(.reading-main-route[data-range=year]) {
       background-position: right -55px top 0, right -35px top -20px;
