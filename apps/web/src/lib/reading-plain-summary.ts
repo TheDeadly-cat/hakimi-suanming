@@ -1,5 +1,6 @@
 import { annualReadingOpening, type ReadingConclusion, type ReadingExplanationIndex } from "./reading-explanation-index";
 import { frozenPlainConditionText, supportsFrozenPlainConditions } from "./plain-reading-condition";
+import { natalPortrait } from "./natal-portrait";
 
 export const PLAIN_READING_CONTENT_VERSION = "hakimi.plain-summary/0.1.5" as const;
 
@@ -183,6 +184,14 @@ function compatibleAdoptedRule(index: ReadingExplanationIndex, conclusion: Readi
 
 export interface ReadingGlossaryEntry { id: string; term: string; explanation: string }
 export const READING_GLOSSARY: readonly ReadingGlossaryEntry[] = [
+  ...(["年", "月", "日", "时"] as const).flatMap((name, i) => [
+    { id: ["year", "month", "day", "hour"][i] + "-stem", term: name + "干",
+      explanation: `${name}柱上面的天干，对应出生${["年份", "月份", "那天", "时辰"][i]}。${name === "日" ? "日干也叫日主，是查十神的起点。" : "把它和日干比较，就能看它在这张盘里对应哪个十神。"}` },
+    { id: ["year", "month", "day", "hour"][i] + "-branch", term: name + "支",
+      explanation: `${name}柱下面的地支。地支里另有藏干，读某个十神时，要分清它在上面直接写出，还是藏在地支里。` }
+  ]),
+  { id: "main-hidden", term: "本气", explanation: "地支里藏着的天干中，排在第一位的那个字。这里用它和日干比较，查对应的十神。" },
+  { id: "wealth-controls-resource", term: "财克印", explanation: "这张盘把财和印放在一起看。财常借来讲实际需求，印常借来讲学习或帮助。比如急着交东西时，留给自己准备和请教的时间就少了。" },
   { id: "day-master", term: "日主", explanation: "出生日天干的名称，用作传统关系分类的参照点。它不是人格评分。" },
   { id: "ten-gods", term: "十神", explanation: "其他干支与日主之间关系的传统名称，如印、财、官。名称不等于现实中已经有相应的人或事。" },
   { id: "peer", term: "比肩", explanation: "十神中与日主同类的一种关系名称。解读可能讨论自主与共同参与，但不能据此认定某个具体人物或个人能力。" },
@@ -232,6 +241,8 @@ export function buildPlainReadingSummary(index: ReadingExplanationIndex, conclus
   let projectionState: PlainReadingSummary["projectionState"] = "original_required";
   let plainTitle = domainTitle[conclusion.domain];
   const rules = conclusion.evidence.ruleApplications;
+  const portrait = conclusion.scope.level === "natal" && conclusion.origin !== "personal" ? natalPortrait(index) : null;
+  let observationQuestion = questions[conclusion.domain];
   const canExplainConditions = supportsFrozenPlainConditions(conclusion.sourceVersions)
     && supportsFrozenPlainConditions(index.sourceSnapshot.sourceVersions);
   if (conclusion.origin === "personal") {
@@ -245,7 +256,8 @@ export function buildPlainReadingSummary(index: ReadingExplanationIndex, conclus
     const lifeSelection = compatibleSelection(index, conclusion, "buildNatalLifeStory.workWealthParagraphs", "natal-life-domain-projection", supportedProducers.life)?.split("/");
     const adoptedRule = compatibleAdoptedRule(index, conclusion, key);
     if (route && (conclusion.domain === "career" || conclusion.domain === "wealth")) {
-      explanation = route[conclusion.domain]; projectionState = "mapped";
+      explanation = (conclusion.domain === "career" ? portrait?.career : portrait?.spending) ?? route[conclusion.domain];
+      projectionState = "mapped";
     } else if (conclusion.domain === "relationship" && relationship && relationshipMeanings[relationship.split("/")[0]!]) {
       explanation = relationshipMeanings[relationship.split("/")[0]!]!;
       if (relationship.split("/")[1] === "separated") explanation += "资料里写的是已经分开。还有联系，可能只是有事情要办，单凭这一点看不出会不会复合。";
@@ -253,15 +265,21 @@ export function buildPlainReadingSummary(index: ReadingExplanationIndex, conclus
     } else if (key === "natal:pattern") {
       const rule = adoptedRule && routes[adoptedRule.ruleId]?.label === adoptedRule.title ? adoptedRule : undefined;
       const background = adoptedRule && backgroundPaths.has(adoptedRule.ruleId) ? adoptedRule : undefined;
-      if (rule) { explanation = routes[rule.ruleId]!.meaning; projectionState = "mapped"; }
+      if (rule) { explanation = portrait?.habit ?? routes[rule.ruleId]!.meaning; projectionState = "mapped"; }
       else if (background) {
-        explanation = "按这份出生资料，暂时说不准平时更习惯哪种做事方式。";
+        explanation = portrait?.habit ?? "按这份出生资料，暂时说不准平时更习惯哪种做事方式。";
         plainTitle = "做事习惯还说不准"; projectionState = "mapped";
       }
+      if (projectionState === "mapped" && portrait) observationQuestion = portrait.question;
+    } else if (lifeSelection?.[0] === conclusion.domain && portrait?.title
+        && (conclusion.domain === "career" || conclusion.domain === "wealth" && portrait.spending)) {
+      plainTitle = conclusion.domain === "career" ? portrait.title : portrait.spendingTitle!;
+      explanation = conclusion.domain === "career" ? portrait.career : portrait.spending!;
+      projectionState = "mapped";
     } else if ((conclusion.domain === "career" || conclusion.domain === "wealth") && lifeSelection?.[0] === conclusion.domain
       && backgroundPaths.has(lifeSelection[1] ?? "")) {
       explanation = conclusion.domain === "career"
-        ? "单看已有的解读，还说不准哪种工作更适合。"
+        ? portrait?.career ?? "单看已有的解读，还说不准哪种工作更适合。"
         : "单看已有的解读，还说不准靠什么挣钱、最后能挣多少。";
       plainTitle = conclusion.domain === "career" ? "工作" : "收入";
       projectionState = "mapped";
@@ -298,7 +316,7 @@ export function buildPlainReadingSummary(index: ReadingExplanationIndex, conclus
     conditions: conclusion.origin === "personal" ? [] : unique(rules.flatMap(rule => rule.limitations.map(raw =>
       canExplainConditions ? frozenPlainConditionText(rule.ruleId, raw) : raw))),
     limitations: unique([boundary, ...conclusion.evidence.limits]), unknowns: [...conclusion.evidence.unknowns],
-    observationQuestion: questions[conclusion.domain], nextAction: projectionState === "original_required" ? "查看原文及条件" : "读完整结论与条件",
+    observationQuestion, nextAction: projectionState === "original_required" ? "查看原文及条件" : "读完整结论与条件",
     evidenceRefs: conclusion.origin === "personal" ? [] : index.citationBindings.filter(binding => binding.conclusionId === conclusion.stableId
       && conclusion.evidence.citations.includes(binding.sourceId)).map(({ conclusionId, sourceId }) => ({ conclusionId, sourceId })),
     ruleRefs: conclusion.origin === "personal" ? [] : rules.map(rule => rule.ruleId),

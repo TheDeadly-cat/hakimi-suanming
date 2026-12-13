@@ -18,7 +18,7 @@ import { buildLocalReadingAgeContext, type LocalReadingAgeContext } from "./loca
 import { readingContextDraftSchema, READING_CONTEXT_FORMAT, type ReadingContextWork, type ReadingContextRelationship } from "./local-reading-context";
 import { CONTEXTUAL_READING_VERSION } from "./local-contextual-reading";
 import { createAnnualRelationshipTimingBuilder } from "./annual-relationship-timing";
-import { attachAnnualMoneyHeading, readAnnualMoneyHeading } from "./annual-money-display";
+import { attachAnnualMoneyHeading, insufficientMoney, readAnnualMoneyHeading } from "./annual-money-display";
 import { attachAnnualRelationshipHeading, readAnnualRelationshipHeading } from "./annual-relationship-display";
 import { annualWorkHeading } from "./annual-work-display";
 import { peachComparison } from "./period-peach";
@@ -289,14 +289,16 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
             if (domain.domain === "relationship" && prose.contentRules) {
               attachAnnualRelationshipHeading(domain, year, lifeSignals.relationshipTiming, lifeSignals.events, prose.contentRules);
             }
-            if (prose.annualMoneyHeading) {
-              attachAnnualMoneyHeading(domain, { year: year.year, branchId: row.branchId, startInstant: row.startInstant, endExclusiveInstant: row.endExclusiveInstant }, prose.annualMoneyHeading);
-            }
             annualFacts.push(...prose.facts);
             const sentences = prose.sentences ?? [];
-            const input = { day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming, verdict: domain.verdict,
+            const input = { day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming, verdict: domain.verdict, work,
               judgment: actual.judgment, events: lifeSignals.events, rescues: rescueTrace, domain: domain.domain, sentences };
             const explanation = explainAnnualReading(input, revision, age.stage, extras.comprehensive?.relationshipFoundation);
+            if (prose.annualMoneyHeading) {
+              const heading = prose.annualMoneyHeading === insufficientMoney && explanation && "moneyQuestion" in explanation
+                && typeof explanation.moneyQuestion === "string" ? explanation.moneyQuestion : prose.annualMoneyHeading;
+              attachAnnualMoneyHeading(domain, { year: year.year, branchId: row.branchId, startInstant: row.startInstant, endExclusiveInstant: row.endExclusiveInstant }, heading);
+            }
             domainEvidence.push({ domain: domain.domain, sentences, contentRules: prose.contentRules, basis: annualReadingBasis(input),
               explanation: explanation?.text, ...(explanation?.words ? { annualWords: explanation.words } : {}) });
           }

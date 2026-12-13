@@ -4,6 +4,7 @@ import type { AnnualWords } from "./annual-word-evidence";
 // These short readings apply to the adult career headings of the supported
 // annual producer. Keep its original text for the evidence panel and exports.
 const workHeadings: Readonly<Record<string, string>> = {
+  "原有任务能否持续做完是重点": "接下来的活，能不能一直按同样的水准交出去？",
   "职责提升与工作变动都值得留意": "工作安排可能会变，也可能有更重要的事交给你。",
   "地位、授权或重要职责有发展机会": "工作上，有些更重要的事可能会交给你负责。",
   "工作环境、岗位或业务方式可能调整": "工作上，做的事或做事的方式可能会变。",
@@ -36,6 +37,12 @@ export function annualWorkHeading(domain: BriefReadingYearDomain, words?: Annual
   // The producer selects the same heading for two distinct kinds of work.
   // Use only the role actually cited in this interval's work explanation.
   const visible = words?.anchors.find(a => a.position === "annual" && a.part === "stem")?.word;
+  const month = words?.anchors.find(a => a.position === "month" && a.part === "stem")?.word;
+  if (domain.headline === "专业路线和工作方式需要取舍" && visible === "偏印") {
+    if (month === "七杀") return "事情催得紧，老办法也得先试一遍。";
+    if (month === "正财") return "想把活按时交出去，得先看手头缺哪一步。";
+    if (month === "劫财") return "别人用得顺的办法，到你手里可能得改。";
+  }
   if (domain.headline === "更利于凭能力和成果争取发展") {
     if (visible === "伤官") return "你提出的新办法，有机会被采纳。";
     if (visible === "食神") return "熟悉的活做得好，可能还会有人请你接着做。";

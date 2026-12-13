@@ -22,6 +22,16 @@
   display: block; color: var(--reading-ink); font: 600 clamp(2.1rem, 4vw, 3.25rem)/1.35 var(--reading-serif);
 }
 .reading-main-route[data-range="year"] { border: 0; padding-bottom: 4px; }
+.reading-main-route .reading-year-portrait {
+  max-width: 34em;
+  margin: .45rem 0 .25rem;
+  color: var(--reading-ink);
+  font: 600 clamp(1.06rem, 1.45vw, 1.24rem)/1.7 var(--reading-serif);
+  text-wrap: pretty;
+}
+.reading-year-portrait + .reading-year-intro .reading-comparison-intro {
+  color: var(--reading-muted); font: 400 .97rem/1.75 var(--font-body, sans-serif);
+}
 .reading-jump-to-pillars { display: inline-block; color: var(--reading-jade); padding: 4px 0; font-size: .92rem; text-underline-offset: .2em; }
 .reading-birth-chart-target { scroll-margin-top: 60px; }
 .reading-birth-chart-target:focus-visible { outline: 2px solid var(--reading-jade); outline-offset: 4px; }

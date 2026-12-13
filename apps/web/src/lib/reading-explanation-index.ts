@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bindNatalPortrait } from "./natal-portrait";
 import { annualWordsSchema, natalWordPillars, validAnnualWords, wordPillarsSchema } from "./annual-word-evidence";
 import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 import type { RevisionRecord } from "@hakimi/contracts";
@@ -291,6 +292,7 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
     const headline = monthHeadlines.get(conclusion.stableId);
     if (headline) attachReadingMonthHeadline(conclusion, headline);
   }
+  bindNatalPortrait(validated, revision);
   return validated;
 }
 

@@ -43,7 +43,7 @@ it("traces the public example through its three annual conclusions", async () =>
   expect(facts("relationship")).not.toContain("对该分支增加阻碍或负荷");
   const explanation = (domain: string) => conclusions.find(item => item.domain === domain)!.evidence.annualExplanation;
   expect(explanation("career")).toContain("谁负责、按什么要求交差");
-  expect(explanation("career")).toContain("举个例子");
+  expect(explanation("career")).toMatch(/月干甲是正财.*交付|月干甲是正财.*交一份成品/u);
   expect(explanation("wealth")).toMatch(/年干乙是偏财.*月干甲是正财/u);
   expect(explanation("wealth")).toContain("多接一份活，报酬还照旧");
   expect(explanation("relationship")).toMatch(/出生盘里.*巳亥冲对应年支亥.*巳申合对应月支申/u);
@@ -61,15 +61,18 @@ it("traces the public example through its three annual conclusions", async () =>
     const conclusion = saved.conclusions.find(item => item.domain === domain && item.scope.year === year && item.scope.level === "year")!;
     return readAnnualWordEvidence(saved, conclusion);
   };
-  for (const entry of words("career", 2026)) {
+  for (const entry of words("career", 2026).filter(w => w.marks.some(m => m.position === "annual"))) {
     expect(entry.word).toBe("正官");
     expect(entry.marks).toEqual([{ position: "day", part: "stem", char: "辛" }, { position: "annual", part: "stem", char: "丙" }]);
     expect(entry.explanation).toContain("火克金，两字阴阳不同");
   }
-  expect(words("career", 2026)).toHaveLength(2);
+  expect(words("career", 2026).map(w => [w.word, w.marks.at(-1)?.position])).toEqual([
+    ["正官", "annual"], ["正官", "annual"], ["正财", "month"]
+  ]);
   expect(words("career", 2027)[0]).toMatchObject({word:"七杀", marks:[{char:"辛"},{position:"annual",char:"丁"}]});
   expect(words("wealth", 2026).map(word => [word.word, word.marks.at(-1)])).toEqual([
-    ["偏财", { position: "year", part: "stem", char: "乙" }], ["正财", { position: "month", part: "stem", char: "甲" }]
+    ["偏财", { position: "year", part: "stem", char: "乙" }], ["正财", { position: "month", part: "stem", char: "甲" }],
+    ["伤官", { position: "hour", part: "stem", char: "壬" }]
   ]);
   const relationshipWords = words("relationship", 2026);
   const palaces = relationshipWords.filter(entry => entry.word === "夫妻宫");
@@ -157,8 +160,11 @@ it("traces the public example through its three annual conclusions", async () =>
   // Weak evidence does not predict that nothing will happen. Keep each year's
   // different evidence and the original domain judgement under the heading.
   expect(heading(2026, "relationship")).toBe("今年感情是否有转折，线索还不够。");
+  expect(heading(2026, "wealth")).toBe("做得更快，多出的那份活怎么算？");
+  expect(heading(2032, "wealth")).not.toBe(heading(2026, "wealth"));
   for (const year of [2026, 2032]) {
-    expect(heading(year, "wealth")).toBe("这段时间会不会多赚或多花，线索还不够。");
+    expect(heading(year, "wealth")).toMatch(/？$/u);
+    expect(annualExplanation(year, "wealth")).toMatch(/不能直接换算成报酬|不能单凭它们判断收入增减/u);
     expect(annualRows(year, "wealth")[0]!.text).toContain("计算未单列出新增进账或明显额外支出的强信号");
     expect(annualRows(year, "relationship")[0]!.direction).toBe("unknown");
   }

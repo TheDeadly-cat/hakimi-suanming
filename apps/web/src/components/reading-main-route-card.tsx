@@ -11,6 +11,7 @@ import { readAnnualLifeHeading, type ReadingExplanationIndex } from "../lib/read
 import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import { comparisonYears } from "../lib/reading-year-comparison";
 import { ReadingYearComparison } from "./reading-year-comparison";
+import { natalPortrait } from "../lib/natal-portrait";
 import "./reading-main-route-card.css";
 
 interface Props {
@@ -52,6 +53,13 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
   const annualRows = range === "year" && model.status === "ready" && model.summary.length === annualDomains.length
     && model.summary.every(line => line.indexOf("：") > 0) ? model.summary : null;
   const yearStamp = annualRows && readings.find(item => item.year === model.primaryYear)?.ganZhi;
+  const source = index?.sourceSnapshot;
+  const portrait = annualRows && index && source && revision && yearStamp
+    && source.caseId === model.sourceBinding.caseId && source.caseId === revision.caseId
+    && source.revisionId === model.sourceBinding.revisionId && source.revisionId === revision.id
+    && source.chartResultHash === model.sourceBinding.chartResultHash && source.chartResultHash === revision.manifest.resultHash
+    && source.includeHour === model.sourceBinding.includeHour && source.ruleProfileDigest === model.sourceBinding.ruleProfileDigest
+    ? natalPortrait(index) : null;
   const birthdayName = annualRows && /^我的命盘 · \d{4}-\d\d-\d\d$/u.test(caseName);
   const annualTitle = birthdayName ? `我的${model.primaryYear}年` : caseName ? `${caseName}的${model.primaryYear}年` : `${model.primaryYear}年的解读`;
   const turnDate = model.nextTurningPoint ? date(model.nextTurningPoint.atInstant) : null;
@@ -112,6 +120,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
       {range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" compact={Boolean(annualRows)} canLoadYear={canLoadYear}
         onChange={year => { if (year !== undefined) onYearChange(year); }} />}
     </div>
+    {portrait && <p className="reading-year-portrait">{portrait.lead}</p>}
     <div className="reading-year-intro">
     {index && model.primaryYear !== null && readings.length > 0 && <ReadingYearComparison
       key={`${model.sourceBinding.revisionId}/${model.selectedBranchId}/${range}/${model.primaryYear}`}
