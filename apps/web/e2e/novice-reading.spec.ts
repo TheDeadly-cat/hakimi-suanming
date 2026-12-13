@@ -406,10 +406,22 @@ test("从小林的出生盘逐个点天干、藏干和日主，同名也回到�
     ["日柱巳中第1个藏干丙", "正官"], ["日柱巳中第2个藏干庚", "劫财"], ["日柱巳中第3个藏干戊", "正印"],
     ["时柱辰中第1个藏干戊", "正印"], ["时柱辰中第2个藏干乙", "偏财"], ["时柱辰中第3个藏干癸", "食神"]
   ] as const;
-  await expect(table.getByRole("button")).toHaveCount(positions.length);
+  const branches = ["年柱地支亥，属水", "月柱地支申，属金", "日柱地支巳，属火", "时柱地支辰，属土"];
+  await expect(table.getByRole("button")).toHaveCount(positions.length + branches.length);
+  for (const name of branches) await expect(table.getByRole("button", { name, exact: true })).toBeVisible();
   await expect(table.locator('button[aria-expanded="true"]')).toHaveCount(0);
   await table.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("xiaolin-ten-gods.png") });
+  const hai = table.getByRole("button", { name: "年柱地支亥，属水", exact: true });
+  await hai.click();
+  const links = gods.getByRole("list", { name: "这个字在盘里的关系" });
+  await links.getByRole("button", { name: /六冲/ }).click();
+  await expect(links.locator('[data-current] p')).toContainText("日柱的“巳”");
+  await expect(table.locator("[data-connection-target]")).toHaveCount(1);
+  await expect(table.getByRole("button", { name: "日柱地支巳，属火" })).toHaveAttribute("data-connection-target", "true");
+  await page.keyboard.press("Escape");
+  await expect(hai).toBeFocused();
+  await expect(table.locator("[data-connection-target]")).toHaveCount(0);
   for (const [position, god] of positions) {
     const word = table.getByRole("button", { name: position + "，" + god, exact: true });
     await word.focus();

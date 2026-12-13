@@ -1,6 +1,10 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { LunarUtil } from "lunar-typescript";
 import { createPortal } from "react-dom";
 import type { AnnualWordEvidence } from "../lib/annual-word-evidence";
+import { chartConnections, type ConnectionSpot } from "../lib/chart-connections";
+import { readChartStem } from "../lib/reading-transit-chart";
+import { ReadingConnections } from "./reading-connections";
 import "./reading-pillar-evidence.css";
 
 const columns = [
@@ -23,8 +27,27 @@ interface Props {
   id?: string;
 }
 
+// Keep the marks from the original sentence separate from the related characters.
+// A saved reading only supplies the columns captured with its verified word.
+function wordConnections({ pillars, marks, word }: PillarEvidence) {
+  const day = pillars.find(p => p.position === "day")?.ganZhi[0];
+  const source = marks.find(m => m.part === "hidden" || m.part === "stem" && m.position !== "day");
+  if (!day || !source || readChartStem(day, source.char)?.name !== word) return [];
+  const chart = pillars.map(({ position, ganZhi }) => ({
+    id: position, label: columns.find(c => c.position === position)!.label,
+    pair: ganZhi, stem: ganZhi[0]!, branch: ganZhi[1]!, luck: position === "dayun",
+    hidden: LunarUtil.ZHI_HIDE_GAN[ganZhi[1]!] ?? [], stars: []
+  }));
+  const column = chart.find(c => c.id === source.position);
+  if (!column || source.part === "stem" && column.stem !== source.char) return [];
+  const at: ConnectionSpot["at"] = source.part === "stem" ? "stem" : `hidden:${column.hidden.indexOf(source.char)}`;
+  return chartConnections(chart, { id: column.id, at });
+}
+
 export function ReadingPillarEvidence({ evidence, onReturn, id }: Props) {
   const headingId = useId();
+  const connections = useMemo(() => wordConnections(evidence), [evidence]);
+  const [active, setActive] = useState(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -42,8 +65,12 @@ export function ReadingPillarEvidence({ evidence, onReturn, id }: Props) {
     : position === "monthly" ? showMonth : !star || position !== "annual");
   function character(position: Position, part: CellPart, char: string) {
     const used = evidence.marks.some(mark => mark.position === position && mark.part === part && mark.char === char);
-    if (!used) return char;
-    return <span key={char}><mark data-pillar={position} data-part={part}>{char}</mark><span className="sr-only">（本句所用）</span></span>;
+    const linked = connections[active]?.targets.some(t => t.id === position && t.at === part);
+    if (!used && !linked) return char;
+    return <span key={char} data-word-linked={linked || undefined}>
+      {used ? <><mark data-pillar={position} data-part={part}>{char}</mark><span className="sr-only">（本句所用）</span></> : char}
+      {linked && <span className="sr-only">（当前关系）</span>}
+    </span>;
   }
 
   return createPortal(<dialog id={id} ref={dialogRef} className="reading-pillar-evidence" aria-labelledby={headingId}
@@ -71,6 +98,7 @@ export function ReadingPillarEvidence({ evidence, onReturn, id }: Props) {
       </tbody>
     </table>
     {!chart.has("hour") && <p className="reading-pillar-evidence__note">出生时刻不详，时柱留空。</p>}
+    <ReadingConnections connections={connections} activeIndex={active} onChange={setActive} />
     <button className="reading-pillar-evidence__return" type="button" onClick={onReturn}>回到原句</button>
   </dialog>, document.body);
 }

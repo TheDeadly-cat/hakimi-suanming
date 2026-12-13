@@ -50,5 +50,9 @@ test("自己填北京早上七点零五，换真太阳时跨过时辰，原盘�
   await compared.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("solar-comparison.png") });
   await page.reload();
-  await expect(natal.getByLabel("四柱与神煞")).toContainText("壬辰");
+  const original = natal.getByLabel("四柱与神煞");
+  await expect(original.getByRole("button", { name: "时柱壬辰的壬，查看十神" })).toHaveText("壬");
+  await expect(original.getByRole("button", { name: "时柱壬辰的辰，查看藏干" })).toHaveText("辰");
+  await expect(original.getByRole("button", { name: "时柱壬水，看盘中关系" })).toHaveText("水");
+  await expect(original.getByRole("button", { name: "时柱辰土，看盘中关系" })).toHaveText("土");
 });

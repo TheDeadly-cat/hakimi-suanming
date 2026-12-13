@@ -79,3 +79,26 @@ it("shows origin, target, hidden stems and restores keyboard focus without leavi
   view.rerender(<ReadingTransitChart revision={revision} year="丙午" luck={[]} />);
   expect(screen.queryByRole("region", { name: /流月甲子/ })).toBeNull();
 });
+
+it("marks only the matching birth or transit cells for the chosen branch group and clears them on the next word", () => {
+  render(<ReadingTransitChart revision={revision} year="戊申" month="甲子" luck={luck} />);
+  const table = screen.getByRole("table");
+  const marked = () => Array.from(table.querySelectorAll("[data-connection-target]"), b => b.getAttribute("aria-label"));
+  fireEvent.click(within(table).getByRole("button", { name: "流月甲子 · 地支子" }));
+  const list = within(screen.getByRole("list", { name: "这个字在盘里的关系" }));
+  fireEvent.click(list.getByRole("button", { name: "三合 · 流年、交运后" }));
+  expect(marked()).toEqual(["交运后庚辰 · 地支辰", "流年戊申 · 地支申"]);
+  fireEvent.click(list.getByRole("button", { name: "三合 · 月柱、时柱" }));
+  expect(marked()).toEqual(["月柱甲申 · 地支申", "时柱壬辰 · 地支辰"]);
+  const hidden = within(table).getByRole("button", { name: "年柱乙亥 · 藏干甲 正财" });
+  fireEvent.click(hidden);
+  expect(hidden.getAttribute("aria-description")).toContain("木");
+  expect(marked()).toEqual(["月柱甲申 · 天干甲 正财"]);
+  const taken = within(screen.getByRole("list")).getByRole("button", { name: /甲木透出.*流月/ });
+  fireEvent.click(taken);
+  expect(marked()).toEqual(["流月甲子 · 天干甲 正财"]);
+  fireEvent.keyDown(taken, { key: "Escape" });
+  expect(document.activeElement).toBe(hidden);
+  expect(marked()).toEqual([]);
+  expect(screen.queryByRole("list")).toBeNull();
+});

@@ -13,6 +13,18 @@
   box-shadow: var(--shadow-popover);
 }
 .reading-pillar-evidence::backdrop { background: var(--scrim); }
+.reading-pillar-evidence:has(.reading-connections) {
+  width: min(38rem, calc(100% - 2rem));
+  background: linear-gradient(160deg, #e8f3ee, #fffefa 15rem);
+  border: 0;
+  border-radius: 18px;
+}
+.reading-pillar-evidence [data-word-linked] {
+  text-decoration: underline 3px #b66038;
+  text-underline-offset: 5px;
+}
+.reading-pillar-evidence [data-word-linked] mark { border-color: #b66038; }
+.reading-pillar-evidence .reading-connections { margin-top: 1rem; }
 .reading-pillar-evidence h2 { margin: 0; font: 650 clamp(1.3rem, 3.5vw, 1.6rem)/1.45 var(--font-editorial); }
 .reading-pillar-evidence__explanation { margin: .7rem 0 1.2rem; line-height: 1.8; }
 .reading-pillar-evidence table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: center; }

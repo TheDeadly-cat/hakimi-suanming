@@ -22,6 +22,7 @@ import { AppFeedbackDetails } from "./app-feedback-details";
 import { parseChartRoute } from "../lib/transit-route";
 import "./app-shell-polish.css";
 import "./app-shell-reading.css";
+import "./reading-landscape.css";
 import "./app-shell-mobile-navigation.css";
 
 type NavItem = {
@@ -179,10 +180,19 @@ function routeContextForLocation(pathname: string, search: string): RouteContext
   return { group: "路径恢复", label: "页面未找到" };
 }
 
+function ReadingMark() {
+  return <svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+    <path fill="#20605d" d="M20 1a19 19 0 0 1 18 25L27 14l-5 6-7-9L2 25A19 19 0 0 1 20 1Z"/>
+    <circle cx="24" cy="10" r="3.6" fill="#fff9e8"/>
+    <path fill="#20605d" d="M2 28 15 15l12 15-12-8-9 11ZM24 22l3-4 10 10-3 5Z"/>
+    <path fill="#a54835" d="M8 34q13-6 24 0-13 10-24 0Z"/>
+  </svg>;
+}
+
 function Brand({ reading = false }: { reading?: boolean }) {
   return (
     <AppLink href="/" className="brand" aria-label={reading ? "哈基米八字首页" : "哈基米八字研究台首页"}>
-      <img src="/brand-mark.svg" alt="" width="40" height="40" />
+      {reading ? <ReadingMark /> : <img src="/brand-mark.svg" alt="" width="40" height="40" />}
       <span>
         <strong>哈基米</strong>
         <small>{reading ? "八字" : "八字研究台"}</small>
@@ -195,7 +205,7 @@ function ReadingHeader({ pathname, readingHref, person }: { pathname: string; re
   return <header className="reading-site-header" aria-label="哈基米八字">
     <div className="reading-site-header__inner">
       <AppLink href="/" className="reading-site-brand" aria-label="哈基米八字首页">
-        <img src="/brand-mark.svg" alt="" width="35" height="35" /><span>哈基米八字</span>
+        <ReadingMark /><span>哈基米八字</span>
       </AppLink>
       {person && <span className="reading-site-person" title={person}>{person}</span>}
       <nav aria-label="主导航">

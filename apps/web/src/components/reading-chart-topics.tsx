@@ -8,6 +8,9 @@ import { ReadingPillarReferences } from "./reading-pillar-references";
 import { natalStarsScope, readNatalPillarStars, type NatalStarLocation } from "../lib/natal-pillar-stars";
 import { readPillarNayin } from "../lib/pillar-nayin";
 import { buildTenGodChartReading } from "../lib/ten-god-chart-reading";
+import { chartConnections, natalColumns, type ConnectionSpot } from "../lib/chart-connections";
+import { readChartStem } from "../lib/reading-transit-chart";
+import { ReadingConnections } from "./reading-connections";
 import "./reading-pillar-ink.css";
 import "./reading-chart-topics.css";
 
@@ -37,10 +40,14 @@ export function ReadingChartTopics(props: ChartTopicsProps) {
 }
 
 type Pillar = ReturnType<typeof readNatalPillarStars>[number];
-function PillarCharacters({ pillar, elements, locations, stemButton, palaceButton }: {
+function PillarCharacters({ pillar, elements, hidden, locations, stemButton, palaceButton, selection, targets, linkButton }: {
   pillar: Pillar; elements: string; locations: NatalStarLocation[];
+  hidden: readonly string[];
   stemButton: ButtonHTMLAttributes<HTMLButtonElement>;
-  palaceButton?: ButtonHTMLAttributes<HTMLButtonElement>;
+  palaceButton: ButtonHTMLAttributes<HTMLButtonElement>;
+  selection?: ConnectionSpot;
+  targets: ConnectionSpot[];
+  linkButton: (field: "stem" | "branch" | "god") => ButtonHTMLAttributes<HTMLButtonElement>;
 }) {
   const origin = locations.find(location => location.fromPillar === pillar.name)?.fromField;
   const matchedLocation = locations.find(location => location.atPillar === pillar.name);
@@ -54,20 +61,25 @@ function PillarCharacters({ pillar, elements, locations, stemButton, palaceButto
         ? <mark data-star-origin={fromHere || undefined} data-star-match={foundHere || undefined}>{pillar[field]}</mark>
         : pillar[field];
       const button = field === "stem" ? stemButton : palaceButton;
-      return button
-        ? <button key={field} type="button" data-pillar-element={elements[index]} className="reading-pillar-stars__character" {...button}>{character}</button>
-        : <span key={field}>{character}</span>;
+      return <span className="reading-pillar-pair" key={field}
+        data-link-origin={selection?.id === pillar.name && selection.at === field || undefined}
+        data-link-target={targets.some(t => t.at === field) || undefined}>
+        <button type="button" data-pillar-element={elements[index]} className="reading-pillar-stars__character" {...button}>{character}</button>
+        <button type="button" className="reading-pillar-element" {...linkButton(field)}>{elements[index]}</button>
+      </span>;
     })}</strong>
     <small className="reading-pillar-stars__location">
       {origin && <span data-trace="from">{wholePillar ? "整柱对照" : `从${pillar[origin]}起查`}</span>}
       {match && !wholePillar && <span data-trace="to">落在{pillar[match]}</span>}
-      {!origin && !match && <>{elements[0]} · {elements[1]}</>}
+      {targets.filter(t => t.at.startsWith("hidden:")).map(t =>
+        <span data-trace="to" key={t.at}>{pillar.branch}藏{hidden[Number(t.at.slice(7))]}</span>)}
     </small>
   </>;
 }
 
 function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTopicsProps) {
   const id = useId();
+  const columns = useMemo(() => natalColumns(revision), [revision]);
   // Looking up a historical case keeps the selected word, book and exercise mounted.
   const [{ open, comparing }, setView] = useState<{ open: string | null; comparing: boolean }>({
     open: sample === "day-stars" ? "stars" : null, comparing: false
@@ -96,6 +108,18 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
   const day = revision.facts.pillars.day;
   const [entryKey, navigation, previousKey] = open?.split("/") ?? [];
   const selectedBranch = pillars.find(p => entryKey === (p.name === "day" ? "day-palace" : p.name + "-branch"));
+  const selectedPillar = entryKey === "connect" ? pillars.find(p => p.name === navigation) : undefined;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const selection: ConnectionSpot | undefined = selectedPillar
+    ? { id: selectedPillar.name, at: previousKey === "branch" ? "branch" : "stem" }
+    : selectedBranch ? { id: selectedBranch.name, at: "branch" } : undefined;
+  const originId = selection?.id, originPart = selection?.at;
+  const connections = useMemo(() => originId && originPart
+    ? chartConnections(columns, { id: originId, at: originPart }) : [], [columns, originId, originPart]);
+  const targetSpots = connections[activeIndex]?.targets ?? [];
+  const selectedLabel = selectedPillar && (previousKey === "branch" ? "地支" : "天干");
+  const selectedName = selectedPillar && previousKey !== "branch"
+    ? readChartStem(day.stem, selectedPillar.stem, selectedPillar.name === "day") : undefined;
   const branchWords = useMemo(() => {
     if (!selectedBranch) return null;
     try { return buildTenGodChartReading(revision, guidance).pillars.find(p => p.position === selectedBranch.name); }
@@ -103,7 +127,12 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
   }, [selectedBranch, revision, guidance]);
   const terms = pillars.flatMap(pillar => pillar.terms);
   const previousTerm = navigation === "from" ? terms.find(item => item.key === previousKey) : undefined;
-  const star = open === "day-palace" ? {
+  const star = selectedPillar ? {
+    key: open!, title: `${selectedPillar.label} · ${previousKey === "branch"
+      ? selectedPillar.branch + revision.facts.pillars[selectedPillar.name].wuXing[1]
+      : selectedPillar.stem + revision.facts.pillars[selectedPillar.name].wuXing[0]}${selectedName ? " · " + selectedName.name : ""}`,
+    traces: [], meaning: "", example: ""
+  } : open === "day-palace" ? {
     key: open, title: `${day.branch}是这张盘的夫妻宫`,
     traces: [{ basis: `看日柱${day.ganZhi}。上面的“${day.stem}”是日干，下面的“${day.branch}”是日支，夫妻宫就在这里。`, location: null, source: null }],
     meaning: "传统上，看两个人怎样相处会看这个位置。要看某一年感情有没有变化，再把那一年的地支和它对照。", example: ""
@@ -150,6 +179,7 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
     trigger?.focus();
   };
   const choose = (key: string) => {
+    if (key !== open && key !== "cases") setActiveIndex(0);
     if (key !== "cases") setOpen(activeTopic === key ? null : key);
     else if (comparing) closeCases();
     else setView({ open, comparing: true });
@@ -188,9 +218,22 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
     {!showingGods && <>
     <div ref={chartWithExplanation} className="reading-pillar-lookup">
     <div className="reading-pillar-lookup__chart">
-    <dl className="reading-pillar-stars" aria-label="四柱与神煞">{pillars.map(pillar => <div key={pillar.name}>
+    <dl className="reading-pillar-stars" aria-label="四柱与神煞">{pillars.map(pillar => {
+      const god = readChartStem(day.stem, pillar.stem, pillar.name === "day")?.name;
+      const elements = revision.facts.pillars[pillar.name].wuXing;
+      function linkButton(field: "stem" | "branch" | "god") {
+        const key = `connect/${pillar.name}/${field}`;
+        const word = field === "god" ? god : field === "stem" ? pillar.stem + elements[0] : pillar.branch + elements[1];
+        return {
+          id: id + "-" + key, "aria-label": `${pillar.label}${word}，看盘中关系`,
+          "aria-expanded": open === key, "aria-controls": id + "-star-reading", onClick: () => choose(key)
+        };
+      }
+      return <div key={pillar.name}>
       <dt>{pillar.label}</dt><dd>
-        <PillarCharacters pillar={pillar} elements={revision.facts.pillars[pillar.name].wuXing} locations={locations} stemButton={{
+        {god && <span className="reading-pillar-god"><button type="button" {...linkButton("god")}>{god}</button></span>}
+        <PillarCharacters pillar={pillar} elements={elements} locations={locations} hidden={revision.facts.pillars[pillar.name].hiddenStems}
+          selection={selection} targets={targetSpots.filter(t => t.id === pillar.name)} linkButton={linkButton} stemButton={{
           id: `${id}-${pillar.name}-stem`, "aria-label": `${pillar.label}${pillar.ganZhi}的${pillar.stem}，查看${pillar.name === "day" ? "日主" : "十神"}`,
           "aria-controls": `${id}-gods`, onClick: () => openGods(pillar.name)
         }} palaceButton={pillar.name === "day" ? {
@@ -216,18 +259,22 @@ function ChartTopicsForRevision({ revision, guidance, sample, canSave }: ChartTo
         })}
         {!pillar.stars.length && <small className="reading-pillar-stars__empty">这柱未见所列神煞</small>}
       </dd>
-    </div>)}{pillars.length === 3 && <div><dt>时柱</dt><dd className="reading-pillar-stars__unknown">时刻不详</dd></div>}</dl>
+    </div>})}{pillars.length === 3 && <div><dt>时柱</dt><dd className="reading-pillar-stars__unknown">时刻不详</dd></div>}</dl>
     <p className="reading-chart-topics__scope">{natalStarsScope(revision)}点柱下的名字，可以对照起查的字和落点。</p>
     </div>
     <div className="reading-pillar-lookup__notes">
     {!star && !referenceOpen?.startsWith("references") && <div className="reading-pillar-guide">
       <h4>先看日柱的“{day.stem}”</h4>
+      <p>点五行或十神，看它和盘里哪些字有联系。换一条关系，盘上会标出对应的字。</p>
       <p>左起第三列“{day.ganZhi}”对应出生那天。上面的“{day.stem}”属{day.wuXing[0]}，叫日主。看十神时，其他天干都和它比较。</p>
       <p>下面的“{day.branch}”属{day.wuXing[1]}，这个位置也叫夫妻宫。点“{day.branch}”，就能看它在感情里怎么读。</p>
     </div>}
     <div id={`${id}-star-reading`} hidden={!star || !!voidEntry} aria-labelledby={star && !voidEntry ? `${id}-${star.key}` : undefined}
       role="region" className="reading-pillar-stars__explanation">
       {star && !voidEntry && <><h4 ref={starHeading} tabIndex={-1}>{star.title}</h4>
+        {selectedPillar && selectedLabel && <p className="reading-link-caption">{selectedPillar.label}的{selectedLabel}“{previousKey === "branch" ? selectedPillar.branch : selectedPillar.stem}”{selectedName && selectedName.name !== "日主" ? `，对日主${day.stem}来说是${selectedName.name}` : ""}。</p>}
+        <ReadingConnections connections={connections} activeIndex={activeIndex} onChange={setActiveIndex} />
+        {selectedName && <details className="reading-link-meaning"><summary>怎么看出是{selectedName.name}？</summary><p>{selectedName.text}</p></details>}
         {star.traces.map(trace => <div key={trace.location?.fromPillar ?? star.key}>
           <p>{trace.basis}</p>
           {!sharedSource && trace.source && <a className="reading-chart-example-link" href={trace.source.url} target="_blank" rel="noreferrer">{trace.source.title}</a>}

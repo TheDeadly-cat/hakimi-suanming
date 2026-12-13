@@ -64,8 +64,9 @@ export function ReadingAnnualBasis({ conclusion, index, label, children }: { con
   </>;
 }
 
-export function ReadingAnnualDomainBasis({ model, index, domain, label, afterPeriod }: {
+export function ReadingAnnualDomainBasis({ model, index, domain, label, afterPeriod, brief }: {
   model: AnnualModel; index?: ReadingExplanationIndex; domain: Domain; label?: string;
+  brief?: boolean;
   afterPeriod?: (id: string, label: string) => ReactNode;
 }) {
   const { primaryYear: year, selectedBranchId: branchId, sourceBinding } = model;
@@ -89,12 +90,13 @@ export function ReadingAnnualDomainBasis({ model, index, domain, label, afterPer
   return <>
     {shared && <p>交运前后，这一项的判断相同。</p>}
     {(shared ? segments.slice(0,1) : segments).map(({ period, conclusion }) => conclusion?.evidence.annualExplanation && <ReadingAnnualExplanation
-      key={conclusion.stableId} conclusion={conclusion} index={index}
+      key={conclusion.stableId} conclusion={conclusion} index={index} part={brief ? "reading" : undefined}
       periodLabel={!shared && segments.length > 1 ? `${readableTime(period.startInstant)} 起，至 ${readableTime(period.endExclusiveInstant)} 前（北京时间）` : undefined} />)}
     <BasisDisclosure label={label ?? `看${labels[domain]}依据`} key={`${sourceBinding.revisionId}/${year}/${branchId}/${domain}`}>
       {!segments.length && <p>这份报告没有记下这一年的分段依据。</p>}
       {segments.map(({ period, conclusion }) => <div key={period.startInstant}>
           {segments.length > 1 && <h4>{readableTime(period.startInstant)} 起，至 {readableTime(period.endExclusiveInstant)} 前（北京时间）</h4>}
+          {brief && conclusion && domain === "relationship" && <ReadingAnnualExplanation conclusion={conclusion} index={index} part="checks" />}
           {conclusion ? <BasisText conclusion={conclusion} index={index} /> : <p>这份报告没有记下这段的{labels[domain]}依据。</p>}
         </div>)}
     </BasisDisclosure>

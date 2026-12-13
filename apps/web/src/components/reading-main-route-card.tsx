@@ -51,6 +51,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
   const domains = new Map(model.domainNotes.filter(note => note.target.year === model.primaryYear).map(note => [note.domain, note.domainLabel]));
   const annualRows = range === "year" && model.status === "ready" && model.summary.length === annualDomains.length
     && model.summary.every(line => line.indexOf("：") > 0) ? model.summary : null;
+  const yearStamp = annualRows && readings.find(item => item.year === model.primaryYear)?.ganZhi;
   const birthdayName = annualRows && /^我的命盘 · \d{4}-\d\d-\d\d$/u.test(caseName);
   const annualTitle = birthdayName ? `我的${model.primaryYear}年` : caseName ? `${caseName}的${model.primaryYear}年` : `${model.primaryYear}年的解读`;
   const turnDate = model.nextTurningPoint ? date(model.nextTurningPoint.atInstant) : null;
@@ -107,6 +108,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
     {!annualRows && <p className="reading-main-route-identity"><strong>{caseName || "当前档案"}</strong><span>{model.range.label}</span></p>}
     <div className="reading-main-route-heading">
       <h2 ref={heading} tabIndex={-1} id={`${id}-heading`} className={annualRows ? "reading-main-route-identity" : undefined}>{needsInput ? "这份资料还不能确定一条走势" : annualRows ? annualTitle : model.status === "ready" && opening ? opening : model.headline}</h2>
+      {yearStamp && <span className="reading-year-seal" aria-label={yearStamp + "年"}>{yearStamp}</span>}
       {range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" compact={Boolean(annualRows)} canLoadYear={canLoadYear}
         onChange={year => { if (year !== undefined) onYearChange(year); }} />}
     </div>
@@ -131,7 +133,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
         return <div className="reading-annual-domain" key={domain} data-reading-domain={domain}>
           {onOpenDomain && domains.has(domain) ? <button className="reading-annual-opening" type="button" aria-label={label} aria-describedby={`${id}-${domain}-meaning`} onClick={() => onOpenDomain(domain, model.primaryYear!)}>
             <strong>{label}<ChevronRight size={14} aria-hidden="true" /></strong>{meaningText}</button> : <p className="reading-annual-opening"><strong>{label}</strong>{meaningText}</p>}
-          <div className="reading-annual-support"><ReadingAnnualDomainBasis model={model} index={index} domain={domain} label={`看${label}依据`} /></div>
+          <div className="reading-annual-support"><ReadingAnnualDomainBasis brief model={model} index={index} domain={domain} label={`看${label}依据`} /></div>
         </div>;
       })}</div> : needsInput ? <p>{missingSex ? "出生性别未填写。补上这项资料，就能按所选规则确定各阶段的先后顺序。" : "现有资料给出了两种可能的阶段顺序。请先核对出生资料和排盘规则。"}</p>
         : (model.status === "ready" ? otherTopics : model.summary).map((line, n) => <p key={n}>{line}</p>)}

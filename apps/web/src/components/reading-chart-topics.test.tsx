@@ -20,6 +20,29 @@ async function fixture(date: string, time: string = exampleBirthInput.time) {
 }
 
 describe("出生时的命盘", () => {
+  it("点月柱正财和巳火能逐条对照，切换后只留下当前关系的位置", async () => {
+    render(<ReadingChartTopics revision={await fixture("1995-08-18")} />);
+    const chart = screen.getByLabelText("四柱与神煞");
+    const wealth = within(chart).getByRole("button", { name: "月柱正财，看盘中关系" });
+    fireEvent.click(wealth);
+    expect(chart.querySelector("[data-link-origin]")?.textContent).toBe("甲木");
+    expect([...chart.querySelectorAll("[data-trace=to]")].map(n => n.textContent)).toEqual(["亥藏甲", "辰藏乙"]);
+    fireEvent.click(screen.getByRole("button", { name: /伤官生财/ }));
+    expect(chart.querySelector("[data-trace=to]")).toBeNull();
+    expect(chart.querySelector("[data-link-target]")?.textContent).toBe("壬水");
+    expect(screen.getByText(/时干壬水（伤官）生月干甲木（正财）/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /伤官生财/ }));
+    expect(chart.querySelector("[data-link-target]")).toBeNull();
+    const fire = within(chart).getByRole("button", { name: "日柱巳火，看盘中关系" });
+    fireEvent.click(fire);
+    expect(chart.querySelector("[data-link-origin]")?.textContent).toBe("巳火");
+    expect(chart.querySelector("[data-link-target]")?.textContent).toBe("亥水");
+    expect(screen.getByRole("button", { name: "巳亥六冲" }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("list", { name: "这个字在盘里的关系" }).textContent).not.toMatch(/没见到|没有|还差|不成/);
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(fire);
+    expect(chart.querySelector("[data-link-target]")).toBeNull();
+  });
   it("keeps a single four-column chart when changing between the day guide and a star", async () => {
     render(<ReadingChartTopics revision={await fixture("1995-08-18")} />);
     const chart = screen.getByLabelText("四柱与神煞");
@@ -50,9 +73,10 @@ describe("出生时的命盘", () => {
       fireEvent.click(word);
       const hidden = await screen.findByRole("button", { name: new RegExp(entry.slice(0,2) + ".中第.个藏干" + stem[0]) });
       expect(hidden.getAttribute("aria-expanded")).toBe("true");
-      expect(document.querySelector(".ten-god-selected")?.textContent).toContain(
-        stem[0] === "庚" ? "没有透出" : stem[0] === "甲" ? "月柱天干也写着“甲”" : "年柱天干也写着“乙”"
-      );
+      const text = document.querySelector(".ten-god-selected")?.textContent;
+      expect(text).not.toContain("没有透出");
+      if (stem[0] === "庚") expect(text).toContain("劫财");
+      else expect(text).toContain(stem[0] === "甲" ? "月柱天干也写着“甲”" : "年柱天干也写着“乙”");
       fireEvent.click(screen.getByRole("button", { name: "返回出生盘" }));
       expect(document.activeElement).toBe(screen.getByRole("button", { name: stem }));
       await userEvent.keyboard("{Escape}");
@@ -142,7 +166,10 @@ describe("出生时的命盘", () => {
     const chart = await fixture("1995-08-18");
     render(<ReadingChartTopics revision={chart} sample="intro" />);
     const pillars = screen.getByLabelText("四柱与神煞");
-    expect([...pillars.querySelectorAll("dd > strong")].map(cell => cell.textContent)).toEqual(["乙亥", "甲申", "辛巳", "壬辰"]);
+    expect([...pillars.querySelectorAll("dd > strong")].map(cell =>
+      [...cell.querySelectorAll(".reading-pillar-stars__character")].map(b => b.textContent).join(""))
+    ).toEqual(["乙亥", "甲申", "辛巳", "壬辰"]);
+    expect([...pillars.querySelectorAll(".reading-pillar-element")].map(b => b.textContent).join("")).toBe("木水木金金火水土");
     const palace = within(pillars).getByRole("button", { name: "日柱辛巳的巳，查看夫妻宫" });
     expect(palace.textContent).toBe("巳");
     palace.focus();

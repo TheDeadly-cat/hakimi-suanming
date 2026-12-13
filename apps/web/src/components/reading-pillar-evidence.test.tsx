@@ -33,6 +33,12 @@ describe("正文中的字落在哪里", () => {
     expect([...table.querySelectorAll("mark")].map(node => [node.dataset.pillar, node.dataset.part, node.textContent]))
       .toEqual([["day", "stem", "辛"], ["annual", "stem", "丙"]]);
     expect(document.activeElement).toBe(within(dialog).getByRole("heading", { name: "正官在盘上的位置" }));
+    expect(within(dialog).getByRole("list", { name: "这个字在盘里的关系" }).textContent).toContain("天干五合");
+    const wood = within(dialog).getAllByRole("button", { name: /木生火/ })[0]!;
+    fireEvent.click(wood);
+    expect(wood.getAttribute("aria-expanded")).toBe("true");
+    expect(table.querySelector("[data-word-linked]")?.textContent).toMatch(/乙|甲/u);
+    expect(table.querySelectorAll("mark")).toHaveLength(2);
     fireEvent.click(within(dialog).getByRole("button", { name: "回到原句" }));
     expect(onReturn).toHaveBeenCalledTimes(1);
     expect(fireEvent(dialog, new Event("cancel", { cancelable: true }))).toBe(false);

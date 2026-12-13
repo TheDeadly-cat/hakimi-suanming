@@ -85,6 +85,46 @@ describe("本盘的十神", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("follows the selected relation to the exact hidden stems, and reads the other end of the same pair", () => {
+    render(<TenGodChartReading revision={revision} initialPosition="month" />);
+    const chart = screen.getByRole("table");
+    const marked = () => Array.from(chart.querySelectorAll("[data-connection-target]"), b => b.getAttribute("aria-label"));
+    const pick = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    expect(screen.queryByText("本盘没出现的十神")).toBeNull();
+    expect(screen.getByRole("button", { name: /木在地支有根/ }).getAttribute("aria-expanded")).toBe("true");
+    pick(/木在地支有根/);
+    expect(marked()).toEqual([]);
+    pick(/木在地支有根/);
+    expect(marked()).toEqual(["年柱亥中第2个藏干甲，正财", "时柱辰中第2个藏干乙，偏财"]);
+    pick(/伤官生财/);
+    expect(marked()).toEqual(["时柱天干壬，伤官"]);
+    expect(screen.getByRole("list").querySelector("[data-current] p")?.textContent).toContain("时干壬水（伤官）生月干甲木（正财）");
+    pick(/^时柱天干壬/);
+    pick(/伤官生财/);
+    expect(marked()).toEqual(["年柱天干乙，偏财", "月柱天干甲，正财"]);
+    pick(/^年柱地支亥/);
+    const clash = screen.getByRole("button", { name: /六冲/ });
+    fireEvent.click(clash);
+    expect(marked()).toEqual(["日柱地支巳，属火"]);
+    expect(screen.getByRole("list").textContent).not.toMatch(/三合|三刑|未见|还差/);
+    fireEvent.keyDown(clash, { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "年柱地支亥，属水" }));
+    expect(marked()).toEqual([]);
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("keeps the selected hidden index when going directly from one sibling to another", () => {
+    const view = render(<TenGodChartReading revision={revision} initialPosition="year" initialHidden={1} />);
+    expect(screen.getByRole("heading", { name: "年支亥里的甲 · 正财" })).toBe(document.activeElement);
+    expect(screen.getByRole("list").textContent).toContain("月柱天干也写着“甲”");
+    view.rerender(<TenGodChartReading revision={revision} initialPosition="year" initialHidden={0} />);
+    expect(screen.getByRole("heading", { name: "年支亥里的壬 · 伤官" })).toBe(document.activeElement);
+    expect(screen.getByRole("list").textContent).toContain("时柱天干也写着“壬”");
+    view.rerender(<TenGodChartReading revision={revision} initialPosition="hour" initialHidden={2} />);
+    expect(screen.getByRole("list").textContent).toContain("食神生财");
+    expect(screen.getByRole("list").textContent).not.toMatch(/透出|未见|没有/);
+  });
+
   it.each(["unknown_hour", "date_only"] as const)("omits the hour column and its interpretations with %s", precision => {
     const partial = { ...revision, input: { ...revision.input, time: null, timePrecision: precision } };
     render(<TenGodChartReading revision={partial} guidance={guidance} initialPosition="hour" />);

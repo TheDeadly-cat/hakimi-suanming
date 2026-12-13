@@ -1,0 +1,20 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="50" cy="51" r="40" fill="#f5ead1"/>
+  <g fill="none" stroke="#896732" stroke-width="1.45">
+    <path d="M22 85C61 76 55 20 86 19M24 76Q48 69 54 8M39 77Q65 69 94 44"/>
+  </g>
+  <path fill="#bb833d" d="M31 73Q14 65 17 32q11 15 14 41M27 82q25-3 36 5-22 4-36-5M37 63Q30 43 34 17q9 13 3 46"/>
+  <g fill="#b97e2e">
+    <path id="seed" d="M51 16q-4-11 10-14c-5 2 0 10-10 14Z"/>
+    <use href="#seed" transform="translate(-4 12)"/><use href="#seed" transform="translate(-7 24)"/>
+    <use href="#seed" transform="translate(95 16) scale(-1 1) rotate(-35 52 17)"/>
+    <use href="#seed" transform="translate(98 6) scale(-1 1) rotate(-35 52 17)"/>
+    <use href="#seed" transform="translate(21 9) rotate(44 52 17)"/>
+    <use href="#seed" transform="translate(13 17) rotate(60 52 17)"/>
+    <use href="#seed" transform="translate(7 27) rotate(60 52 17)"/>
+    <use href="#seed" transform="translate(30 36) rotate(45 52 17)"/>
+    <use href="#seed" transform="translate(20 45) rotate(39 52 17)"/>
+    <use href="#seed" transform="translate(11 52) rotate(39 52 17)"/>
+  </g>
+  <path fill="#9e8f48" d="M29 82q24-14 56-5-19-1-56 5M25 78q-5-11-23-15 7 12 23 15M46 67q13-25 39-31-5 12-39 31"/>
+</svg>
