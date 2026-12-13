@@ -17,6 +17,7 @@ import { buildMainRouteReading, type MainRouteReading } from "../lib/main-route-
 import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import type { LocalReadingTimeline } from "../lib/local-reading-timeline";
 import { ReadingMainRouteCard } from "./reading-main-route-card";
+import { ReadingYearsReview, type ReviewSelection } from "./reading-years-review";
 import { ReadingAnnualBasis } from "./reading-annual-basis";
 import { ReadingYearPicker } from "./reading-year-picker";
 import { matchesReadingStage } from "../lib/reading-stage-groups";
@@ -161,6 +162,9 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   const currentYear = new Date().getFullYear();
   const previousStageWindow = useRef<{ range: "three_years" | "ten_years"; year?: number } | null>(null);
   const [routeDetail, setRouteDetail] = useState<RouteDetail | null>(() => restoredRouteDetail(overview.detail));
+  // Loading another year's month index can temporarily remove the overview.
+  // Keep the selection here, bound to the overview's case, branch and range.
+  const [reviewSelection, setReviewSelection] = useState<ReviewSelection>();
   const routeDetailRef = useRef<HTMLElement>(null);
   const detailTrigger = useRef<HTMLElement | null>(null);
   const mainReturn = useRef<{ query: ReadingExplanationQuery; overview: ReturnType<typeof readReadingOverviewNavigation>;
@@ -196,7 +200,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   const workbenchRef = useRef<HTMLElement>(null);
   const pendingYearFocus = useRef<{ year: number; control: string } | null>(null);
   const returnPoint = useRef<{ revisionId: string; conclusionId: string; scrollY: number; trigger: HTMLButtonElement; topic: ReadingExplanationTopic } | null>(null);
-  const pendingFocus = useRef<"open" | "return" | "topic" | "chapter" | null>(null);
+  const pendingFocus = useRef<"open" | "return" | "topic" | "chapter" | "review" | null>(null);
   const periodFocus = useRef<"overview" | "year" | null>(step && step.view !== "month" ? step.view : null);
   function visitPeriod(next: ReadingPeriodStep) {
     pendingFocus.current = null;
@@ -399,11 +403,14 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   const selected = selectedId ? index.conclusions.find(item => item.stableId === selectedId) : null;
   useLayoutEffect(() => {
     if (loading || !pendingFocus.current) return;
-    if (pendingFocus.current === "topic" || pendingFocus.current === "chapter") {
+    if (pendingFocus.current === "topic" || pendingFocus.current === "chapter" || pendingFocus.current === "review") {
       const reader = workbenchRef.current;
       const annualDetail = query.year && answer.status === "answered" && ["career", "wealth", "relationship"].includes(answer.topic);
       let target: HTMLElement | null | undefined;
-      if (pendingFocus.current === "chapter") {
+      if (pendingFocus.current === "review") {
+        target = reader?.querySelector<HTMLElement>(".reading-review-start")
+          ?? reader?.querySelector<HTMLElement>(".reading-main-route-heading h2, [role='alert']");
+      } else if (pendingFocus.current === "chapter") {
         target = reader?.querySelector<HTMLElement>(".reading-main-route-heading h2, [role='alert']");
       } else if (!mainVisible && answer.topic === "summary") {
         target = reader?.querySelector<HTMLElement>(".reading-summary-group > h3");
@@ -611,6 +618,25 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     {!annualOverview && !annualTopic && !natalChapter && personNavigation}
     {mainVisible && mainRouteResult.error ? <p role="alert">{mainRouteResult.error}</p> : null}
     {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} revision={revision} index={index} caseName={mainRouteSource!.caseName} range={overview.range} annual={mainRouteSource!.annual}
+      onReviewYears={onRequestYear && (() => {
+        const year = Math.max(1900, (mainRoute.primaryYear ?? currentYear) - 2);
+        pendingFocus.current = "review";
+        setReviewSelection(undefined);
+        setSelectedId(null); setRouteDetail(null);
+        setQuery({topic: "summary", year, branchId: query.branchId});
+        setOverview({view: "main", range: "three_years"});
+        onRequestYear(year, 3);
+      })}
+      review={overview.range !== "year" && !validRouteDetail && mainRoute.status === "ready" &&
+        <ReadingYearsReview model={mainRoute} index={index} example={example} canRecord={mainRouteSource!.canEdit}
+          monthsLoading={monthsLoading || loading} onRequestMonths={onRequestYear}
+          onBrowseYear={onRequestYear && (year => {
+            pendingFocus.current = "review";
+            setReviewSelection(undefined);
+            setQuery({topic: "summary", year, branchId: query.branchId});
+            requestWindow(year, overview.range);
+          })}
+          selection={reviewSelection} onSelect={setReviewSelection} />}
       birthChartId={chartTopics ? `${componentId}-birth-chart` : undefined}
       editHref={mainRouteSource!.canEdit ? `/cases/${encodeURIComponent(revision.caseId)}/revisions/${encodeURIComponent(revision.id)}/revise` : undefined}
       canLoadYear={Boolean(onRequestYear)} moreReadings={annualOverview ? <>{topicMenu}{searchTools}{structureLink}</> : undefined}

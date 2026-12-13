@@ -19,6 +19,8 @@ interface Props {
   model: MainRouteReading; caseName: string; range: MainRouteRange; years: number[]; index?: ReadingExplanationIndex;
   annual?: LocalAnnualOutlook | null;
   children?: ReactNode; moreReadings?: ReactNode;
+  review?: ReactNode;
+  onReviewYears?: () => void;
   birthChartId?: string;
   editHref?: string;
   canLoadYear?: boolean;
@@ -32,7 +34,7 @@ interface Props {
 const date = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 10);
 const time = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
-export function ReadingMainRouteCard({ model, revision, caseName, range, years, index, annual, children, moreReadings, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
+export function ReadingMainRouteCard({ model, revision, caseName, range, years, index, annual, children, moreReadings, review, onReviewYears, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const readings = useMemo(() => comparisonYears(model, annual, index), [model, annual, index]);
@@ -80,18 +82,19 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
     if (stage.summary !== other.summary) return stage.summary;
     return stage.conditions.find(value => !value.startsWith("判断区间 ") && !other.conditions.includes(value)) ?? stage.topic;
   };
-  const controlsAndEvidence = <><div className="reading-main-route-controls">
+  const controls = <div className="reading-main-route-controls">
       <label>查看范围<select value={range} onChange={event => onRangeChange(event.target.value as MainRouteRange)}>
         <option value="three_years">近三年</option><option value="year">所选一年</option><option value="ten_years">十年范围</option>
       </select></label>
       {range !== "year" && <label>起始年份<select value={model.range.requestedStartYear ?? ""} onChange={event => onYearChange(Number(event.target.value))} disabled={!years.length}>
         {!years.length ? <option value="">暂无年度结果</option> : null}
-        {years.map(year => <option value={year} key={year}>{year}年</option>)}
+        {(review && canLoadYear ? Array.from({length: 201}, (_, n) => 1900 + n) : years).map(year => <option value={year} key={year}>{year}年</option>)}
       </select></label>}
       {model.branches.length > 1 && model.selectedBranchId ? <label>查看路径<select value={model.selectedBranchId} onChange={event => onBranchChange(event.target.value)}>
         {model.branches.map(branch => <option value={branch.id} key={branch.id}>{branch.label}</option>)}
       </select></label> : null}
-    </div>
+    </div>;
+  const controlsAndEvidence = <>{!review && controls}
     <details className="reading-main-route-evidence"><summary>为什么这样判断 · 条件与依据</summary>
       {annualRows && model.primaryYear !== null && <button className="reading-main-route-primary" type="button" onClick={() => onOpenYear(model.primaryYear!)}>
         看 {model.primaryYear} 年重点</button>}
@@ -133,6 +136,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
         heading.current?.focus({ preventScroll: true });
         heading.current?.scrollIntoView?.({ block: "start" });
       }} />}
+    {annualRows && onReviewYears && <button className="reading-years-open" type="button" onClick={onReviewYears}>对照往年经历<span aria-hidden="true"> →</span></button>}
     {birthChartId && range === "year" && <a className="reading-jump-to-pillars" href={`#${birthChartId}`}>看出生盘，查十神和神煞 ↓</a>}
     </div>
     <div className="reading-main-route-summary">
@@ -155,6 +159,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
       {model.branches.map(branch => <button key={branch.id} type="button" onClick={() => onBranchChange(branch.id)}>{branch.label}</button>)}
       <p>这些结果彼此平行，选择只用于阅读，不表示哪条更可能。</p>
     </fieldset></details> : null}
+    {review && <div className="reading-review-start" tabIndex={-1}>{controls}{review}</div>}
     {!annualRows && model.primaryYear !== null ? <button className="reading-main-route-primary" type="button" onClick={() => onOpenYear(model.primaryYear!)}>
       看 {model.primaryYear} 年重点<span aria-hidden="true"> →</span></button> : null}
     {!annualRows && onOpenDomain && domains.size > 0 ? <nav className="reading-main-route-domains" aria-label={`${model.primaryYear} 年领域解读`}>

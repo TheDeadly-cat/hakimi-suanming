@@ -4,6 +4,7 @@ import type { ReadingConclusion, ReadingExplanationIndex } from "../lib/reading-
 import { formatDateTime } from "../lib/format";
 import { ReadingAnnualDomainBasis } from "./reading-annual-basis";
 import { LinkedPostscript, Postscript } from "./reading-postscript";
+import { ReadingYearsReview } from "./reading-years-review";
 import "./reading-saved-main-route.css";
 
 const time = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
@@ -92,7 +93,10 @@ export function ReadingSavedMainRoute({ report, exportActions }: { report: MainR
     {model.assumption ? <p>{model.assumption}</p> : null}
     {model.range.coverageNote ? <p>{model.range.coverageNote}</p> : null}
     {model.gaps.some(gap => gap.kind !== "missing_background") ? <p>有些时段没有可读的解读，具体日期见下方“更多”。</p> : null}
-    {model.range.mode !== "year" ? stages : null}
+    {model.range.mode !== "year" ? <>
+      <ReadingYearsReview model={model} index={report.index} savedAt={report.createdAt} reportId={report.reportId} />
+      {stages}
+    </> : null}
     <details className="reading-saved-more"><summary>更多</summary>
     {exportActions}
     <p>{formatDateTime(report.createdAt)} 保存。以下是当时的解读，不会按当前规则重算。</p>
