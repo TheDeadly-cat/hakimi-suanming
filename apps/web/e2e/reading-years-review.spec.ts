@@ -106,3 +106,33 @@ test("小林示例的三年和十年对照只展示虚构记录，同名同生�
   await expect(records).toContainText("实际只省了一小时");
   await expect(review).not.toContainText(experience);
 });
+
+test("只记得年份的经历不填进某个月，换了范围还可以找回有记录的年份", async ({ page }) => {
+  await recordSeptemberEvent(page);
+  const { review, year } = comparison(page);
+  await year(2025).click();
+  await review.getByRole("button", { name: "记一件事" }).click();
+  const undated = "这年换了办公室，只记得年份。";
+  await review.getByLabel("发生了什么？", { exact: true }).fill(undated);
+  await review.getByRole("button", { name: "保存经历" }).click();
+  await expect(review.getByText(undated)).toBeVisible();
+  await review.getByRole("button", { name: /^8月/ }).click();
+  await expect(review.getByText("这个月还没有记录。")).toBeVisible();
+  await expect(review.getByText(undated)).toBeHidden();
+  await review.getByText(/未注明月份或发生在其他年份的记录/).click();
+  await expect(review.getByText(undated)).toBeVisible();
+  await page.getByRole("combobox", { name: "起始年份" }).selectOption("2018");
+  await expect(year(2018)).toBeVisible();
+  await review.getByRole("button", { name: "2024年 →" }).click();
+  await expect(year(2024)).toHaveAttribute("aria-pressed", "true");
+  await expect(review.getByText(experience)).toBeVisible();
+  await page.getByRole("combobox", { name: "查看范围" }).selectOption("ten_years");
+  await expect(year(2033)).toBeVisible();
+  for (const width of [1024, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const bounds = await review.boundingBox();
+    expect(bounds!.x).toBeGreaterThan(8);
+    expect(bounds!.x + bounds!.width).toBeLessThan(width - 8);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
