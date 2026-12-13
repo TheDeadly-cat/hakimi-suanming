@@ -11,6 +11,16 @@ export type LearningGroup = typeof LEARNING_GROUPS[number]["id"];
 // These are reading examples attached to the existing glossary, not a separate
 // source library or conclusions about a person's chart.
 const readingExamples: Record<string, { group: LearningGroup; example: string }> = {
+  "year-stem": { group: "basics", example: "小林的年柱写着乙亥。先看上面的乙，再和出生日的辛比较，就能查到偏财。" },
+  "year-branch": { group: "basics", example: "在乙亥这一柱里，下面的亥是年支。点开亥，还能看到里面藏的壬和甲。" },
+  "month-stem": { group: "basics", example: "小林的月柱是甲申。上面的甲和出生日的辛相对，在他的盘里读作正财。" },
+  "month-branch": { group: "basics", example: "甲申月的申在下方。要理解这张盘出生时的季节背景，可以接着看月令。" },
+  "day-stem": { group: "basics", example: "小林的日柱是辛巳。上面的辛也叫日主，查其他字对应的十神时都要回到这个辛。" },
+  "day-branch": { group: "basics", example: "辛巳日的巳在下方。报告提到夫妻宫时，可以回到这个巳，查看它与其他地支有什么关系。" },
+  "hour-stem": { group: "basics", example: "小林上午出生的示例中，时柱是壬辰，上面的壬对应伤官。换了时辰，要按新的字重查。" },
+  "hour-branch": { group: "basics", example: "壬辰时下面的辰表示辰时。如果只知道出生日期，先看年、月、日三柱，不补猜这个字。" },
+  "main-hidden": { group: "basics", example: "点开申，藏干按庚、壬、戊排列。排在第一位的庚就是申的本气。" },
+  "wealth-controls-resource": { group: "relations", example: "原本有半天请人教你，临时要提早交件，只好先做熟悉的部分。这是用交付挤占学习时间来理解财克印。" },
   "day-master": { group: "basics", example: "看到“甲木日主”，先理解为以甲作关系分类的参照，不把它读成人格标签。" },
   "ten-gods": { group: "basics", example: "同一份报告里的“印”和“财”是不同关系名称；出现名称，还不等于现实中已有帮助或收入。" },
   peer: { group: "relations", example: "看到“比肩参与配合”，先看它在这条规则中的作用，不据此指定某位同事或朋友。" },
@@ -54,10 +64,15 @@ const searchAliases = new Map<string, readonly string[]>([
 
 export function filterLearningEntries(query: string, group: LearningGroup | "all") {
   const search = query.normalize("NFKC").trim().toLocaleLowerCase();
-  const aliases = searchAliases.get(search.replace(/\s+/gu, ""));
-  return LEARNING_ENTRIES.filter(entry => (group === "all" || entry.group === group)
-    && (!search || aliases?.includes(entry.id) || `${entry.term} ${entry.explanation} ${entry.example}`.toLocaleLowerCase().includes(search)))
-    .sort((left, right) => Number(right.term === search) - Number(left.term === search));
+  const compact = search.replace(/\s+/gu, "");
+  const aliases = searchAliases.get(compact);
+  // A chart label such as 日干 has its own entry as well as a familiar
+  // alias. Don't expand every definition that happens to mention it.
+  return LEARNING_ENTRIES.filter(entry => {
+    if (group !== "all" && entry.group !== group) return false;
+    if (aliases) return entry.term === compact || aliases.includes(entry.id);
+    return !search || `${entry.term} ${entry.explanation} ${entry.example}`.toLocaleLowerCase().includes(search);
+  }).sort((left, right) => Number(right.term === compact) - Number(left.term === compact));
 }
 
 export type LearningReportLocator = { status: "none" | "unavailable" } | {
