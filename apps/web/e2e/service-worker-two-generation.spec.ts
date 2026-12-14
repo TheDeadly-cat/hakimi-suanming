@@ -506,13 +506,10 @@ async function openStableA(context: BrowserContext) {
 async function createDemoCaseAtOrigin(page: Page) {
   await page.goto(`${switchServer.origin}/new?demo=1`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "新建排盘" })).toBeVisible();
-  for (let step = 0; step < 3; step += 1) {
-    await page.getByRole("button", { name: "下一步", exact: true }).click();
-  }
-  await expect(page.getByRole("heading", { name: "检查、生成并保存" })).toBeVisible();
-  await page.getByRole("button", { name: "生成命盘", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "四柱候选结果" })).toBeVisible();
-  await page.getByRole("button", { name: "保存并打开", exact: true }).click();
+  await page.getByRole("button", { name: "核对出生资料", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "核对出生资料", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "命盘已生成", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   await page.waitForURL(/\/cases\/[0-9a-f-]+\/revisions\/[0-9a-f-]+$/i);
   await waitForAppReady(page);
 }

@@ -25,7 +25,7 @@ export const SW_TWO_GENERATION_FIXTURE_EXPECTED_CRITICAL_SOURCES:
 readonly ExpectedCriticalSource[] = Object.freeze([
   { role: "harness_helper", path: "apps/web/e2e/full-backup-helpers.ts", size: 18199, rawSha256: "5ffe84fa87706e2f37eaec98a809b9b7ae602ff9df169a3610e82fbb2d9442c7", normalizedSha256: "5ffe84fa87706e2f37eaec98a809b9b7ae602ff9df169a3610e82fbb2d9442c7" },
   { role: "harness_browser_context", path: "apps/web/e2e/release-browser-persistent-context.ts", size: 4101, rawSha256: "729def903b21aa961bb9d0e87fe07ae4073576645a4a698a4435c3ecb8666edc", normalizedSha256: "729def903b21aa961bb9d0e87fe07ae4073576645a4a698a4435c3ecb8666edc" },
-  { role: "harness_spec", path: "apps/web/e2e/service-worker-two-generation.spec.ts", size: 36892, rawSha256: "65b5924f04151f252ee19aef2bba0f0376030413ae7c422ef2055f9ffff25e97", normalizedSha256: "65b5924f04151f252ee19aef2bba0f0376030413ae7c422ef2055f9ffff25e97" },
+  { role: "harness_spec", path: "apps/web/e2e/service-worker-two-generation.spec.ts", size: 36802, rawSha256: "50a707a54ce9a3b72995f2be7cb3daec79a1b4849aa203f3c83c6863bf10725f", normalizedSha256: "50a707a54ce9a3b72995f2be7cb3daec79a1b4849aa203f3c83c6863bf10725f" },
   { role: "harness_storage_reader", path: "apps/web/e2e/storage-v13-native-readonly.ts", size: 23244, rawSha256: "9852404a24f107ee73e0edf36ed658ec07f008e27dd02d9df981f352e777f861", normalizedSha256: "9852404a24f107ee73e0edf36ed658ec07f008e27dd02d9df981f352e777f861" },
   { role: "harness_browser_matrix", path: "apps/web/playwright.release-browser-matrix.ts", size: 2683, rawSha256: "dd17289df1c7007318d36a158e52abab49534828c2cc1d4598ae424526afa5a3", normalizedSha256: "dd17289df1c7007318d36a158e52abab49534828c2cc1d4598ae424526afa5a3" },
   { role: "harness_reporter", path: "apps/web/playwright.sw-two-generation-fixture-reporter.ts", size: 11769, rawSha256: "c6c587f2c81ebcf9883db8288998df2bfa060adfb35c18b5b56777e2cc59a1d0", normalizedSha256: "c6c587f2c81ebcf9883db8288998df2bfa060adfb35c18b5b56777e2cc59a1d0" },
@@ -48,7 +48,7 @@ readonly ExpectedCriticalSource[] = Object.freeze([
 ].map((entry) => Object.freeze(entry)));
 
 export const SW_TWO_GENERATION_FIXTURE_EXPECTED_CRITICAL_SOURCE_SET_SHA256 =
-  "f1e0e33772c26ea8122cca632b4d5c4eaabe0a689645877c4389fa460d17747e" as const;
+  "5486e72ded691e30e953ad2430bedcfdaa0ce66739cc106c5e006fd64403add8" as const;
 
 export type SwTwoGenerationFixtureCriticalSourceIdentity = Readonly<{
   algorithm: typeof SW_TWO_GENERATION_FIXTURE_CRITICAL_SOURCE_ALGORITHM;
