@@ -2,6 +2,7 @@ const CACHE_PREFIX = "hakimi-shell-";
 const CACHE_VERSION = "__CACHE_VERSION__";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const CACHE_META_URL = new URL("/__hakimi_cache_meta__", self.location.origin).toString();
+const BOOT_RETRY_URL = new URL("/__hakimi_boot_retry_v1__", self.location.origin).toString();
 const CONTROLLER_TAKEOVER_HOLD_URL = new URL(
   "/__hakimi_controller_takeover_hold_v1__",
   self.location.origin
@@ -313,6 +314,7 @@ self.addEventListener("install", (event) => {
         // An exact A build may be installed again during an authorized B -> A
         // rollback. Never inherit its earlier A -> B uncertainty marker.
         await cache.delete(CONTROLLER_TAKEOVER_HOLD_URL);
+        await cache.delete(BOOT_RETRY_URL);
         await cache.addAll(APP_SHELL);
         await cache.put(
           CACHE_META_URL,
@@ -763,6 +765,7 @@ async function bindConfirmedPreviousClient(event, message) {
     postBootAck(event, false, "GENERATION_NOT_COMPATIBLE", generation, message.buildVersion);
     return;
   }
+  await prepareBootRetry(generation, cacheNames);
   postBootAck(
     event,
     true,
@@ -2498,6 +2501,86 @@ async function matchRetainedGenerationResource(request, preferredCacheName) {
   return undefined;
 }
 
+// A failed first boot must fall back to a working shell before we can try
+// again. Keep this separate from the installation and BOOT_OK receipts.
+let bootRetryBusy = false;
+
+function canRetryBoot(current, previous) {
+  return current?.valid && current.bootAttempted && !current.bootConfirmed &&
+    isLegacyBridgeDescriptor(CURRENT_RELEASE_DATABASE) &&
+    descriptorsEqual(current, CURRENT_RELEASE_DATABASE) &&
+    descriptorsEqual(previous, CURRENT_RELEASE_DATABASE) &&
+    !activeClientFreezeSession && !activeControllerTakeoverSession;
+}
+
+function bootRetryReceipt(current, previous, spent) {
+  return new Response(JSON.stringify({
+    installedAt: current.installedAt,
+    fallback: previous.cacheName,
+    fallbackInstalledAt: previous.installedAt,
+    spent
+  }));
+}
+
+async function prepareBootRetry(previous, cacheNames) {
+  const order = cacheNames.indexOf(CACHE_NAME);
+  if (order < 0 || bootRetryBusy || !isLegacyBridgeDescriptor(previous)) return;
+  bootRetryBusy = true;
+  try {
+    const current = await readCacheGeneration(CACHE_NAME, order);
+    if (!canRetryBoot(current, previous)) return;
+    const cache = await caches.open(CACHE_NAME);
+    if (!await cache.match(BOOT_RETRY_URL)) {
+      await cache.put(BOOT_RETRY_URL, bootRetryReceipt(current, previous, false));
+    }
+  } catch {
+    // Storage failures must not prevent a confirmed fallback from starting.
+  } finally {
+    bootRetryBusy = false;
+  }
+}
+
+async function retryInterruptedBoot(current, previous) {
+  if (bootRetryBusy || !canRetryBoot(current, previous) || self.navigator?.onLine === false) return;
+  bootRetryBusy = true;
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const receipt = await (await cache.match(BOOT_RETRY_URL))?.json();
+    if (receipt?.spent !== false || receipt.installedAt !== current.installedAt ||
+        receipt.fallback !== previous.cacheName || receipt.fallbackInstalledAt !== previous.installedAt) return;
+
+    // Only probe the public root. Never send the deep link or serve network
+    // HTML. A newer deployment, a redirect or an offline start stays on A.
+    const shell = await matchCurrentCache("/");
+    if (!shell) return;
+    const html = await shell.clone().text();
+    if (!html.includes(`<meta name="hakimi-build-version" content="${CACHE_VERSION}"`)) return;
+    const root = new URL("/", self.location.origin).href;
+    const probe = await fetch(root, {
+      cache: "no-store", mode: "same-origin", redirect: "error", referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(2500)
+    });
+    if (probe.status !== 200 || probe.url !== root || await probe.text() !== html) return;
+
+    const latest = await readCacheGeneration(CACHE_NAME, current.fallbackOrder);
+    const committed = await readCommittedReleaseState();
+    if (latest.installedAt !== current.installedAt || !canRetryBoot(latest, previous) ||
+        !generationCompatibleWithCommittedState(latest, committed) ||
+        (committed.status === "ready" &&
+          ![previous.cacheName, CACHE_NAME].includes(cacheNameForVersion(committed.state.committedBuild))) ||
+        await controllerTakeoverNavigationMustHold()) return;
+
+    // Consume before responding, even if the tab closes again. Only the
+    // existing BOOT_OK protocol is allowed to confirm this generation.
+    await cache.put(BOOT_RETRY_URL, bootRetryReceipt(current, previous, true));
+    return shell;
+  } catch {
+    return undefined;
+  } finally {
+    bootRetryBusy = false;
+  }
+}
+
 async function routeUnconfirmedNavigation(generations, committed) {
   const currentGeneration = generations.find((generation) => generation.cacheName === CACHE_NAME);
   const currentCompatible = generationCompatibleWithCommittedState(currentGeneration, committed);
@@ -2515,6 +2598,10 @@ async function routeUnconfirmedNavigation(generations, committed) {
   if (rollbackGeneration) {
     const rollbackShell = await matchGenerationCache(rollbackGeneration.cacheName, "/");
     if (rollbackShell) {
+      if (currentCompatible) {
+        const retry = await retryInterruptedBoot(currentGeneration, rollbackGeneration);
+        if (retry) return { response: retry, cacheName: CACHE_NAME };
+      }
       return { response: rollbackShell, cacheName: rollbackGeneration.cacheName };
     }
   }

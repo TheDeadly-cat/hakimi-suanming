@@ -138,7 +138,7 @@ export async function seedActiveRulePack(
   page: Page,
   options: { source?: "ui-export" | "generated" } = {}
 ): Promise<ActiveRulePackFixture> {
-  await page.goto("/settings", { waitUntil: "domcontentloaded" });
+  await page.goto("/settings/diagnostics", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "设置与诊断" })).toBeVisible();
   await waitForAppReady(page);
   await expect(page.getByRole("heading", { name: "规则包仓库与激活" })).toBeVisible();

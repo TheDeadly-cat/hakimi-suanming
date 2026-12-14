@@ -205,7 +205,7 @@ test("Chrome 导出的 v1.2 十六分区完整 ZIP 可在全新 Edge 中无损�
       name: `打开派生事件 ${sourceMigration.eventTargetId}`
     })).toBeVisible();
 
-    await edgePage.goto("/settings", { waitUntil: "domcontentloaded" });
+    await edgePage.goto("/settings/diagnostics", { waitUntil: "domcontentloaded" });
     await waitForAppReady(edgePage);
     await expect(edgePage.getByText("已激活一个本机导入规则包", { exact: true })).toBeVisible();
     await expect(edgePage.getByText(

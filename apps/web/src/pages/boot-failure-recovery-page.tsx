@@ -530,21 +530,22 @@ export function BootFailureRecoveryPage({ failure, view }: BootFailureRecoveryPr
       <section className="error-panel app-boot-failure" role="alert" aria-labelledby="app-boot-failure-title">
         <AlertTriangle aria-hidden="true" />
         <div className="app-boot-failure__content">
-          <p className="eyebrow">Fail-closed recovery</p>
-          <h1 id="app-boot-failure-title">启动完整性检查未通过</h1>
-          <p className="app-boot-failure__lead">应用没有确认当前页面、本地数据库与计算核心可安全协同。普通工作台、排盘、案例、事件、运限、知识导入、规则激活、恢复和删除入口均已停止渲染。</p>
+
+          <h1 id="app-boot-failure-title">应用暂时打不开</h1>
+          <p className="app-boot-failure__lead">已暂停修改本机资料。你可以先保存诊断信息，在这里重新打开应用。</p>
           <div className="app-boot-failure__directive">
             <strong>请勿清除浏览器数据，也不要反复尝试写入。</strong>
-            <span>先生成不含研究资料的诊断，再通过独立交付门禁保存或下载；只有数据库读取探针通过且发布身份仍严格匹配时，才会开放只读完整备份。</span>
+            <span>{canExportBackup ? "可以先保存一份现有资料的安全备份。" : "暂时无法安全读取完整资料，请先保存诊断信息。"}</span>
           </div>
+          <details className="app-boot-failure__technical">
+            <summary>查看诊断信息</summary>
+            <div>
+              <p>启动完整性检查未通过</p>
           <dl className="app-boot-failure__facts" aria-label="当前启动恢复即时状态">
             <div data-state="closed"><dt>写入模式</dt><dd>完全冻结</dd></div>
             <div data-state={failure.storageReady ? "ready" : "closed"}><dt>存储读取探针</dt><dd>{failure.storageReady ? "已通过" : "未通过"}</dd></div>
             <div data-state={canExportBackup ? "ready" : "closed"}><dt>完整备份门禁</dt><dd>{canExportBackup ? "只读入口可用" : "保持关闭"}</dd></div>
           </dl>
-          <details className="app-boot-failure__technical">
-            <summary>查看故障阶段与工程身份</summary>
-            <div>
               <p>故障阶段：<code>{safeVisibleText(failure.source, "阶段未识别", 80)}</code>。诊断文件只记录阶段、允许列表错误类型和通用说明，不写入原始异常正文或调用栈。</p>
               <p>当前应用身份：<code>{CURRENT_RELEASE_ENGINEERING_IDENTITY.dbGeneration} / Schema {CURRENT_RELEASE_ENGINEERING_IDENTITY.targetSchema}</code>，migrationId <code>{CURRENT_RELEASE_ENGINEERING_IDENTITY.migrationId ?? "null"}</code>；Release Evidence {CURRENT_RELEASE_ENGINEERING_IDENTITY.evidenceBound ? <code>{releaseEvidenceLabel}</code> : releaseEvidenceLabel}。</p>
               <p>该身份只用于工程恢复诊断，不把当前数据库判为已迁移，也不代表专家真值或内容授权。</p>
@@ -553,6 +554,7 @@ export function BootFailureRecoveryPage({ failure, view }: BootFailureRecoveryPr
         </div>
       </section>
 
+      <details className="personal-extra"><summary>查看详细检查结果</summary>
       <section
         className="recovery-runbook"
         aria-labelledby="boot-recovery-runbook-title"
@@ -656,6 +658,8 @@ export function BootFailureRecoveryPage({ failure, view }: BootFailureRecoveryPr
         <code>{safeVisibleText(failure.source, "阶段未识别", 80)} · {safeVisibleText(CURRENT_RELEASE_ENGINEERING_IDENTITY.dbGeneration, "代际未识别", 80)} / Schema {CURRENT_RELEASE_ENGINEERING_IDENTITY.targetSchema}</code>
       </section>
 
+      </details>
+
       <nav className="boot-recovery-nav" aria-label="启动恢复导航" aria-busy={busy !== null}>
         <AppLink
           href="/settings"
@@ -677,7 +681,7 @@ export function BootFailureRecoveryPage({ failure, view }: BootFailureRecoveryPr
         </AppLink>
       </nav>
       <p className="boot-recovery-nav-note">
-        启动失败期间，<code>/settings</code> 与 <code>/settings/data</code> 只切换当前救援视图；不会渲染正常设置页，也不会开放恢复、导入或删除。
+        请先把文件保存到可信位置，并确认可以打开。
       </p>
 
       {busy ? (
@@ -687,34 +691,22 @@ export function BootFailureRecoveryPage({ failure, view }: BootFailureRecoveryPr
         </div>
       ) : null}
 
-      <aside className="recovery-direct-delivery-boundary" data-sensitivity={view === "backup" ? "full-research" : "limited-diagnostic"} aria-label="启动失败两阶段交付边界">
-        <ShieldCheck aria-hidden="true" />
-        <div>
-          <small>Prepared two-stage delivery</small>
-          <strong>{view === "backup" ? "完整备份包含全部本地研究资料" : "最小诊断只含有限技术指纹"}</strong>
-          <p>{view === "backup"
-            ? "启动失败时先只读生成并冻结唯一 ZIP，再由独立门禁人工选择保存或下载；它包含十六个用户数据分区，只能保存到可信位置。生成不等于保存，下载请求必须人工核对。"
-            : "启动失败时先在内存中生成唯一诊断 JSON，再由独立门禁人工保存或下载；它不枚举用户记录，但仍包含浏览器标识、网络状态与发布身份。生成不证明文件已落盘。"}</p>
-        </div>
-        <span>{view === "backup" ? "高度敏感 · 禁止分享" : "有限诊断 · 谨慎交付"}</span>
-      </aside>
-
       {view === "diagnostic" ? (
         <section className="boot-recovery-card" aria-labelledby="boot-diagnostic-title">
-          <p className="eyebrow">Diagnostic only</p>
+
           <h2 id="boot-diagnostic-title">生成最小启动诊断</h2>
-          <p>文件只记录应用版本、启动确认状态、数据库读取探针是否通过、网络状态、浏览器标识和通用错误分类；不会枚举本地记录，也不会写入原始异常正文、出生资料、别名、笔记、事件或知识正文。生成后再通过独立门禁人工交付同一份冻结文件。</p>
+          <p>诊断文件包含版本、浏览器、网络状态和出错步骤，方便排查。出生资料和笔记不包含在内。</p>
           <button type="button" className="primary-action" disabled={recoverySurfaceLocked} aria-busy={busy === "diagnostic"} onClick={() => void exportDiagnostic()}>
             <Download aria-hidden="true" />{busy === "diagnostic" ? "正在生成诊断" : "生成启动诊断 JSON"}
           </button>
         </section>
       ) : (
         <section className="boot-recovery-card" aria-labelledby="boot-backup-title">
-          <p className="eyebrow">Read-only rescue</p>
+
           <h2 id="boot-backup-title">生成当前完整安全备份</h2>
           <p>{canExportBackup
-            ? "数据库读取探针已通过。这里仅允许读取、校验并冻结当前十六分区，再由独立门禁人工保存或下载同一 ZIP；恢复、导入、编辑、删除与清空操作全部不可用。"
-            : safeVisibleText(releaseIdentityIssue, "数据库读取探针未通过或未完成。为避免再次触发升级或写入，本次启动不会重新打开数据库，也不会开放备份按钮。请关闭其他研究台标签页后重新载入；仍失败时保留当前浏览器资料。")}</p>
+            ? "把这个浏览器中的档案、笔记和附件一起保存为 ZIP 文件。备份包含私人资料，请妥善保管。"
+            : safeVisibleText(releaseIdentityIssue, "暂时无法读取完整资料。请关闭应用的其他标签页后重试，并保留当前浏览器资料。")}</p>
           <button type="button" className="primary-action" disabled={!canExportBackup || recoverySurfaceLocked} aria-busy={busy === "backup"} onClick={() => void exportReadOnlyBackup()}>
             <Download aria-hidden="true" />{busy === "backup" ? "正在只读校验并打包" : "生成只读完整备份 ZIP"}
           </button>
@@ -782,9 +774,9 @@ export function BootFailureRecoveryPage({ failure, view }: BootFailureRecoveryPr
           <RefreshCw />
         </div>
         <div className="boot-recovery-retry__copy">
-          <p className="eyebrow">Normal boot retry</p>
-          <h2 id="boot-retry-title">重新执行全部启动门禁</h2>
-          <p>重试只执行浏览器的正常重新载入，由应用从头核对页面、存储与计算核心。它不会跳过 mutation epoch、强制迁移，也不会把本次失败改写成成功。</p>
+
+          <h2 id="boot-retry-title">重新打开应用</h2>
+          <p>核对保存的文件后，可以重新打开本页。</p>
           <div
             className="boot-recovery-retry__checkpoint"
             data-state={preservationCheckpoint?.state ?? "pending"}

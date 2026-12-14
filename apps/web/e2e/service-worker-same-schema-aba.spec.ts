@@ -437,7 +437,7 @@ async function openNaturalNavigation(context: BrowserContext, fixture: Generatio
   const response = await page.goto(`${switchServer.origin}/settings`, { waitUntil: "domcontentloaded" });
   expect(response?.fromServiceWorker()).toBe(true);
   await waitForAppReady(page);
-  await expect(page.getByRole("heading", { name: "设置与诊断" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "我的", exact: true })).toBeVisible();
   await expectPageGeneration(page, fixture);
   return { page, problems };
 }

@@ -31,3 +31,17 @@
   .reading-summary-groups { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .reading-summary-uncertainty { grid-column: 1 / -1; }
 }
+
+.reading-natal-chapters:not([hidden]) { display: block; margin-top: 0; }
+.reading-natal-chapters .reading-summary-group, .reading-natal-chapters .reading-summary-more {
+  padding: 0; border: 0; background: transparent;
+}
+.reading-natal-chapters .reading-summary-group > h3 {
+  color: var(--reading-ink); font: 600 clamp(1.8rem, 3.6vw, 2.8rem)/1.45 var(--reading-serif);
+  scroll-margin-top: calc(92px + env(safe-area-inset-top));
+}
+.reading-natal-chapters .reading-summary-group article { margin-bottom: 18px; padding: 0; }
+.reading-natal-chapters .reading-summary-explanation { font: 500 clamp(1.1rem, 2vw, 1.34rem)/1.75 var(--reading-serif); }
+.reading-natal-chapters .reading-summary-conditions:not([open]) { display: inline-block; margin: 0 20px 0 0; }
+.reading-natal-chapters .reading-text-button { border: 0; padding: 6px 0; background: transparent; color: var(--reading-jade); }
+.reading-natal-chapters .reading-summary-more > summary { padding-inline: 0; }

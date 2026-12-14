@@ -15,7 +15,7 @@
 .chart-unavailable {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(132px, 0.28fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px clamp(24px, 4vw, 54px);
   overflow: hidden;
   max-width: 900px;

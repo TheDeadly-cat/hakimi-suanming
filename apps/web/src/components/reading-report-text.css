@@ -18,4 +18,28 @@
 .reading-report-text .reading-report-verbatim { max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.8; margin: 1em 0; border-left: 3px solid #8dac98; }
 .reading-report-conditions { margin: .6em 0 1em; color: #4e6559; }
 .reading-report-conditions summary { min-height: 44px; line-height: 1.8; padding-block: 8px; cursor: pointer; box-sizing: border-box; }
+.reading-saved-article .reading-report-text {
+  max-height: none; overflow: visible; padding: 0; border: 0; background: transparent;
+  margin: 0; min-width: 0; color: inherit;
+}
+.reading-saved-article .reading-report-text :is(h2,h3,h4,h5,h6) { scroll-margin-top: 5.5rem; }
+.reading-saved-article .reading-report-text > section { content-visibility: visible; }
+.reading-saved-article .reading-report-navigation a {
+  border: none; padding-inline: 0; background: transparent; text-decoration-thickness: 1px;
+  text-underline-offset: 4px; text-decoration-color: #90ada2;
+}
+.reading-saved-article .reading-report-navigation { gap: 0 16px; }
+.reading-report-version { font-size: .92rem; }
+@media (min-width: 980px) {
+  .page--reading-reports:has(.reading-saved-article .reading-report-view) { width: min(100%, 1030px); }
+  .reading-saved-article .reading-report-view:has(.reading-report-navigation) {
+    display: grid; grid-template-columns: minmax(165px, 23%) minmax(0, 1fr); gap: clamp(24px, 4vw, 64px);
+  }
+  .reading-saved-article .reading-report-navigation {
+    align-self: start; display: flex; flex-flow: column; position: sticky; top: 5.5rem;
+    margin: 0; border-right: 1px solid #deded5; padding-right: 14px;
+    max-height: calc(100vh - 7rem); overflow: auto; line-height: 1.6;
+  }
+  .reading-saved-article .reading-report-text > section:first-child > h2 { margin-top: 0; }
+}
 .reading-report-conditions summary:focus-visible { outline: 2px solid #216b61; outline-offset: 3px; }

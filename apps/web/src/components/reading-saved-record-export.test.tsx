@@ -21,6 +21,7 @@ describe("original saved reading export", () => {
     const record = await syntheticIndexedReport(), original = await decodeReadingReportBundle(await unpackReadingSnapshot(record.body)), before = JSON.stringify(record);
     const save = vi.spyOn(webReportExportPort, "saveFile").mockImplementation(async (_blob, filename) => ({ status: "download_requested", filename, method: "browser_download" }));
     render(<ReadingSavedRecord record={record} defaultOpen/>);
+    await userEvent.click(await screen.findByText("更多", { exact: true }));
     await userEvent.click(await screen.findByText("按当时的专题与依据阅读"));
     fireEvent.click(screen.getByRole("button", { name: "事业发展" }));
     fireEvent.change(screen.getByLabelText("保存范围内的年份"), { target: { value: "2027" } });
@@ -54,6 +55,7 @@ describe("original saved reading export", () => {
     const save = vi.spyOn(webReportExportPort, "saveFile").mockImplementation(async (_blob, filename) => ({ status: "download_requested", filename, method: "browser_download" }));
     const view = render(<ReadingSavedRecord record={record} />);
     await userEvent.click(view.container.querySelector("summary")!);
+    await userEvent.click(await screen.findByText("更多", { exact: true }));
     const button = await screen.findByRole("button", { name: kind === "reading" ? "导出这份通读报告" : "导出这份完整档案" });
     fireEvent.click(button);
     fireEvent.click(screen.getByRole("button", { name: /^下载$/ }));

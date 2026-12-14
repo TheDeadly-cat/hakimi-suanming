@@ -89,6 +89,45 @@ afterEach(async () => {
 });
 
 describe("research-subject bounded pages", () => {
+  it("finds only active names across pages, without matching private notes or accepting another filter's cursor", async () => {
+    const { cases } = repositories();
+    const candidate = await candidateSet();
+    await cases.createCandidateSet({ alias: "小程Ｃ", candidateSet: candidate });
+    await cases.createCandidateSet({ alias: "小程c2", candidateSet: candidate });
+    await cases.createCandidateSet({ alias: "另一人", notes: "小程c", candidateSet: candidate });
+    const old = await cases.createCandidateSet({ alias: "小程c3", candidateSet: candidate });
+    await cases.trashCandidateSet(old.id);
+    const filters = { kind: "candidate_sets" as const, aliasContains: "小程c", limit: 1 };
+    const first = await cases.listResearchSubjectsPage(filters);
+    expect(first.total).toBe(2);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await cases.listResearchSubjectsPage({ ...filters, cursor: first.nextCursor });
+    expect([...first.items, ...second.items].map(item => item.alias).sort()).toEqual(["小程Ｃ", "小程c2"].sort());
+    expect(second.nextCursor).toBeNull();
+    await expect(cases.listResearchSubjectsPage({ ...filters, aliasContains: "另一人", cursor: first.nextCursor })).rejects.toThrow();
+  });
+
+  it("updates the name and birth revision together, keeping tags, notes and newer edits intact", async () => {
+    const { cases } = repositories();
+    const { caseRecord, revisions } = await cases.createCase({ alias: "原名", notes: "原有备注", tags: ["家人"], calculated: await chart() });
+    const edit = { expectedAlias: caseRecord.alias, expectedLatestRevisionId: caseRecord.latestRevisionId, alias: "新称呼" };
+    const corrected = await calculateChart({ ...exactInput, date: "1995-08-19" }, WORKING_DEFAULT_RULE_PROFILE);
+    await expect(cases.addRevision(caseRecord.id, corrected, { ...edit, alias: "" })).rejects.toThrow();
+    expect((await cases.getCase(caseRecord.id))?.revisions).toEqual(revisions);
+    const saved = await cases.addRevision(caseRecord.id, corrected, edit);
+    expect(saved.caseRecord).toMatchObject({ alias: "新称呼", notes: "原有备注", tags: ["家人"], revisionCount: 2 });
+    expect(saved.revisions[0]).toEqual(revisions[0]);
+    expect(saved.revisions[1]!.input.date).toBe("1995-08-19");
+    await expect(cases.addRevision(caseRecord.id, await chart(), edit)).rejects.toThrow("刚刚有了变化");
+    await expect(cases.addRevision(caseRecord.id, await chart(), { ...edit, expectedLatestRevisionId: saved.caseRecord.latestRevisionId })).rejects.toThrow("刚刚有了变化");
+    expect(await cases.getCase(caseRecord.id)).toEqual(saved);
+    const renamed = await cases.addRevision(caseRecord.id, corrected, { alias: "只改名字",
+      expectedAlias: "新称呼", expectedLatestRevisionId: saved.caseRecord.latestRevisionId });
+    expect(renamed.caseRecord.alias).toBe("只改名字");
+    expect(renamed.revisions).toEqual(saved.revisions);
+    expect(renamed.caseRecord.latestRevisionId).toBe(saved.caseRecord.latestRevisionId);
+  });
+
   it("traverses stable keyset pages without duplicates, including an id/time collision across stores", async () => {
     const { database, cases } = repositories();
     const firstCase = await cases.createCase({ alias: "正式案例甲", calculated: await chart() });

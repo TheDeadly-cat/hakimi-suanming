@@ -17,7 +17,7 @@ describe("个人档案入口", () => {
   it("无效档案路径保留未找到页，不误打开个人资料", async () => {
     window.history.replaceState({}, "", "/cases/not-a-local-id");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "这条研究路径不存在" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "找不到这个页面" })).toBeTruthy();
     expect(screen.queryByText(/个人档案路由/)).toBeNull();
   });
 });

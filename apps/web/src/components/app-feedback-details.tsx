@@ -24,9 +24,9 @@ export function AppFeedbackDetails({ pathname, search }: { pathname: string; sea
 
   return (
     <details className="app-feedback-details">
-      <summary>关于与反馈 <span>阅读 {FRIENDLY_READING_VERSION}</span></summary>
+      <summary>关于与反馈</summary>
       <div className="app-feedback-details__body">
-        <p>本地研究试用，资料保存在本机。复制的反馈只附带版本和页面类型，填写遇到的问题后再自行回传。</p>
+        <p>阅读版本 {FRIENDLY_READING_VERSION}。可以复制下面的版本和页面信息，写下遇到的问题。</p>
         <label htmlFor={feedbackId}>反馈版本与页面</label>
         <textarea id={feedbackId} value={text} readOnly rows={9} spellCheck={false} />
         <button type="button" className="secondary-action" disabled={copying} onClick={() => { void copy(); }}>

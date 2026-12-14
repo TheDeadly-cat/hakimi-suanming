@@ -75,34 +75,31 @@ function renderFailClosedBootstrapError(reason: unknown): void {
     "color:#25302c"
   ].join(";");
 
-  const kicker = document.createElement("p");
-  kicker.textContent = "FAIL-CLOSED / PREBOOT";
-  kicker.style.cssText = "margin:0 0 14px;color:#a43b2f;font:800 12px/1.3 'Cascadia Code',monospace;letter-spacing:.14em";
   const title = document.createElement("h1");
   title.id = "bootstrap-failure-title";
-  title.textContent = "无法安全启动本地研究台";
+  title.textContent = "应用暂时打不开";
   title.style.cssText = "max-width:12ch;margin:0;font-family:'Noto Serif SC','Songti SC',serif;font-size:clamp(32px,7vw,58px);font-weight:650;letter-spacing:-.04em;line-height:1.08";
   const message = document.createElement("p");
   message.id = "bootstrap-failure-message";
   message.setAttribute("role", "alert");
-  message.textContent = "启动前的数据安全检查未完成。普通工作台、数据库迁移和 Service Worker 均未启动；请勿清除浏览器数据。";
+  message.textContent = "请先重新打开本页。请勿清除这个网站的数据，以便保留已保存的档案。";
   message.style.cssText = "max-width:62ch;margin:22px 0 0;color:#5d6561;font-size:16px;line-height:1.8";
 
   const boundary = document.createElement("div");
   boundary.id = "bootstrap-failure-boundary";
   boundary.style.cssText = "display:grid;gap:4px;margin-top:20px;padding:14px 16px;border:1px solid rgba(164,59,47,.28);border-left:4px solid #a43b2f;background:rgba(164,59,47,.06)";
   const boundaryTitle = document.createElement("strong");
-  boundaryTitle.textContent = "当前保持零数据动作";
+  boundaryTitle.textContent = "本机资料仍受保护";
   boundaryTitle.style.color = "#7b3029";
   const boundaryCopy = document.createElement("span");
-  boundaryCopy.textContent = "不会打开、迁移、恢复、删除或改写本地研究资料。重新载入也不会绕过正式启动检查。";
+  boundaryCopy.textContent = "应用已暂停打开或更改档案。";
   boundaryCopy.style.cssText = "color:#626b66;font-size:14px";
   boundary.append(boundaryTitle, boundaryCopy);
 
-  const diagnostic = document.createElement("div");
-  diagnostic.style.cssText = "display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;margin-top:20px;padding-top:18px;border-top:1px solid rgba(59,70,66,.16)";
-  const diagnosticLabel = document.createElement("span");
-  diagnosticLabel.textContent = "诊断代码";
+  const diagnostic = document.createElement("details");
+  diagnostic.style.cssText = "margin-top:20px;padding-top:18px;border-top:1px solid rgba(59,70,66,.16)";
+  const diagnosticLabel = document.createElement("summary");
+  diagnosticLabel.textContent = "查看诊断代码";
   diagnosticLabel.style.cssText = "color:#69716d;font-size:13px;font-weight:700";
   const diagnosticCode = document.createElement("code");
   diagnosticCode.textContent = failureCode;
@@ -119,7 +116,7 @@ function renderFailClosedBootstrapError(reason: unknown): void {
   footnote.textContent = "如果重复出现，请保留当前浏览器资料和上方诊断代码，不要清除站点数据。";
   footnote.style.cssText = "margin:14px 0 0;color:#737b76;font-size:13px;line-height:1.65";
 
-  shell.append(kicker, title, message, boundary, diagnostic, reload, footnote);
+  shell.append(title, message, boundary, diagnostic, reload, footnote);
   root.replaceChildren(shell);
   shell.focus({ preventScroll: true });
 }

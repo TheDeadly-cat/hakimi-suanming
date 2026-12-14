@@ -1,6 +1,8 @@
 import type { NatalWealthResourceTask } from "../../../../packages/bazi-interpretation/src/natal-wealth-resource-task";
 import { plainLifeStagePresentation } from "../lib/plain-life-stage-presentation";
 import type { ReactNode } from "react";
+import type { RevisionRecord } from "@hakimi/contracts";
+import { ReadingHandoverTime } from "./reading-handover-time";
 import type { LocalLifeOutlook } from "../lib/local-detailed-outlook";
 import type { LocalLifeStageStory } from "../lib/local-life-stage-story";
 import type { LocalPersonalReading, LocalPersonalReadingEntry } from "../lib/local-personal-reading";
@@ -21,7 +23,8 @@ function PersonalSources({ entries, children }: { entries: LocalPersonalReadingE
   </div>;
 }
 
-export function LifeStageStoryPanel({ story, life, stageId, personal, onFeedback, onSelectDecade, children, task }: {
+export function LifeStageStoryPanel({ story, revision, life, stageId, personal, onFeedback, onSelectDecade, children, task }: {
+  revision?: RevisionRecord;
   task?: NatalWealthResourceTask | null;
   story: LocalLifeStageStory; life: LocalLifeOutlook; stageId: string;
   personal?: LocalPersonalReading | null; onFeedback?: (subjectId: string) => void;
@@ -33,6 +36,9 @@ export function LifeStageStoryPanel({ story, life, stageId, personal, onFeedback
   if (!branch || !stage) return null;
   const transition = branch.transitions.find((item) => item.fromDecadeId === stage.decadeId);
   const next = transition ? branch.stages.find((item) => item.decadeId === transition.toDecadeId) : null;
+  const boundRevision = revision?.id === story.sourceBinding.revisionId && revision?.manifest.resultHash === story.sourceBinding.chartResultHash ? revision : undefined;
+  const handover = (start: string, ganZhi?: string) => <ReadingHandoverTime revision={boundRevision} instant={start}
+    branchId={stage.branchId} ganZhi={ganZhi}>{instant(start)}</ReadingHandoverTime>;
   const relationship = life.decades.find(item => item.id === stage.decadeId && item.branchId === stage.branchId)?.relationship;
   let plain: ReturnType<typeof plainLifeStagePresentation> | null = null;
   let nextPlain: ReturnType<typeof plainLifeStagePresentation> | null = null;
@@ -46,7 +52,7 @@ export function LifeStageStoryPanel({ story, life, stageId, personal, onFeedback
         <header>
           <p className="life-stage-kicker">{story.branches.length > 1 ? `${branch.label} · ` : ""}{stage.ganZhi}大运 · {stage.age.label}</p>
           <h3>{clean(plain?.caption ?? stage.headline)}</h3>
-          <p className="life-stage-period"><time dateTime={stage.startInstant}>{instant(stage.startInstant)}</time> 起至 <time dateTime={stage.endExclusiveInstant}>{instant(stage.endExclusiveInstant)}</time>前</p>
+          <p className="life-stage-period">{handover(stage.startInstant, stage.ganZhi)} 起至 {handover(stage.endExclusiveInstant, next?.ganZhi)}前</p>
         </header>
         {plain?.domains.length ? <div className="life-stage-narrative">{plain.domains.map(domain => <section key={domain.domain}><h4>{domain.headline}</h4><p>{domain.summary}</p></section>)}</div> : null}
         {relationship ? <section><h4>{relationship.title}</h4><p>{relationship.text}</p></section> : null}
@@ -66,7 +72,7 @@ export function LifeStageStoryPanel({ story, life, stageId, personal, onFeedback
     {transition && next ? <section className="life-stage-transition" aria-label="相邻大运的变化" data-stage-transition={transition.id}>
       <PersonalReadingScope subjectId={lifeStageStoryTransitionSubjectId(story, transition)} expectedSource={story.sourceBinding}>
         <PersonalSources entries={lifeStageStoryPersonalSources(story, transition, personal, life).filter((entry) => entry.subjectId !== lifeStageStoryTransitionSubjectId(story, transition))}>
-          <p className="life-stage-kicker">接下来 · <time dateTime={transition.atInstant}>{instant(transition.atInstant)}</time> 交运</p>
+          <p className="life-stage-kicker">接下来 · {handover(transition.atInstant, next.ganZhi)} 交运</p>
           <h4>{nextPlain?.domains.length ? `转入${next.ganZhi}大运：${nextPlain.caption}` : clean(transition.headline)}</h4>
           {nextPlain?.domains.map(domain => <p key={domain.domain}>{domain.summary}</p>)}
           <details open={!nextPlain?.domains.length}><summary>交运前后的完整原解释</summary><p>{clean(transition.headline)}</p>

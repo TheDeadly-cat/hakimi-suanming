@@ -1,0 +1,13 @@
+.reading-year-event { min-width: 0; color: var(--reading-ink, #25463e); }
+.reading-year-event > .reading-text-button { padding-inline: 0; border: 0; font: inherit; color: var(--reading-jade, #216b61); }
+.reading-year-event > span { margin-inline-start: .75rem; color: var(--reading-jade, #216b61); font-size: .9rem; }
+.reading-year-event form { display: grid; gap: .55rem; justify-items: start; min-width: 0; padding-block: .4rem .9rem; }
+.reading-year-event-date { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.reading-year-event :is(textarea, select) {
+  box-sizing: border-box; min-height: 42px; max-width: 100%; border: 1px solid #9cafa2; border-radius: 6px;
+  padding: .45rem .65rem; background-color: #fffefa; color: inherit; font: inherit;
+}
+.reading-year-event textarea { width: 100%; min-width: 0; resize: vertical; line-height: 1.65; }
+.reading-year-event :is(select, textarea, button):focus-visible { outline: 2px solid var(--reading-jade, #216b61); outline-offset: 2px; }
+.reading-year-event :is(select, textarea, button) { scroll-margin-block: 96px; }
+.reading-year-event .primary-action { min-height: 44px; }

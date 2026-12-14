@@ -6,6 +6,7 @@ import { buildPlainReadingSummary, PLAIN_READING_CONTENT_VERSION } from "./readi
 import { buildReadingMonthPreview, MONTH_PREVIEW_BINDING_VERSION, readingPreviewScopeText } from "./reading-month-preview";
 import { ReadingReportCapacityError } from "./local-reading-report-bundle";
 import { frozenPlainConditionText, supportsFrozenPlainConditions } from "./plain-reading-condition";
+import { calendarConclusions, calendarLines, calendarSelectionSchema, calendarTitle, type CalendarSelection } from "./reading-calendar-selection";
 
 export const SCOPED_READING_REPORT_VERSION = "hakimi.scoped-reading-report/1" as const;
 // The old full-report reader recognizes this reserved family and rejects the
@@ -20,11 +21,12 @@ const text = z.string().max(30_000);
 const texts = z.array(text).max(500);
 const version = z.string().min(1).max(160).regex(/^[^\s\u0000-\u001f\u007f-\u009f]+$/u);
 const sha = z.string().regex(/^[a-f0-9]{64}$/u);
-const plainPresentationVersion = z.enum(["hakimi.plain-summary/0.1.2", "hakimi.plain-summary/0.1.3"]);
+const plainPresentationVersion = z.enum(["hakimi.plain-summary/0.1.2", "hakimi.plain-summary/0.1.3", "hakimi.plain-summary/0.1.4", PLAIN_READING_CONTENT_VERSION]);
 const domain = z.enum(["natal", "career", "wealth", "relationship", "timing"]);
 const scopeSegment = z.object({ level: z.enum(["natal", "year", "month"]), year: z.number().int().nullable(),
   branchId: text.nullable(), startInstant: text.nullable(), endExclusiveInstant: text.nullable() }).strict();
 const selectionSchema = z.discriminatedUnion("kind", [
+  calendarSelectionSchema,
   z.object({ kind: z.literal("summary") }).strict(),
   z.object({ kind: z.literal("domain"), domain: z.enum(["career", "wealth", "relationship"]), year: z.number().int().nullable(), branchId: text.nullable() }).strict(),
   z.object({ kind: z.literal("month"), conclusionId: text, year: z.number().int(), branchId: z.string().min(1).max(30_000) }).strict()
@@ -88,21 +90,33 @@ function assertClosure(index: ReadingExplanationIndex): void {
 const domainNames: Record<string, string> = { career: "事业与做事", wealth: "收入与开支", relationship: "感情与相处" };
 const domainName = (value: string) => domainNames[value] ?? value;
 function exclusions(selection: ScopedReadingSelection, otherBranch: boolean): string[] {
-  const main = selection.kind === "summary" ? "未纳入任何年份与月份结论。"
+  const main = selection.kind === "calendar" ? selection.range === "month" ? "只保存所选节令月的感情解读和依据。" : "只保存这一年和所列月份的感情解读与依据。"
+    : selection.kind === "summary" ? "未纳入任何年份与月份结论。"
     : selection.kind === "month" ? "仅纳入所选这一条月份与领域结论；同月其他领域、本命及年度结论均未纳入。"
       : selection.year === null ? "未纳入其他本命专题、任何年份与月份结论。" : "未纳入本命、其他领域、其他年份及月份结论。";
   return [main, ...(otherBranch ? ["其他顺逆路径未纳入本次保存；选择仅表示阅读范围，不代表确认这条路径真实或更好。"] : []),
     "未纳入的内容不表示没有结论；这份快照不是完整十年报告。"];
 }
 function scopeTitle(selection: ScopedReadingSelection, conclusions: ReadingConclusion[], segments: ReadingConclusion["scope"][]): string {
+  if (selection.kind === "calendar") return calendarTitle(selection);
   return selection.kind === "summary" ? "一页摘要 · 本命范围"
     : selection.kind === "month" ? `${conclusions[0]!.label} · ${readingPreviewScopeText(segments[0]!)}`
       : `${domainName(selection.domain)} · ${selection.year === null ? "本命范围" : `${selection.year}年 · ${selection.branchId === "forward" ? "顺行路径" : selection.branchId === "backward" ? "逆行路径" : "已确定路径"}`}`;
 }
 
 /** Exact current selection only. No calculation, year preparation or repository write. */
-export function describeScopedReadingScope(index: ReadingExplanationIndex, query: ReadingExplanationQuery): ScopedReadingScope {
+type SaveQuery = ReadingExplanationQuery & { calendar?: CalendarSelection };
+export function describeScopedReadingScope(index: ReadingExplanationIndex, query: SaveQuery): ScopedReadingScope {
   if (!index.sourceSnapshot.includeHour) fail("未知时辰或候选结果须保留候选组，暂不能保存成唯一命盘的范围报告。");
+  if (query.calendar) {
+    const selection = calendarSelectionSchema.parse(query.calendar);
+    if (query.topic !== selection.domain || query.year !== selection.year || query.branchId !== selection.branchId) fail();
+    const items = calendarConclusions(index, selection);
+    const other = index.conclusions.some(c => c.scope.branchId && c.scope.branchId !== selection.branchId);
+    return scopeSchema.parse({ selection, title: calendarTitle(selection), conclusionIds: items.map(item => item.stableId),
+      segments: items.map(item => item.scope), excludedScopeLabels: exclusions(selection, other),
+      omittedConclusionCount: index.conclusions.length - items.length });
+  }
   const answer = queryReadingExplanation(index, query);
   if (answer.status !== "answered" || !answer.conclusions.length) fail("请先明确选择已有的专题、年份或单条月份结论。");
   if (["year_comparison", "report_comparison", "uncertainty"].includes(answer.topic)) fail("首版范围保存不支持对照或未确定事项，请选择一页摘要、单一领域或单条月份结论。");
@@ -130,17 +144,23 @@ export function describeScopedReadingScope(index: ReadingExplanationIndex, query
 
 /** Stable v1 export rendering from frozen literals only; never call live producers here. */
 function renderFrozen(report: Pick<ScopedReadingReport, "scope" | "source" | "createdAt" | "index" | "presentations">): string {
-  const currentConditions = report.source.presentationVersion === "hakimi.plain-summary/0.1.3";
+  const currentConditions = report.source.presentationVersion !== "hakimi.plain-summary/0.1.2";
   const lines = ["# 已保存的当前范围报告", "", report.scope.title, `保存时间：${report.createdAt}`, `资料修订：${report.source.revisionId}`,
     "", "## 本次未纳入", ...report.scope.excludedScopeLabels.map(value => `- ${value}`)];
   for (const [i, conclusion] of report.index.conclusions.entries()) {
     const presentation = report.presentations[i]!;
+    const choice = report.scope.selection;
+    if (choice.kind === "calendar") {
+      const month = choice.months.find(m => m.periods[0]?.id === conclusion.stableId);
+      if (month) lines.push("", `## ${choice.year}年${month.label} · ${month.ganZhi}`, ...calendarLines(choice, month));
+    }
     lines.push("", `## ${conclusion.label}`, "", "### 保存时的阅读文字");
     if (presentation.kind === "plain_summary") {
       const literal = presentation.literal;
       lines.push(literal.plainTitle, literal.explanation, ...literal.conditions.map(value => `${currentConditions ? "条件与限制" : "成立条件"}：${value}`),
         ...literal.limitations.map(value => `限制：${value}`), ...literal.unknowns.map(value => `未定：${value}`), literal.observationQuestion);
     } else lines.push(presentation.literal.scopeLabel, presentation.literal.domainLabel, presentation.literal.meaning, `条件与限制：${presentation.literal.condition}`);
+    if (conclusion.evidence.annualExplanation) lines.push("", "### 当时的讲解", conclusion.evidence.annualExplanation);
     lines.push("", "### 保存时的完整原文", conclusion.text, "", "### 原结论条件与限制", ...unique([
       ...conclusion.evidence.ruleApplications.flatMap(rule => rule.limitations.map(raw => currentConditions
         && supportsFrozenPlainConditions(conclusion.sourceVersions) && supportsFrozenPlainConditions(report.index.sourceSnapshot.sourceVersions)
@@ -162,8 +182,10 @@ function validateReport(raw: unknown): ScopedReadingReport {
     || report.source.monthPresentationVersion !== "hakimi.month-preview-binding/0.1.0"
     || Date.parse(report.createdAt) < Date.parse(index.generatedAt) || Date.parse(report.createdAt) < Date.parse(source.inputRecordedAt)) fail();
   const selection = report.scope.selection;
+  if (selection.kind === "calendar" && !same(calendarConclusions(index, selection).map(c => c.stableId), report.scope.conclusionIds)) fail();
   for (const item of index.conclusions) {
     const scope = item.scope;
+    if (selection.kind === "calendar") continue;
     if (selection.kind === "summary" || selection.kind === "domain" && selection.year === null) {
       if (scope.level !== "natal" || scope.year !== null || scope.branchId !== null || scope.startInstant !== null || scope.endExclusiveInstant !== null) fail();
     } else if (scope.year !== selection.year || scope.branchId !== selection.branchId || scope.level !== (selection.kind === "month" ? "month" : "year")) fail();
@@ -186,7 +208,7 @@ function validateReport(raw: unknown): ScopedReadingReport {
       if (item.scope.level === "month" || summary.contentVersion !== presentation.contentVersion || summary.contentVersion !== report.source.presentationVersion || summary.topic !== item.domain
         || !same(summary.unknowns, item.evidence.unknowns) || item.evidence.limits.some(limit => !summary.limitations.includes(limit))
         || !same(summary.conditions, item.origin === "personal" ? [] : unique(item.evidence.ruleApplications.flatMap(rule => rule.limitations.map(raw =>
-          summary.contentVersion === "hakimi.plain-summary/0.1.3" && supportsFrozenPlainConditions(item.sourceVersions)
+          summary.contentVersion !== "hakimi.plain-summary/0.1.2" && supportsFrozenPlainConditions(item.sourceVersions)
             && supportsFrozenPlainConditions(source.sourceVersions) ? frozenPlainConditionText(rule.ruleId, raw) : raw))))
         || !same(summary.ruleRefs, item.origin === "personal" ? [] : item.evidence.ruleApplications.map(rule => rule.ruleId))
         || !same(summary.evidenceRefs, item.origin === "personal" ? [] : index.citationBindings.filter(binding => binding.conclusionId === item.stableId)
@@ -204,7 +226,7 @@ function validateReport(raw: unknown): ScopedReadingReport {
   return report;
 }
 
-export async function buildScopedReadingReport(input: { index: ReadingExplanationIndex; query: ReadingExplanationQuery;
+export async function buildScopedReadingReport(input: { index: ReadingExplanationIndex; query: SaveQuery;
   reportId: string; saveAttemptId: string; createdAt: string }): Promise<ScopedReadingReport> {
   assertJsonData(input.index);
   const checked = validateReadingExplanationIndex(input.index), scope = describeScopedReadingScope(checked, input.query);

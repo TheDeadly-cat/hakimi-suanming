@@ -1676,7 +1676,7 @@ test("同一批 CSV 数据连续贯穿修订、正式四盘对照、证据链、
     }
 
     if (rulePack) {
-      await restorePage.goto("/settings", { waitUntil: "domcontentloaded" });
+      await restorePage.goto("/settings/diagnostics", { waitUntil: "domcontentloaded" });
       await waitForAppReady(restorePage);
       await expect(restorePage.getByText("已激活一个本机导入规则包", { exact: true })).toBeVisible();
       await expect(restorePage.getByText(

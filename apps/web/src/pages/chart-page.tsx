@@ -1034,23 +1034,21 @@ export function ChartPage({ caseId, revisionId }: { caseId: string; revisionId: 
   if (caseError || !bundle || !revision) {
     const missingRevision = Boolean(bundle && !revision && !caseError);
     return (
-      <main
+      <section
         className="chart-unavailable page"
         {...CHART_SAFETY_ATTRIBUTES}
         role="alert"
       >
-        <div className="chart-unavailable__index" aria-hidden="true"><span>Revision route</span><strong>{missingRevision ? "SOURCE MISSING" : "READ CLOSED"}</strong></div>
         <div className="chart-unavailable__copy">
-          <p className="eyebrow">Exact revision required</p>
-          <h1>{missingRevision ? "确切修订不存在" : "命盘暂不可用"}</h1>
-          <p>{safeVisibleText(caseError, "找不到指定修订；未自动回退到最新 Revision。")}</p>
-          <small>当前地址保持不变，便于核对原始 Case 与 Revision 标识。</small>
+          <h1>{missingRevision ? "找不到这次保存的出生资料" : "资料暂时打不开"}</h1>
+          <p>{missingRevision ? "请从档案选择人物，再打开需要的那次记录。" : "请重新读取，或返回档案核对人物和保存记录。"}</p>
+          {caseError && <details><summary>查看读取详情</summary><p>{safeVisibleText(caseError, "暂时无法读取。")}</p></details>}
         </div>
         <div className="chart-unavailable__actions">
-          <button type="button" className="primary-action" onClick={retryCaseLoad}><RotateCcw aria-hidden="true" />{missingRevision ? "重新读取确切修订" : "重新读取"}</button>
-          <AppLink href="/cases" className="secondary-action"><ArrowLeft aria-hidden="true" />返回案例库</AppLink>
+          <button type="button" className="primary-action" onClick={retryCaseLoad}><RotateCcw aria-hidden="true" />重新读取</button>
+          <AppLink href="/reports" className="secondary-action"><ArrowLeft aria-hidden="true" />返回档案</AppLink>
         </div>
-      </main>
+      </section>
     );
   }
 

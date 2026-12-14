@@ -412,6 +412,34 @@ async function enterDeleteAllText(confirmation: HTMLInputElement): Promise<HTMLB
 }
 
 describe("DataManagementPage", () => {
+  it("普通资料只更改显示名称，保留以前填写的专业字段", async () => {
+    render(<DataManagementPage view="profile" />);
+    const name = await screen.findByDisplayValue("研究者甲");
+    expect(screen.queryByLabelText("研究方向（可选）")).toBeNull();
+    fireEvent.change(name, { target: { value: "安心" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存我的资料" }));
+    await waitFor(() => expect(mocks.saveResearcherProfile).toHaveBeenCalledWith({
+      displayName: "安心", organization: "本地研究室", researchFocus: "子平法源流"
+    }));
+    expect(await screen.findByText("我的资料已保存")).toBeTruthy();
+  });
+
+  it("普通显示设置保留已有时区和历法", async () => {
+    mocks.readAppSettings.mockResolvedValue({
+      defaultTimeZone: "America/Vancouver", defaultCalendarType: "lunar", preferredDensity: "comfortable"
+    });
+    render(<DataManagementPage view="display" />);
+    expect(screen.queryByLabelText("默认 IANA 时区")).toBeNull();
+    const density = screen.getByLabelText<HTMLSelectElement>("信息密度");
+    await waitFor(() => expect(density.disabled).toBe(false));
+    fireEvent.change(density, { target: { value: "compact" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存显示设置" }));
+    await waitFor(() => expect(mocks.saveAppSettings).toHaveBeenCalledWith({
+      defaultTimeZone: "America/Vancouver", defaultCalendarType: "lunar", preferredDensity: "compact"
+    }));
+    expect(await screen.findByText("显示设置已保存")).toBeTruthy();
+  });
+
   it("显示十六分区、未加密警告、资料偏好、附件和最后的完整危险区", async () => {
     render(<DataManagementPage />);
 

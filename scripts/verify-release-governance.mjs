@@ -448,9 +448,9 @@ export const REQUIRED_SW_TWO_GENERATION_FIXTURE_SCRIPTS = Object.freeze({
   "test:sw-two-generation-fixture-contract": "node --test scripts/sw-two-generation-fixture-contract.test.mjs"
 });
 export const REQUIRED_SW_TWO_GENERATION_CRITICAL_SOURCE_IDENTITY_MODULE_SHA256 =
-  "26674aa5a53729ee15cd491b56519c5d0c646a9381f150aa1cba17fc863598bf";
+  "38f616fbde6d5dd2062bf5595a339c117a5cb290d3895b59446d8d87ab4a0698";
 export const REQUIRED_SW_TWO_GENERATION_CRITICAL_SOURCE_SET_SHA256 =
-  "abd5e9c572f803a7ad5c48d06223f70e2e99e38948f8bb6a8382eb5539596cae";
+  "b54c084aee41f24d781c4ddcf7a69abe0f29079e72fbb76e87b377ad4f06be28";
 
 export const REQUIRED_STORAGE_V13_MATRIX_CANDIDATE_SCRIPTS = Object.freeze({
   "test:storage-v13-matrix-candidate":
@@ -546,7 +546,7 @@ export const REQUIRED_SW_AB_UPDATE_RUNTIME_CLIENT_CAPTURE_LOADER_SOURCE_SHA256 =
 export const REQUIRED_SW_AB_RUNTIME_CHALLENGE_SOURCE_SHA256 =
   "87b53d749ee0fc64c4d4f9375edba4a0e72101db75445648859f687db0986fce";
 export const REQUIRED_SW_AB_RUNTIME_SERVICE_WORKER_SOURCE_SHA256 =
-  "7de3e51d953c6618bed8f10394624acbd405a3de274f11500495357072da2699";
+  "6d5c0df171fc813332a7a6643af5a0f99b2958b1df4fce9698beaa274fa97fa0";
 
 export const REQUIRED_SW_AB_UPDATE_RUNTIME_API_TRANSCRIPT_SCRIPTS = Object.freeze({
   "test:sw-ab-update-runtime-api-transcript":

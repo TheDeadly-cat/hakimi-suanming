@@ -1,0 +1,38 @@
+/* Keep a symbol's ink consistent when switching between the natal and transit charts. */
+[data-pillar-element="木"] { --pillar-ink: #26684f; }
+[data-pillar-element="火"] { --pillar-ink: #a43d32; }
+[data-pillar-element="土"] { --pillar-ink: #82581e; }
+[data-pillar-element="金"] { --pillar-ink: #49535d; }
+[data-pillar-element="水"] { --pillar-ink: #306789; }
+
+:is(.reading-pillar-lookup, .reading-transit-chart, .reading-pillar-references) {
+  --trace-from: #185d50;
+  --trace-to: #923a22;
+  --trace-paper: #f6e4d4;
+}
+:is(.reading-pillar-lookup, .reading-transit-chart) [data-trace="from"] { color: var(--trace-from); }
+:is(.reading-pillar-lookup, .reading-transit-chart) [data-trace="to"] { color: var(--trace-to); }
+:is(.reading-pillar-stars, .reading-pillar-references) mark[data-star-origin],
+.reading-transit-chart button[data-chart-origin] b {
+  color: #fff;
+  background: var(--trace-from);
+  border-radius: .1em;
+}
+:is(.reading-pillar-stars, .reading-pillar-references) mark[data-star-match],
+.reading-transit-chart button[data-chart-target] b {
+  color: var(--trace-to);
+  background: var(--trace-paper);
+  border-radius: .1em;
+  outline: 1px solid var(--trace-to);
+}
+:is(.reading-pillar-stars, .reading-pillar-references) mark[data-star-origin][data-star-match],
+.reading-transit-chart button[data-chart-origin][data-chart-target] b {
+  outline: 2px solid var(--trace-from);
+  outline-offset: 1px;
+}
+@media (forced-colors: active) {
+  :is(.reading-pillar-stars, .reading-pillar-references) mark[data-star-origin],
+  .reading-transit-chart button[data-chart-origin] b { text-decoration: underline; }
+  :is(.reading-pillar-stars, .reading-pillar-references) mark[data-star-match],
+  .reading-transit-chart button[data-chart-target] b { outline: 2px solid Highlight; }
+}

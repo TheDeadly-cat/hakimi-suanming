@@ -1,0 +1,59 @@
+.reading-relationship-stars {
+  display: grid;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.reading-relationship-stars h3,
+.reading-relationship-stars p,
+.reading-relationship-stars ul {
+  margin: 0;
+}
+
+.reading-relationship-stars section,
+.reading-relationship-stars ul,
+.reading-relationship-sources {
+  display: grid;
+  gap: .4rem;
+}
+
+.reading-relationship-stars h3 {
+  font-size: 1.1rem;
+  color: var(--jade-750);
+}
+
+.reading-relationship-branches {
+  width: 100%;
+  max-width: 32rem;
+  border-block: 1px solid var(--line-200);
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: center;
+}
+.reading-relationship-branches caption { text-align: start; padding-bottom: .4rem; }
+.reading-relationship-branches th {
+  padding: .4rem .2rem 0;
+  color: var(--ink-650);
+  font-size: .88rem;
+  font-weight: 500;
+}
+.reading-relationship-branches td { vertical-align: top; padding: .15rem .2rem .45rem; }
+.reading-relationship-branches b { font: 600 1.3rem/1.5 var(--reading-serif); }
+.reading-relationship-branches small { display: block; color: var(--jade-750); }
+
+.reading-relationship-stars ul {
+  list-style: none;
+  padding: 0 0 0 .8rem;
+  border-inline-start: 2px solid var(--line-200);
+}
+
+.reading-relationship-stars summary {
+  cursor: pointer;
+  color: var(--jade-750);
+  padding-block: .35rem;
+}
+
+.reading-relationship-stars details > p,
+.reading-relationship-sources {
+  margin-block-start: .5rem;
+}

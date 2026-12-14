@@ -1,6 +1,42 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "./app-shell";
+import { CurrentReadingNavigation } from "./reading-site-navigation";
+
+describe("按正在阅读的人切换电脑端章节", () => {
+  const href = "/cases/11111111-1111-4111-8111-111111111111/revisions/22222222-2222-4222-8222-222222222222";
+  const desktop = () => within(screen.getByRole("navigation", { name: "主导航" }));
+
+  it("首页仅为上次明确阅读的资料提供入口，资料不可用时恢复填表", () => {
+    const view = render(<AppShell pathname="/"><CurrentReadingNavigation href={href}/></AppShell>);
+    expect(desktop().getAllByRole("link").map(a => a.textContent)).toEqual(["首页", "我的命盘", "我的解读", "大运流年", "我的报告"]);
+    expect(desktop().getByRole("link", { name: "我的命盘" }).getAttribute("href")).toBe(href + "#reading-birth");
+    expect(desktop().getByRole("link", { name: "大运流年" }).getAttribute("href")).toBe(href + "#reading-outlook");
+    view.rerender(<AppShell pathname="/"><CurrentReadingNavigation href="//other.invalid" /></AppShell>);
+    expect(desktop().queryByRole("link", { name: "我的命盘" })).toBeNull();
+    expect(desktop().getByRole("link", { name: "填出生资料" }).getAttribute("href")).toBe("/new");
+  });
+
+  it("打开两层折叠的大运，回到解读，再看出生盘，均不改当前阅读的浏览器记录", () => {
+    render(<AppShell pathname={href} search="?view=reading">
+      <CurrentReadingNavigation />
+      <section id="reading-natal" tabIndex={-1}>当前打开的感情段落</section>
+      <details id="reading-birth"><summary>看我的八字盘</summary></details>
+      <details><summary>生活记录</summary><details><summary>岁运</summary><h2 id="reading-outlook" tabIndex={-1}>大运与流年</h2></details></details>
+    </AppShell>);
+    const before = { href: window.location.href, state: window.history.state };
+    fireEvent.click(desktop().getByRole("link", { name: "大运流年" }));
+    const heading = screen.getByRole("heading", { name: "大运与流年" });
+    expect(heading.closest("details:not([open])")).toBeNull();
+    expect(document.activeElement).toBe(heading);
+    fireEvent.click(desktop().getByRole("link", { name: "我的解读" }));
+    expect(document.activeElement?.id).toBe("reading-natal");
+    fireEvent.click(desktop().getByRole("link", { name: "我的命盘" }));
+    expect(document.getElementById("reading-birth")?.hasAttribute("open")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByText("看我的八字盘"));
+    expect({ href: window.location.href, state: window.history.state }).toEqual(before);
+  });
+});
 
 describe("AppShell candidate-set navigation", () => {
   it("候选详情在桌面与手机导航中都归属案例库", () => {
@@ -25,8 +61,8 @@ describe("AppShell candidate-set navigation", () => {
       </AppShell>
     );
 
-    const desktopCreate = within(screen.getByRole("complementary", { name: "命盘侧栏" }))
-      .getByRole("link", { name: "新建排盘" });
+    const desktopCreate = within(screen.getByRole("banner", { name: "哈基米八字" }))
+      .getByRole("link", { name: "填出生资料" });
     const mobileCreate = within(screen.getByRole("navigation", { name: "手机主导航" }))
       .getByRole("link", { name: "首页" });
     expect(desktopCreate.getAttribute("aria-current")).toBe("page");
@@ -37,7 +73,7 @@ describe("AppShell candidate-set navigation", () => {
         <h1>设置与诊断</h1>
       </AppShell>
     );
-    const settingsLinks = screen.getAllByRole("link", { name: "设置与诊断" });
+    const settingsLinks = screen.getAllByRole("link", { name: "我的" });
     expect(settingsLinks).toHaveLength(2);
     expect(settingsLinks.every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
 
@@ -56,10 +92,10 @@ describe("AppShell candidate-set navigation", () => {
       </AppShell>
     );
 
-    const helpLinks = screen.getAllByRole("link", { name: "帮助与安全边界" });
-    expect(helpLinks).toHaveLength(2);
+    const helpLinks = screen.getAllByRole("link", { name: "使用帮助" });
+    expect(helpLinks).toHaveLength(1);
     expect(helpLinks.every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
-    expect(screen.getAllByRole("link", { name: "设置与诊断" }).every((link) => !link.hasAttribute("aria-current"))).toBe(true);
+    expect(screen.getAllByRole("link", { name: "个人设置" }).every((link) => !link.hasAttribute("aria-current"))).toBe(true);
 
     const mobileNavigation = screen.getByRole("navigation", { name: "手机主导航" });
     expect(within(mobileNavigation).getAllByRole("link")).toHaveLength(4);
@@ -112,7 +148,8 @@ describe("AppShell candidate-set navigation", () => {
     expect(within(nav).getByRole("link", { name: "已保存报告" }).getAttribute("href")).toBe("/reports");
     expect(within(nav).getByRole("link", { name: "命盘资料" }).getAttribute("aria-current")).toBe("page");
     rerender(<AppShell pathname="/reports"><p>原文报告列表</p></AppShell>);
-    expect(within(screen.getByRole("navigation", { name: "档案内容" })).getByRole("link", { name: "已保存报告" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("navigation", { name: "档案内容" })).toBeNull();
+    expect(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("link", { name: "我的报告" }).getAttribute("aria-current")).toBe("page");
     expect(within(screen.getByRole("navigation", { name: "手机主导航" })).getByRole("link", { name: "档案" }).getAttribute("aria-current")).toBe("page");
   });
 
@@ -146,25 +183,25 @@ describe("AppShell candidate-set navigation", () => {
         <h1>工作台</h1>
       </AppShell>
     );
-    const getDesktopCasesLink = () => within(screen.getByRole("navigation", { name: "主导航" }))
-      .getByRole("link", { name: "我的命盘" });
+    const getDesktopReportsLink = () => within(screen.getByRole("navigation", { name: "主导航" }))
+      .getByRole("link", { name: "我的报告" });
 
-    fireEvent.pointerOver(getDesktopCasesLink());
+    fireEvent.pointerOver(getDesktopReportsLink());
     expect(firstPreload).toHaveBeenCalledTimes(1);
-    expect(firstPreload).toHaveBeenCalledWith("/cases");
+    expect(firstPreload).toHaveBeenCalledWith("/reports");
 
     rerender(
       <AppShell pathname="/" onPreloadRoute={secondPreload}>
         <h1>工作台</h1>
       </AppShell>
     );
-    fireEvent.pointerOver(getDesktopCasesLink());
+    fireEvent.pointerOver(getDesktopReportsLink());
     expect(secondPreload).toHaveBeenCalledTimes(1);
 
     rejectFirst(new Error("旧预加载端口迟到失败"));
     await Promise.resolve();
     await Promise.resolve();
-    fireEvent.pointerOver(getDesktopCasesLink());
+    fireEvent.pointerOver(getDesktopReportsLink());
     expect(secondPreload).toHaveBeenCalledTimes(1);
   });
 

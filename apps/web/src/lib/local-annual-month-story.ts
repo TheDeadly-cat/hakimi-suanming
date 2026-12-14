@@ -1,7 +1,7 @@
 import type { TransitNodeRef } from "@hakimi/contracts";
 import type { AnnualReadingDomainId, AnnualDomainBranchId, AnnualDomainReading } from "./local-annual-domain-reading";
 import type { ReadingContextReference } from "./local-reading-context";
-import { buildAnnualMonthContext, type BuildAnnualMonthContextInput, type AnnualMonth, type AnnualMonthPeriod } from "./annual-month-context";
+import { buildAnnualMonthContext, type AnnualMonthContext, type BuildAnnualMonthContextInput, type AnnualMonth, type AnnualMonthPeriod } from "./annual-month-context";
 import type { AnnualEventItem } from "./local-annual-event-reading";
 
 export const LOCAL_ANNUAL_MONTH_STORY_VERSION = "hakimi.local-annual-month-story/0.4.0" as const;
@@ -126,7 +126,7 @@ function contentFor(month: AnnualMonth, period: AnnualMonthPeriod, domain: Annua
 
 /** Rebuild the strict bridge first. Store only added prose and exact references;
  * all full source objects remain in the original annual/monthly report. */
-export function buildAnnualMonthStory(input: BuildAnnualMonthStoryInput): LocalAnnualMonthStory {
+export function buildAnnualMonthStory(input: BuildAnnualMonthStoryInput, onVerifiedContext?: (context: AnnualMonthContext) => void): LocalAnnualMonthStory {
   const context = buildAnnualMonthContext(input), table = new Map<string, TransitNodeRef>();
   const register = (ref: TransitNodeRef): string => {
     const previous = table.get(ref.nodeId);
@@ -161,7 +161,7 @@ export function buildAnnualMonthStory(input: BuildAnnualMonthStoryInput): LocalA
             domains, conditions: [...period.conditions] };
         }) })) };
   });
-  return { version: LOCAL_ANNUAL_MONTH_STORY_VERSION, sourceBinding: { ...context.sourceBinding }, sourceVersions: unique([LOCAL_ANNUAL_MONTH_STORY_VERSION, ...context.sourceVersions]),
+  const story: LocalAnnualMonthStory = { version: LOCAL_ANNUAL_MONTH_STORY_VERSION, sourceBinding: { ...context.sourceBinding }, sourceVersions: unique([LOCAL_ANNUAL_MONTH_STORY_VERSION, ...context.sourceVersions]),
     contextRef: structuredClone(context.contextRef), year: context.year, yearGanZhi: context.yearGanZhi, startInstant: context.startInstant, endExclusiveInstant: context.endExclusiveInstant,
     status: context.status, headline: `${context.year}年主事项与十二节令月`,
     summary: context.status === "before_birth" ? "本年仅保留出生前历法月份，不作个人事项衔接。" : context.status === "unavailable" ? "本年缺少完整月份资料，未生成个人月度衔接。"
@@ -169,4 +169,6 @@ export function buildAnnualMonthStory(input: BuildAnnualMonthStoryInput): LocalA
     nodes: [...table].map(([key, ref]) => ({ key, ref })), months,
     limitations: unique(["这些环节是年、月原主题的本地文字衔接，不表示同一个现实项目必定按月份依次发生。",
       "原年度事项、月度领域全文、方向与全部依据通过完整引用保留；没有新增领域评分或发生概率。", ...context.limitations]) };
+  onVerifiedContext?.(context);
+  return story;
 }
