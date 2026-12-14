@@ -531,7 +531,7 @@ async function openNaturalNavigation(context: BrowserContext, fixture: Generatio
   const response = await page.goto(`${switchServer.origin}/settings`, { waitUntil: "domcontentloaded" });
   expect(response?.fromServiceWorker()).toBe(true);
   await waitForAppReady(page);
-  await expect(page.getByRole("heading", { name: "我的", exact: true })).toBeVisible();
+  await expect(page.locator("#main-content h1")).toHaveText("我的");
   await expectPageGeneration(page, fixture);
   return { page, problems };
 }
@@ -544,15 +544,20 @@ async function deployCandidateAndOpenNaturalNavigation(
 ) {
   // Establish the Given state before any asynchronous page creation: candidate
   // HTML is deployed while the current worker still serves its confirmed shell.
-  // Only the candidate /sw.js response waits; HTML, assets and protocol messages
-  // continue normally. All original current-shell assertions run before release.
+  // Check A's rendered route and build while the candidate script is held.
+  // A navigation can itself trigger the update check. Waiting for the UI to
+  // leave its inert boot state before releasing that check would deadlock.
   const releaseWorkerScript = switchServer.holdWorkerScript(candidate);
+  let natural;
   try {
     switchServer.setGeneration(candidate, failPaths);
-    return await openNaturalNavigation(context, fixture);
+    natural = await openNaturalNavigation(context, fixture);
   } finally {
     releaseWorkerScript();
   }
+  await expect(natural.page.getByRole("heading", { name: "我的", exact: true })).toBeVisible();
+  await expectPageGeneration(natural.page, fixture);
+  return natural;
 }
 
 test.beforeAll(async () => {
