@@ -4,7 +4,7 @@ import { calculateChart } from "@hakimi/bazi-core";
 import { WORKING_DEFAULT_RULE_PROFILE } from "@hakimi/rule-profiles";
 import { caseRepository, researchRepository } from "@hakimi/storage";
 import { exampleBirthInput } from "../lib/example-birth-input";
-import { ReadingYearEvent } from "./reading-year-event";
+import { ReadingYearEvent, YearEventDrafts } from "./reading-year-event";
 import { acquireResearchJournalMutation, getResearchJournalMutationSnapshot, releaseResearchJournalMutation,
   resetResearchJournalMutationCoordinatorForTests } from "./research-journal-mutation-coordinator";
 
@@ -22,6 +22,65 @@ async function fixture() {
 afterEach(() => {
   vi.restoreAllMocks();
   resetResearchJournalMutationCoordinatorForTests();
+});
+
+it("按开始写作的年月找回正文与手选日期，切换人物、版本、分支不串稿，离开页面后清空", async () => {
+  const props = { ...await fixture(), branchId: "forward" };
+  const entry = (changes: Partial<typeof props> & { initialMonth?: number } = {}) =>
+    <YearEventDrafts><ReadingYearEvent {...props} {...changes} /></YearEventDrafts>;
+  const view = render(entry());
+  fill("从全年开始写的草稿\n后来想起确切日期。");
+  change("发生月份", "02");
+  change("发生日", "29");
+  expect(screen.getByText(/2024 年「全年」可继续写/)).toBeTruthy();
+  for (const change of [{ caseId: "other" }, { revisionId: "other" }, { branchId: "backward" }, { year: 2025 }, { initialMonth: 2 }]) {
+    view.rerender(entry(change));
+    expect(screen.queryByText(/草稿仅留在本页/)).toBeNull();
+    fireEvent.click(button("记一件事"));
+    expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", "");
+  }
+  change("发生了什么？", "从二月另写的草稿");
+  view.rerender(<YearEventDrafts>正在整理月度解读…</YearEventDrafts>);
+  view.rerender(entry());
+  expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", "从全年开始写的草稿\n后来想起确切日期。");
+  expect(screen.getByLabelText("发生月份")).toHaveProperty("value", "02");
+  expect(screen.getByLabelText("发生日")).toHaveProperty("value", "29");
+  expect(await researchRepository.listEventsByCase(props.caseId)).toHaveLength(0);
+  fireEvent.click(button("保存经历"));
+  await screen.findByText("2024 年的经历已保存。");
+  view.rerender(entry({ initialMonth: 2 }));
+  expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", "从二月另写的草稿");
+  view.rerender(entry());
+  fireEvent.click(button("记一件事"));
+  expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", "");
+  expect(screen.getByLabelText("发生月份")).toHaveProperty("value", "");
+  view.unmount();
+  render(entry({ initialMonth: 2 }));
+  fireEvent.click(button("记一件事"));
+  expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", "");
+});
+
+it.each([false, true])("重读期间切走又返回，只清除已保存的那份草稿，期间继续写作 %s", async edited => {
+  const props = await fixture();
+  const read = researchRepository.getEvent.bind(researchRepository);
+  let resume!: () => void;
+  const paused = new Promise<void>(resolve => { resume = resolve; });
+  vi.spyOn(researchRepository, "getEvent").mockImplementationOnce(async id => { await paused; return read(id); });
+  const view = render(<ReadingYearEvent {...props} />);
+  fill("先写的内容");
+  fireEvent.click(button("保存经历"));
+  view.rerender(<ReadingYearEvent {...props} year={2025} />);
+  fill("另一年的草稿");
+  view.rerender(<ReadingYearEvent {...props} />);
+  expect(button("保存经历")).toHaveProperty("disabled", true);
+  expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", "先写的内容");
+  if (edited) change("发生了什么？", "重新打开后修改的内容");
+  await act(async () => { resume(); });
+  await waitFor(() => expect(getResearchJournalMutationSnapshot().status).toBe("idle"));
+  expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", edited ? "重新打开后修改的内容" : "");
+  expect(await researchRepository.listEventsByCase(props.caseId)).toMatchObject([{ body: "先写的内容" }]);
+  view.rerender(<ReadingYearEvent {...props} year={2025} />);
+  expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", "另一年的草稿");
 });
 
 it("按记得的年、月、日追加经历，保留原文和旧记录，不自动判断吻合程度", async () => {
@@ -92,12 +151,15 @@ it.each(["call_unknown", "returned_unreconciled"])("保存结果不明 %s，保�
   const create = vi.spyOn(researchRepository, "createEvent");
   if (phase === "call_unknown") create.mockRejectedValueOnce(new Error("模拟中断"));
   else vi.spyOn(researchRepository, "getEvent").mockResolvedValueOnce(null);
-  render(<ReadingYearEvent {...props} onSaved={saved} />);
+  const view = render(<ReadingYearEvent {...props} onSaved={saved} />);
   fill("仍需核对的经历");
   fireEvent.click(button("保存经历"));
   expect((await screen.findByRole("alert")).textContent).toContain("请先到研究日志核对");
   expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", "仍需核对的经历");
   expect(getResearchJournalMutationSnapshot().issue?.phase).toBe(phase);
+  view.rerender(<ReadingYearEvent {...props} initialMonth={6} />);
+  view.rerender(<ReadingYearEvent {...props} onSaved={saved} />);
+  expect(screen.getByLabelText("发生了什么？")).toHaveProperty("value", "仍需核对的经历");
   expect(button("保存经历")).toHaveProperty("disabled", true);
   fireEvent.submit(screen.getByRole("form"));
   expect(create).toHaveBeenCalledTimes(1);

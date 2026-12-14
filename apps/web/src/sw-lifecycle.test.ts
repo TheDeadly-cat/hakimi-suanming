@@ -73,6 +73,7 @@ function encodedDescriptor(descriptor: ReleaseDescriptor) {
 class FakeResponse {
   readonly status: number;
   readonly type = "basic";
+  readonly url = ORIGIN + "/";
 
   constructor(
     readonly body = "",
@@ -83,6 +84,10 @@ class FakeResponse {
 
   async json() {
     return JSON.parse(this.body) as unknown;
+  }
+
+  async text() {
+    return this.body;
   }
 
   clone() {
@@ -280,6 +285,7 @@ async function createWorkerHarness(
 
   runInNewContext(workerSource, {
     URL,
+    AbortSignal,
     Response: FakeResponse,
     TextEncoder,
     MessageChannel: FakeMessageChannel,
@@ -676,6 +682,95 @@ describe("Service Worker upgrade safety", () => {
     expect(await harness.cacheStore.get(CURRENT_CACHE)?.match(CACHE_META_URL).then((response) => response?.json())).toMatchObject({
       bootConfirmed: false
     });
+    expect(harness.deleteCache).not.toHaveBeenCalled();
+  });
+
+  const retryShell = `<meta name="hakimi-build-version" content="${CURRENT_VERSION}" />`;
+  const retryNavigation = {
+    request: { method: "GET", mode: "navigate", url: ORIGIN + "/reports/old-id" },
+    resultingClientId: "fallback-client"
+  };
+  const fallbackAck = {
+    data: { type: "BOOT_OK", buildVersion: "stable" },
+    source: { id: retryNavigation.resultingClientId }
+  };
+
+  async function interruptedBoot(descriptor: ReleaseDescriptor = BRIDGE_DESCRIPTOR) {
+    const harness = await createWorkerHarness(descriptor);
+    await harness.setCommittedState(committedState(BRIDGE_DESCRIPTOR, "stable"));
+    await harness.seedGeneration("hakimi-shell-stable", 100, true, BRIDGE_DESCRIPTOR);
+    await harness.seedShell("hakimi-shell-stable", "stable-shell");
+    await harness.seedGeneration(CURRENT_CACHE, 200, false, descriptor);
+    await harness.seedShell(CURRENT_CACHE, retryShell);
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: retryShell });
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    return harness;
+  }
+
+  it("中断先回退，旧代确认后重开同一新版，只有正常 BOOT_OK 才能确认", async () => {
+    const first = await interruptedBoot();
+    await first.dispatch("message", { ...fallbackAck, source: { id: "unbound" } });
+    expect(await first.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    expect(first.fetchRequest).not.toHaveBeenCalled();
+    await first.dispatch("message", fallbackAck);
+    const next = await createWorkerHarness(BRIDGE_DESCRIPTOR, first);
+    const navigate = () => next.dispatch("fetch", retryNavigation);
+    expect(await navigate()).toMatchObject({ body: "stable-shell" }); // offline
+    next.fetchRequest.mockResolvedValueOnce(new FakeResponse(retryShell + "changed"))
+      .mockResolvedValueOnce(new FakeResponse(retryShell, { status: 503 }))
+      .mockResolvedValue(new FakeResponse(retryShell));
+    expect(await navigate()).toMatchObject({ body: "stable-shell" });
+    expect(await navigate()).toMatchObject({ body: "stable-shell" });
+    expect(await navigate()).toMatchObject({ body: retryShell });
+    expect(next.fetchRequest).toHaveBeenLastCalledWith(ORIGIN + "/", expect.objectContaining({
+      cache: "no-store", redirect: "error", mode: "same-origin", referrerPolicy: "no-referrer"
+    }));
+    const metadata = async () => (await next.cacheStore.get(CURRENT_CACHE)?.match(CACHE_META_URL))?.json();
+    expect(await metadata()).toMatchObject({ bootAttempted: true, bootConfirmed: false });
+    await next.setCommittedState(committedState(BRIDGE_DESCRIPTOR, CURRENT_VERSION));
+    await next.dispatch("message", { data: { type: "BOOT_OK", buildVersion: CURRENT_VERSION } });
+    expect(await metadata()).toMatchObject({ bootConfirmed: true });
+    expect(await navigate()).toMatchObject({ body: retryShell });
+    expect(await next.caches.keys()).toEqual(["hakimi-shell-stable", CURRENT_CACHE]);
+  });
+
+  it("并发重开只重试一次，再次中断后旧代确认及 worker 重启都不重复试启", async () => {
+    const harness = await interruptedBoot();
+    await harness.dispatch("message", fallbackAck);
+    harness.fetchRequest.mockResolvedValue(new FakeResponse(retryShell));
+    const pair = await Promise.all(["one", "two"].map((resultingClientId) =>
+      harness.dispatch("fetch", { ...retryNavigation, resultingClientId })
+    )) as FakeResponse[];
+    expect(pair.map((item) => item.body).sort()).toEqual([retryShell, "stable-shell"]);
+    expect(harness.fetchRequest).toHaveBeenCalledOnce();
+    await harness.dispatch("message", fallbackAck);
+    const next = await createWorkerHarness(BRIDGE_DESCRIPTOR, harness);
+    next.fetchRequest.mockResolvedValue(new FakeResponse(retryShell));
+    expect(await next.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    expect(next.fetchRequest).not.toHaveBeenCalled();
+  });
+
+  it("跨库升级不能通过中断重试再启动迁移目标", async () => {
+    const harness = await interruptedBoot(TARGET_DESCRIPTOR);
+    await harness.dispatch("message", fallbackAck);
+    harness.fetchRequest.mockResolvedValue(new FakeResponse(retryShell));
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    expect(harness.fetchRequest).not.toHaveBeenCalled();
+  });
+
+  it("无法记录重试或在线核对期间提交指针改变，保持已确认旧版", async () => {
+    const harness = await interruptedBoot();
+    await harness.dispatch("message", fallbackAck);
+    harness.fetchRequest.mockImplementationOnce(async () => {
+      await harness.setCommittedState(committedState(BRIDGE_DESCRIPTOR, "other-build"));
+      return new FakeResponse(retryShell);
+    }).mockResolvedValue(new FakeResponse(retryShell));
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    await harness.setCommittedState(committedState(BRIDGE_DESCRIPTOR, "stable"));
+    const cache = harness.cacheStore.get(CURRENT_CACHE)!;
+    cache.putEffect = () => { throw new Error("quota"); };
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    expect(harness.fetchRequest).toHaveBeenCalledTimes(2);
     expect(harness.deleteCache).not.toHaveBeenCalled();
   });
 

@@ -18,6 +18,7 @@ import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import type { LocalReadingTimeline } from "../lib/local-reading-timeline";
 import { ReadingMainRouteCard } from "./reading-main-route-card";
 import { ReadingYearsReview, type ReviewSelection } from "./reading-years-review";
+import { YearEventDrafts } from "./reading-year-event";
 import { ReadingAnnualBasis } from "./reading-annual-basis";
 import { ReadingYearPicker } from "./reading-year-picker";
 import { matchesReadingStage } from "../lib/reading-stage-groups";
@@ -138,7 +139,9 @@ function AnnualConclusion({ index, item, monthLinks, children }: { index: Readin
 
 export function ReadingExplanationWorkbench(props: Props) {
   const identity = readingNavigationIdentity(props.index, props.revision) ?? `unmatched:${props.revision.id}`;
-  return <ReadingExplanationContent key={identity} {...props} />;
+  return <YearEventDrafts key={JSON.stringify([identity, !!props.example])}>
+    <ReadingExplanationContent {...props} />
+  </YearEventDrafts>;
 }
 
 function ReadingExplanationContent({ index: liveIndex, revision, records, example = false, chartTopics, outlookChoice, timeReadingSource, onTimeUncertaintyChange, onRequestYear, onSelectionChange, onMainRouteSelectionChange, saveScopeAction, saveMainRouteAction, mainRouteSource, monthsLoading, loading = false }: Props) {

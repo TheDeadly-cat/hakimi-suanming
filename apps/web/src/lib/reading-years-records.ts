@@ -3,6 +3,7 @@ import { LOCAL_READING_FEEDBACK_TAG, LOCAL_READING_SNAPSHOT_TAG } from "./local-
 import { FEEDBACK_RATINGS, FEEDBACK_REVIEW_STATES, LOCAL_READING_REVIEW_TAG, parseReadingFeedback,
   readFeedbackThread, type ReadingFeedbackDocument } from "./local-reading-feedback";
 import type { MainRouteReading } from "./main-route-reading";
+import type { YearDomain } from "./reading-year-comparison";
 import { CASE_REVIEW_EVALUATIONS, LOCAL_READING_CASE_REVIEW_TAG, loadReadingCaseReviewTargets,
   parseReadingCaseReview, readReadingCaseReviewThread, type ReadingCaseReviewTarget } from "./reading-case-review";
 import { buildChartSearch } from "./transit-route";
@@ -17,6 +18,7 @@ export type YearRecord = {
   month?: number;
   endMonth?: number;
   domain?: string;
+  domains?: YearDomain[];
   date: string;
   text: string;
   title: string;
@@ -32,9 +34,16 @@ export type YearRecord = {
   endExclusiveInstant?: string;
 };
 
+export function matchesYearRecordTopic(record: YearRecord, topic: YearDomain | "all") {
+  if (topic === "all") return true;
+  if (record.domains?.length) return record.domains.includes(topic);
+  return !record.domain || record.domain === topic;
+}
+
 const eventRatings = { supports: "支持", contradicts: "反例", mixed: "混合", unreviewed: undefined };
 const unverified = "部分后记与原报告或更正记录无法核对，未自动对照。可到个人档案查看原记录。";
 const unboundFeedback = "部分反馈缺少可核对的原文或命盘信息，请到个人档案查看。";
+const invalidFeedbackScope = "部分反馈的年份、顺逆或专题无法核对，未自动对照。可到个人档案查看原记录。";
 const unboundEvent = "部分经历的日期或命盘关联需要核对，未自动对照。";
 
 // Free text is not a timestamp. Only surface a month when a single date is
@@ -77,25 +86,65 @@ function projectEvent(event: EventRecord, model: Model, warnings: Set<string>): 
   };
 }
 
+// Feedback choices save the original subject ID, not a separate reading scope.
+// Check repeated identifiers in the ID itself. A January segment can belong
+// to the preceding solar year, so its timestamp must never supply that year.
+const yearId = /(?<year>\d{4})/u.source;
+const branchId = /(?<branch>locked|forward|backward)/u.source;
+const domainId = /(?<domain>career|wealth|relationship)/u.source;
+const nodeId = /-?\d+\.[a-f0-9]{64}/u.source;
+const instant = /(?<start>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)/u.source;
+const plainMonth = new RegExp(`^month-${nodeId}$`, "u");
+const annualSegment = `${yearId}-${branchId}:${instant}`;
+const monthSegment = String.raw`(?<node>${nodeId})-${branchId}:\k<node>:(?:${nodeId}|year-only):${instant}-${domainId}`;
+const subjectFormat = (prefix: string, suffix: string) => ({ prefix, pattern: new RegExp(`^${prefix}${suffix}$`, "u") });
+const feedbackFormats = [
+  subjectFormat("annual-domain-", `${annualSegment}-${domainId}`),
+  subjectFormat("contextual-annual-", `${annualSegment}-${domainId}`),
+  subjectFormat("annual-life-story-", String.raw`${yearId}-${branchId}-\k<branch>:${instant}`),
+  subjectFormat("annual-month-story-", `${yearId}-${monthSegment}`),
+  subjectFormat("monthly-domain-", monthSegment),
+  subjectFormat("life-stage-year-", `${branchId}:${nodeId}:${yearId}`),
+  subjectFormat("event-", String.raw`${yearId}-annual-event:\k<year>:(?<domain>career|wealth|relationship|change):[^:\s]+:[^:\s]+`),
+  subjectFormat("annual-event-composed-", `${annualSegment}-settlement-closeout`),
+  subjectFormat("annual-event-", `${annualSegment}-${domainId}-(?:work-change|study|proposal|delivery|settlement|new-collaboration|shared-arrangements)`)
+];
+
+type FeedbackScope = Pick<YearRecord, "year" | "domain" | "domains"> & { branch?: string };
+function feedbackScope(id: string, label: string): FeedbackScope | undefined {
+  // Only the two old month choices store their solar year in the label.
+  const monthYear = () => /^(\d{4})年/u.exec(label)?.[1];
+  const format = feedbackFormats.find(entry => id.startsWith(entry.prefix));
+  if (!format) {
+    const year = plainMonth.test(id) ? monthYear() : /^annual-(\d{4})$/u.exec(id)?.[1];
+    return { year: year ? Number(year) : null };
+  }
+  const fields = format.pattern.exec(id)?.groups;
+  if (!fields) return;
+  if (fields.start) {
+    const start = new Date(fields.start);
+    if (!Number.isFinite(start.getTime()) || start.toISOString() !== fields.start) return;
+  }
+  if (format.prefix === "annual-event-composed-") {
+    return { year: Number(fields.year), branch: fields.branch, domains: ["career", "wealth"] };
+  }
+  const year = format.prefix === "monthly-domain-" ? monthYear() : fields.year;
+  return { year: year ? Number(year) : null, branch: fields.branch, domain: fields.domain };
+}
+
 function projectFeedback(record: ResearchNoteRecord, doc: ReadingFeedbackDocument, model: Model, warnings: Set<string>): YearRecord | undefined {
   const { source, subjectId, subjectLabel, originalConclusion, actualSituation, rating, aspect, occurredAt } = doc;
   const binding = model.sourceBinding;
   if (source.revisionId !== binding.revisionId || source.chartResultHash !== binding.chartResultHash
     || source.includeHour !== binding.includeHour) { warnings.add(unboundFeedback); return; }
 
-  // IDs here are those emitted by the original feedback choices. A free-form
-  // title, dates in the body, and the record's save year are not identifiers.
-  const annual = /^annual-(\d{4})$/u.exec(subjectId);
-  const scoped = /^(?:annual-domain|annual-event|contextual-annual)-(\d{4})-(locked|forward|backward):/u.exec(subjectId);
-  const monthly = /^monthly-domain--?\d+\.[a-f0-9]{64}-(locked|forward|backward):/u.exec(subjectId);
-  const branch = scoped?.[2] ?? monthly?.[1];
+  const scope = feedbackScope(subjectId, subjectLabel);
+  if (!scope) { warnings.add(invalidFeedbackScope); return; }
+  const { year, branch, domain, domains } = scope;
   if (branch && branch !== model.selectedBranchId) return;
-  const monthYear = monthly || /^month--?\d+\.[a-f0-9]{64}$/u.test(subjectId) ? /^(\d{4})年/u.exec(subjectLabel)?.[1] : undefined;
-  const year = scoped?.[1] ?? monthYear ?? annual?.[1];
-  const domain = scoped || monthly ? /-(career|wealth|relationship)$/u.exec(subjectId)?.[1] : undefined;
   const date = safeVisibleText(occurredAt, "", 300);
   return {
-    id: record.id, kind: "feedback", year: year ? Number(year) : null, month: occurrenceMonth(date), domain,
+    id: record.id, kind: "feedback", year, month: occurrenceMonth(date), domain, domains,
     title: safeVisibleText(subjectLabel, "解读反馈"), text: safeVisibleText(actualSituation, "", 8000),
     original: safeVisibleText(originalConclusion, "", 10000), evaluation: FEEDBACK_RATINGS[rating],
     detail: safeVisibleText(aspect, "", 2000) || undefined, date, createdAt: record.createdAt

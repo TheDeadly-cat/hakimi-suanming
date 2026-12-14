@@ -34,6 +34,58 @@ async function recordSeptemberEvent(page: Page) {
   await expect(records.filter({ hasText: experience })).toContainText("2024-09-20");
 }
 
+test("经历草稿随写作入口保留，切年、加载月份、切换三年与十年都能回来续写", async ({ page }) => {
+  await recordSeptemberEvent(page);
+  const { review, years, year, records } = comparison(page);
+  const open = review.getByRole("button", { name: "记一件事" });
+  const body = review.getByLabel("发生了什么？", { exact: true });
+  const month = review.getByLabel("发生月份", { exact: true });
+  const day = review.getByLabel("发生日", { exact: true });
+  const april = review.getByRole("button", { name: /^4月/ });
+  const range = page.getByRole("combobox", { name: "查看范围" });
+  const annualDraft = "在全年写下，后来才想起是四月。";
+  const aprilDraft = "四月的另一件事。";
+  await open.click();
+  await body.fill(annualDraft);
+  await month.selectOption("04");
+  await day.selectOption("15");
+  await year(2025).click();
+  await open.click();
+  await expect(body).toHaveValue("");
+  await year(2024).click();
+  await expect(body).toHaveValue(annualDraft);
+  await april.click();
+  await expect(review.locator(".years-calendar-period").first()).toBeVisible();
+  await open.click();
+  await expect(month).toHaveValue("04");
+  await expect(day).toHaveValue("");
+  await expect(body).toHaveValue("");
+  await body.fill(aprilDraft);
+  await range.selectOption("ten_years");
+  await expect(years.getByRole("button")).toHaveCount(10);
+  await year(2024).click();
+  await expect(body).toHaveValue(annualDraft);
+  await expect(month).toHaveValue("04");
+  await expect(day).toHaveValue("15");
+  await expect(records).toHaveCount(1);
+  await review.getByRole("button", { name: "保存经历" }).click();
+  await expect(records.filter({ hasText: annualDraft })).toContainText("2024-04-15");
+  await range.selectOption("three_years");
+  await expect(years.getByRole("button")).toHaveCount(3);
+  await year(2024).click();
+  await open.click();
+  await expect(body).toHaveValue("");
+  await april.click();
+  await expect(body).toHaveValue(aprilDraft);
+  await page.reload();
+  await year(2024).click();
+  await april.click();
+  await open.click();
+  await expect(body).toHaveValue("");
+  await expect(records).toHaveCount(1);
+  await expect(records).toContainText(annualDraft);
+});
+
 test("三年走势按发生月份分开展示经历与后记，重开后能回到同一份工作原文", async ({ page }) => {
   await recordSeptemberEvent(page);
   const { review, years, year, records } = comparison(page);

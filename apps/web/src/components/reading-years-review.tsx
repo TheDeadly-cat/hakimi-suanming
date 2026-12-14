@@ -6,7 +6,7 @@ import type { MainRouteReadingReport } from "../lib/main-route-reading-report";
 import type { ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { comparisonTime } from "../lib/reading-year-comparison";
 import { yearPassages, type YearPassage } from "../lib/reading-years-passages";
-import { collectYearRecords, type YearRecord } from "../lib/reading-years-records";
+import { collectYearRecords, matchesYearRecordTopic, type YearRecord } from "../lib/reading-years-records";
 import { inRecordMonth, inRecordYear, monthHasChange, overlapsMonth } from "../lib/reading-years-calendar";
 import { AppLink } from "../lib/router";
 import { formatDateTime } from "../lib/format";
@@ -161,7 +161,7 @@ function Comparison({ rows, model, reportId, savedAt, example = false, canRecord
   const otherYears = [...new Set(items.flatMap(item =>
     item.year !== null && item.year >= 1900 && item.year <= 2100 && !rows.some(r => inRecordYear(item, r.year)) ? [item.year] : []
   ))].sort((a,b) => b-a);
-  const byTopic = entries.filter(item => topic === "all" || !item.domain || item.domain === topic);
+  const byTopic = entries.filter(item => matchesYearRecordTopic(item, topic));
   const visible = byTopic.filter(item => !month || inRecordMonth(item, year, month))
     .sort((a,b) => Number(!a.date) - Number(!b.date) || a.date.localeCompare(b.date, "zh-CN", {numeric: true}) || a.createdAt.localeCompare(b.createdAt));
   const outside = month ? byTopic.filter(item => !item.month || Number(item.date.slice(0, 4)) !== year && item.kind !== "event") : [];
@@ -211,7 +211,7 @@ function Comparison({ rows, model, reportId, savedAt, example = false, canRecord
       </div>
       <div className="years-notes">
         <h4>{example ? "小林的经历与后记" : "真实经历与后记"}</h4>
-        {topic !== "all" && byTopic.some(item => !item.domain) && <p className="years-hint">未标专题的经历也列在这里。</p>}
+        {topic !== "all" && byTopic.some(item => !item.domain && !item.domains?.length) && <p className="years-hint">未标专题的经历也列在这里。</p>}
         {failed ? <p role="alert">这次没能读到记录。 <button type="button" onClick={retry}>重新读取</button></p>
           : !records ? <p role="status">正在核对记录和原报告…</p> : <>
             {records.warnings.map(warning => <p className="years-hint" key={warning}>{warning}</p>)}
@@ -220,7 +220,8 @@ function Comparison({ rows, model, reportId, savedAt, example = false, canRecord
             {outside.length > 0 && <details><summary>未注明月份或发生在其他年份的记录（{outside.length}）</summary>
               {outside.map(item => <RecordText key={item.kind + "/" + item.id} item={item} reportId={reportId} />)}</details>}
           </>}
-        {canRecord && !example && records && <ReadingYearEvent caseId={b.caseId} revisionId={b.revisionId} year={year} initialMonth={month ?? undefined} />}
+        {canRecord && !example && records && <ReadingYearEvent caseId={b.caseId} revisionId={b.revisionId}
+          branchId={model.selectedBranchId} year={year} initialMonth={month ?? undefined} />}
         {!savedAt && !example && <p className="years-hint">想为某句话写后记？保存这份解读，在报告原句旁点「写后记」。</p>}
       </div>
     </div>

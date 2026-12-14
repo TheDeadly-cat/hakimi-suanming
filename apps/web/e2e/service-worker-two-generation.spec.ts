@@ -773,6 +773,25 @@ test("B 已安装但研究路由启动失败时，第二次断网冷启动使用
     await expect.poll(() => cacheGenerations(recoveredPage).then((items) => items.length)).toBe(2);
     await recoveredPage.screenshot({ path: testInfo.outputPath("broken-b-old-shell-cache-fallback-390.png"), fullPage: false });
     expect(recoveredProblems).toEqual([]);
+
+    // A real route failure, unlike a closed tab, will fail the online retry
+    // too. Neither boot may confirm B or strand the reader in a reload loop.
+    await expect(recoveredPage.locator("html")).toHaveAttribute("data-sw-boot-ack", "true");
+    await context.setOffline(false);
+    const retry = await context.newPage();
+    await retry.goto(`${switchServer.origin}/cases/research`, { waitUntil: "domcontentloaded" });
+    await expect(retry.getByRole("alert").filter({ hasText: "启动完整性检查未通过" })).toBeVisible();
+    await expect.poll(() => pageGeneration(retry)).toMatchObject({ version: brokenB.version, bootReady: "false" });
+    await retry.close();
+    for (let visit = 0; visit < 2; visit++) {
+      await recoveredPage.goto(`${switchServer.origin}/cases/research`, { waitUntil: "domcontentloaded" });
+      await expectPageGeneration(recoveredPage, stableA);
+      await expect(recoveredPage.locator("html")).toHaveAttribute("data-sw-boot-ack", "true");
+      await expect(recoveredPage.getByRole("heading", { name: "专业研究检索" })).toBeVisible();
+      await expect.poll(() => cacheGeneration(recoveredPage, brokenB)).toMatchObject({ bootConfirmed: false });
+    }
+    await expectConfirmed(recoveredPage, stableA);
+    expect(recoveredProblems).toEqual([]);
     expect(externalRequests).toEqual([]);
   } finally {
     if (context.pages().length > 0) await context.setOffline(false);

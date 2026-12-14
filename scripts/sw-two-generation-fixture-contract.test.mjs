@@ -981,7 +981,7 @@ test("the c0f9fdc source epoch cannot authorize the current fixture", async () =
   const historical = JSON.parse(bytes);
   assert.equal(createHash("sha256").update(historical.domain + "\0" + JSON.stringify(historical.files)).digest("hex"), historical.canonicalSha256);
   assert.equal(historical.domain, "hakimi-sw-two-generation-critical-source-set-v1");
-  assert.equal(criticalSourceIdentity.domain, "hakimi-sw-two-generation-critical-source-set-v4");
+  assert.equal(criticalSourceIdentity.domain, "hakimi-sw-two-generation-critical-source-set-v5");
   assert.throws(() => assertSwTwoGenerationFixtureCriticalSourceIdentity(historical), /critical source identity drifted/u);
   assert.doesNotThrow(() => assertSwTwoGenerationFixtureCriticalSourceIdentity(criticalSourceIdentity));
   assert.ok(criticalSourceIdentity.files.some(file => file.path === "apps/web/src/lib/app-failure-phase.ts"));
@@ -1008,4 +1008,17 @@ test("the archived dc86553 storage fixture cannot establish execution after prof
   assert.deepEqual(previous.files.map(entry => entry.path), criticalSourceIdentity.files.map(entry => entry.path));
   const storage = identity => identity.files.find(entry => entry.path === "packages/storage/src/index.ts");
   assert.notEqual(storage(previous).rawSha256, storage(criticalSourceIdentity).rawSha256);
+});
+
+test("the archived 0374d99 fixture cannot attest to the interrupted boot recovery", async () => {
+  const bytes = await readFile(new URL("./fixtures/sw-critical-source-0374d99.json", import.meta.url));
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), "4c8cc054d5efc983ed534854d582233efb2ad376b3b0640fc16b21a912a86cdd");
+  const previous = JSON.parse(bytes);
+  assert.equal(previous.domain, "hakimi-sw-two-generation-critical-source-set-v4");
+  assert.equal(previous.canonicalSha256, "6925a20e94da9a86386b18461bceb632518cd2f21d941ddc9a700358c841f2b7");
+  assert.equal(createHash("sha256").update(previous.domain + "\0" + JSON.stringify(previous.files)).digest("hex"), previous.canonicalSha256);
+  assert.throws(() => assertSwTwoGenerationFixtureCriticalSourceIdentity(previous), /drifted/u);
+  assert.deepEqual(previous.files.map(entry => entry.path), criticalSourceIdentity.files.map(entry => entry.path));
+  assert.deepEqual(previous.files.filter((entry, index) => entry.rawSha256 !== criticalSourceIdentity.files[index].rawSha256)
+    .map(entry => entry.role), ["harness_spec", "product_service_worker", "harness_contract_test"]);
 });
