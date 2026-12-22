@@ -7048,7 +7048,7 @@ export class ResearchRepository {
 
   async createResearchNote(
     input: CreateResearchNoteInput,
-    stillCurrent?: (notes: readonly ResearchNoteRecord[]) => boolean
+    stillCurrent?: (notes: readonly ResearchNoteRecord[], createdAt: string) => boolean
   ): Promise<ResearchNoteRecord> {
     const timestamp = this.now();
     const record = researchNoteRecordSchema.parse({
@@ -7071,7 +7071,7 @@ export class ResearchRepository {
       // write transaction. The predicate is synchronous (no crypto or network).
       if (stillCurrent) {
         const notes = await this.listResearchNotesByCase(record.caseId, { includeArchived: true });
-        if (stillCurrent(notes) !== true) {
+        if (stillCurrent(notes, record.createdAt) !== true) {
           throw new ResearchRepositoryError("EDIT_VERSION_CONFLICT", "原记录已变化，本次未写入。");
         }
       }

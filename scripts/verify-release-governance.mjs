@@ -448,9 +448,9 @@ export const REQUIRED_SW_TWO_GENERATION_FIXTURE_SCRIPTS = Object.freeze({
   "test:sw-two-generation-fixture-contract": "node --test scripts/sw-two-generation-fixture-contract.test.mjs"
 });
 export const REQUIRED_SW_TWO_GENERATION_CRITICAL_SOURCE_IDENTITY_MODULE_SHA256 =
-  "79295dcecae8395f4989467691f1e715defd686811b6e021c5fd1e65a371592b";
+  "b9fd333d05ec3d93cbd1a2cbce8d9bf9018c2b3f2dcdf42149b04835c47984a0";
 export const REQUIRED_SW_TWO_GENERATION_CRITICAL_SOURCE_SET_SHA256 =
-  "c9ca014de5464278f791165a181ad6b2632e010644a16a9010b0bb3ad79f1cac";
+  "bd451343b185d5ab5651d62a490c16deff8c7e14fa661a0aafe32f3265eca824";
 
 export const REQUIRED_STORAGE_V13_MATRIX_CANDIDATE_SCRIPTS = Object.freeze({
   "test:storage-v13-matrix-candidate":

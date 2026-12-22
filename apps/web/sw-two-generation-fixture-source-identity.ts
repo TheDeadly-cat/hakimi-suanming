@@ -42,13 +42,13 @@ readonly ExpectedCriticalSource[] = Object.freeze([
   { role: "harness_artifact_identity", path: "apps/web/sw-two-generation-artifact-identity.ts", size: 26306, rawSha256: "410051869e28b8f741736d0cae98cb93517be16196fe27fb99e97bcacc09a4fe", normalizedSha256: "410051869e28b8f741736d0cae98cb93517be16196fe27fb99e97bcacc09a4fe" },
   { role: "product_build_config", path: "apps/web/vite.config.ts", size: 17010, rawSha256: "1229622d77eb9f1c7cd1168f92be7d6bcf0025ae84b9ad0bc5b0c2ff715dd759", normalizedSha256: "1229622d77eb9f1c7cd1168f92be7d6bcf0025ae84b9ad0bc5b0c2ff715dd759" },
   { role: "harness_build_config", path: "apps/web/vite.sw-upgrade.config.ts", size: 2417, rawSha256: "a032c5703221f42973a745807b7e7f370b13f9ae2c694df2b4ece27ee3f63b81", normalizedSha256: "a032c5703221f42973a745807b7e7f370b13f9ae2c694df2b4ece27ee3f63b81" },
-  { role: "product_storage_runtime", path: "packages/storage/src/index.ts", size: 383133, rawSha256: "6aab0da86f52a1e0d75bfc9d059d2898c167a7b34fafb23c905fc2efbdac245e", normalizedSha256: "6aab0da86f52a1e0d75bfc9d059d2898c167a7b34fafb23c905fc2efbdac245e" },
+  { role: "product_storage_runtime", path: "packages/storage/src/index.ts", size: 383170, rawSha256: "3fea5314e25746b31a9027d6c6cc849c3a05783d0aa3360101f3921bcf31bfa0", normalizedSha256: "3fea5314e25746b31a9027d6c6cc849c3a05783d0aa3360101f3921bcf31bfa0" },
   { role: "harness_runner", path: "scripts/run-sw-two-generation-fixture.mjs", size: 7067, rawSha256: "43162cadc11940e13189c4cb036f720f078ef449006ad71e19dd36757e9e24f8", normalizedSha256: "43162cadc11940e13189c4cb036f720f078ef449006ad71e19dd36757e9e24f8" },
   { role: "harness_contract_test", path: "scripts/sw-two-generation-fixture-contract.test.mjs", size: 56068, rawSha256: "d43e157ddee3829cc16afd5f17ea4b746c5d11850e743b91a9f2a755d0ca9166", normalizedSha256: "d43e157ddee3829cc16afd5f17ea4b746c5d11850e743b91a9f2a755d0ca9166" }
 ].map((entry) => Object.freeze(entry)));
 
 export const SW_TWO_GENERATION_FIXTURE_EXPECTED_CRITICAL_SOURCE_SET_SHA256 =
-  "c9ca014de5464278f791165a181ad6b2632e010644a16a9010b0bb3ad79f1cac" as const;
+  "bd451343b185d5ab5651d62a490c16deff8c7e14fa661a0aafe32f3265eca824" as const;
 
 export type SwTwoGenerationFixtureCriticalSourceIdentity = Readonly<{
   algorithm: typeof SW_TWO_GENERATION_FIXTURE_CRITICAL_SOURCE_ALGORITHM;

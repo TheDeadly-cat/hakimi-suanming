@@ -55,6 +55,12 @@ export function ReadingCaseReviewPanel({caseId,records,onReload,readOnly=false,i
   const currentTarget=useRef(targetKey);currentTarget.current=targetKey;
   const [threadResult,setThreadResult]=useState<{key:string;thread:ReadingCaseReviewThread;error:string}|null>(null);
   const thread=threadResult?.key===targetKey?threadResult.thread:null;
+  function entryLabel(entry: ReadingCaseReviewThread["entries"][number]) {
+    const {fact, evaluation} = entry.value;
+    const words = (fact.description || evaluation.notes || CASE_REVIEW_EVALUATIONS[evaluation.category]).trim();
+    const summary = Array.from(words).slice(0, 32).join("");
+    return `第 ${thread!.entries.indexOf(entry) + 1} 条 · ${formatDateTime(entry.record.createdAt)} · ${summary}${words === summary ? "" : "…"}`;
+  }
   const [confirmed,setConfirmed]=useState<ReadingCaseReviewThread|null>(null);
   const canContinue=thread?.canAppend || (thread?.parallel && confirmed===thread);
   const [draft,setDraft]=useState<ReadingCaseReviewDraft>(emptyReadingCaseReviewDraft);
@@ -137,10 +143,10 @@ export function ReadingCaseReviewPanel({caseId,records,onReload,readOnly=false,i
         {thread?.issues.map(issue=><p role="alert" key={issue}>{issue}</p>)}
         {thread&&!thread.entries.length?<p>尚无这条结论的后续事实或评价；未反馈不代表符合或不符合。</p>:null}
         {thread?.entries.length?<ol className="reading-review-history" aria-label="事实与评价追加历史">{thread.entries.map(entry=><li key={entry.record.id}>
-          <h4>记录于 {formatDateTime(entry.record.createdAt)}</h4>
+          <h4>{entryLabel(entry)}</h4>
           {thread.parallel?.some(ref=>ref.noteId===entry.record.id)&&<strong>待核对的并行记录</strong>}
           {entry.value.parallelPrevious&&<strong>已核对并接续此前的并行记录</strong>}
-          {entry.value.correctionOf?<p>这是对 {formatDateTime(thread.entries.find(item=>item.record.id===entry.value.correctionOf!.noteId)!.record.createdAt)} 记录的追加更正：{entry.value.correctionReason}</p>:null}
+          {entry.value.correctionOf?<p>更正「{entryLabel(thread.entries.find(item=>item.record.id===entry.value.correctionOf!.noteId)!)}」的记录。{entry.value.correctionReason}</p>:null}
           <dl><dt>事情发生时间</dt><dd>{entry.value.fact.occurredAt||"未填写"}</dd><dt>后续事实</dt><dd>{entry.value.fact.description||"尚未记录事实"}</dd>
             <dt>用户评价</dt><dd>{CASE_REVIEW_EVALUATIONS[entry.value.evaluation.category]}</dd><dt>评价说明</dt><dd>{entry.value.evaluation.notes||"未补充"}</dd></dl>
           {entry.value.relatedFeedback.length?<details><summary>当时显式关联的旧反馈原文</summary>{entry.value.relatedFeedback.map(item=><pre key={item.ref.noteId} tabIndex={0}>{item.body}</pre>)}</details>:null}
@@ -158,7 +164,7 @@ export function ReadingCaseReviewPanel({caseId,records,onReload,readOnly=false,i
             {Object.entries(CASE_REVIEW_EVALUATIONS).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
           <label htmlFor={id+"-notes"}>评价说明（与事实分开）</label><textarea id={id+"-notes"} value={draft.evaluation.notes} maxLength={8000} rows={3} disabled={pending} onChange={event=>change(previous=>({...previous,evaluation:{...previous.evaluation,notes:event.target.value}}))}/>
           {thread?.entries.length?<><label htmlFor={id+"-correction"}>是否更正此前记录</label><select id={id+"-correction"} value={draft.correctionOf?.noteId??""} disabled={pending} onChange={event=>change(previous=>({...previous,correctionOf:thread.entries.find(entry=>entry.record.id===event.target.value)?.ref??null,correctionReason:event.target.value?previous.correctionReason:""}))}>
-            <option value="">新增记录，不更正旧内容</option>{thread.entries.map(entry=><option value={entry.record.id} key={entry.record.id}>{formatDateTime(entry.record.createdAt)} 的记录</option>)}</select>
+            <option value="">新增记录，不更正旧内容</option>{thread.entries.map(entry=><option value={entry.record.id} key={entry.record.id}>{entryLabel(entry)}</option>)}</select>
             {draft.correctionOf?<><label htmlFor={id+"-reason"}>更正说明</label><textarea id={id+"-reason"} value={draft.correctionReason} maxLength={2000} required disabled={pending} onChange={event=>change(previous=>({...previous,correctionReason:event.target.value}))}/></>:null}
           </>:null}
           {oldFeedback.length?<details><summary>关联同主题的旧反馈（可选）</summary><p>旧反馈不自动转为事实或本次评价；选择后保留当时原文。</p>

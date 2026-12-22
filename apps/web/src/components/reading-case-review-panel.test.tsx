@@ -21,8 +21,8 @@ describe("case review user workflow", () => {
     const save = (input: AppendReadingCaseReviewInput) => appendReadingCaseReview(input, {
       listResearchNotesByCase: async () => records,
       createResearchNote: async (value, check) => {
-        expect(check(records)).toBe(true);
         const note = syntheticReviewNote(value.body);
+        expect(check(records, note.createdAt)).toBe(true);
         records.push(note);
         return note;
       }
@@ -37,6 +37,10 @@ describe("case review user workflow", () => {
     await formReady();
     expect(screen.getByText("第一次交接")).not.toBeNull();
     expect(screen.getByText("另一份记录")).not.toBeNull();
+    const labels = within(screen.getByLabelText("是否更正此前记录")).getAllByRole("option").slice(1).map(o=>o.textContent);
+    expect(new Set(labels).size).toBe(2);
+    expect(labels.join(" ")).toContain("第一次交接");
+    expect(labels.join(" ")).toContain("另一份记录");
     fireEvent.change(screen.getByLabelText(/发生了什么/), {target:{value:"核对后补记"}});
     const button = screen.getByRole("button", {name:"保存这次复盘"});
     expect((button as HTMLButtonElement).disabled).toBe(true);
