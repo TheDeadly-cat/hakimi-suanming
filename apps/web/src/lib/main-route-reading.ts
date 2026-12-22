@@ -4,9 +4,11 @@ import { LOCAL_ANNUAL_OUTLOOK_VERSION, type LocalAnnualOutlook } from "./local-a
 import { LOCAL_OUTLOOK_JUDGMENT_VERSION, LOCAL_OUTLOOK_POLICY_VERSION, type LocalOutlookJudgment } from "./local-outlook-judgment";
 import { buildReadingTimeline, type LocalReadingTimeline, type ReadingTimelineBranchId, type ReadingTimelineGap, type ReadingTimelineTurningPoint } from "./local-reading-timeline";
 import { plainYearPeriods, plainYearTopic } from "./plain-year-overview";
+import { matchesReadingOrigin } from "./local-reading-context";
 import { readingDirectionLabel, readAnnualLifeHeading, validateReadingExplanationIndex, type ReadingExplanationIndex } from "./reading-explanation-index";
 
 export const MAIN_ROUTE_READING_VERSION = "hakimi.main-route-reading/0.2.3" as const;
+export const CONTEXT_MAIN_ROUTE_VERSION = "hakimi.main-route-reading/0.2.4" as const;
 export const annualDomains = ["career", "wealth", "relationship"] as const;
 export type MainRouteRange = "year" | "three_years" | "ten_years";
 export type MainRouteState = "favorable" | "opportunity" | "caution" | "mixed" | "theme" | "unclear";
@@ -26,7 +28,7 @@ export interface MainRouteDomainNote {
   sourceSubjects: string[]; sourceVersions: string[]; conditions: string[];
 }
 export interface MainRouteReading {
-  version: typeof MAIN_ROUTE_READING_VERSION;
+  version: typeof MAIN_ROUTE_READING_VERSION | typeof CONTEXT_MAIN_ROUTE_VERSION;
   sourceBinding: { caseId: string; revisionId: string; chartResultHash: string; includeHour: boolean; ruleProfileDigest: string };
   sourceVersions: string[];
   status: "ready" | "choose_branch" | "unavailable";
@@ -165,11 +167,12 @@ function domainNotes(index: ReadingExplanationIndex | null | undefined, input: M
   const domainNames = { career: "事业", wealth: "收入", relationship: "感情" };
   const notes: MainRouteDomainNote[] = checked.conclusions.flatMap(conclusion => {
     const scope = conclusion.scope;
-    if (conclusion.origin !== "calculated" || scope.level !== "year" || scope.branchId !== branchId
+    if (conclusion.origin === "personal" || scope.level !== "year" || scope.branchId !== branchId
       || !(conclusion.domain in domainNames)) return [];
     const link = stages.flatMap(stage => stage.yearLinks).find(item => item.year === scope.year
       && item.startInstant === scope.startInstant && item.endExclusiveInstant === scope.endExclusiveInstant);
     if (!link) return []; // Never borrow a neighboring interval, natal text, or another branch.
+    if (!matchesReadingOrigin(source, conclusion)) throw new Error("年度解读和生活背景记录不一致，请重新读取背景。");
     assertVersions(conclusion.sourceVersions);
     const domain = conclusion.domain as keyof typeof domainNames;
     return [{ conclusionId: conclusion.stableId, conclusionIds: [conclusion.stableId], domain, domainLabel: domainNames[domain], direction: conclusion.direction,
@@ -378,8 +381,11 @@ export function buildMainRouteReading(input: MainRouteReadingInput): MainRouteRe
         : keyCondition.startsWith("这段原判断未单列") ? "这段解读还没有指出，哪些具体条件会改变它。"
           : "这段判断还有一个条件需要核对。点开下方的依据，可以读到它的完整说明。"
     : null);
-  return { version: MAIN_ROUTE_READING_VERSION, sourceBinding: { caseId: revision.caseId, ...timeline.sourceBinding, ruleProfileDigest: revision.manifest.ruleProfileDigest },
-    sourceVersions: unique([MAIN_ROUTE_READING_VERSION, timeline.version, ...timeline.sourceVersions, ...(input.explanationIndex?.sourceSnapshot.sourceVersions ?? [])]),
+  const selectedIds = new Set(notes.flatMap(note => note.conclusionIds));
+  const version = input.explanationIndex?.conclusions.some(c => c.origin === "contextual" && selectedIds.has(c.stableId))
+    ? CONTEXT_MAIN_ROUTE_VERSION : MAIN_ROUTE_READING_VERSION;
+  return { version, sourceBinding: { caseId: revision.caseId, ...timeline.sourceBinding, ruleProfileDigest: revision.manifest.ruleProfileDigest },
+    sourceVersions: unique([version, timeline.version, ...timeline.sourceVersions, ...(input.explanationIndex?.sourceSnapshot.sourceVersions ?? [])]),
     status: chosen === null ? "choose_branch" : first ? "ready" : "unavailable", range, headline, summary, keyCondition,
     keyConditionPlain: conditionPlain, conditions,
     branches, selectedBranchId: chosen, assumption: chosen && chosen !== "locked" ? `按${chosen === "forward" ? "顺行" : "逆行"}假设` : null,

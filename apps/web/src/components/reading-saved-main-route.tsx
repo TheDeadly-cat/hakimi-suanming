@@ -5,6 +5,7 @@ import { formatDateTime } from "../lib/format";
 import { ReadingAnnualDomainBasis } from "./reading-annual-basis";
 import { LinkedPostscript, Postscript } from "./reading-postscript";
 import { ReadingYearsReview } from "./reading-years-review";
+import { readingContextPeriod } from "../lib/local-reading-context";
 import "./reading-saved-main-route.css";
 
 const time = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
@@ -62,7 +63,8 @@ function SavedConclusion({ conclusion, index }: { conclusion: ReadingConclusion;
 /** This view has no live revision or model-builder dependency. */
 export function ReadingSavedMainRoute({ report, exportActions }: { report: MainRouteReadingReport; exportActions?: ReactNode }) {
   const model = report.model;
-  const plainFirst = (model.version === "hakimi.main-route-reading/0.2.3" || model.version === "hakimi.main-route-reading/0.2.2" || model.version === "hakimi.main-route-reading/0.2.1") && model.summary.length > 0;
+  const contextual = model.version === "hakimi.main-route-reading/0.2.4";
+  const plainFirst = (contextual || model.version === "hakimi.main-route-reading/0.2.3" || model.version === "hakimi.main-route-reading/0.2.2" || model.version === "hakimi.main-route-reading/0.2.1") && model.summary.length > 0;
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [rawOpen, setRawOpen] = useState(false);
   const stages = <ol className="reading-saved-main-route-stages" aria-label="保存时的全部阶段">
@@ -81,12 +83,13 @@ export function ReadingSavedMainRoute({ report, exportActions }: { report: MainR
     <LinkedPostscript conclusions={report.index.conclusions.filter(item => model.range.mode !== "year" ||
       !savedAnnualTopics.some(topic => topic.domain === item.domain && model.summary.some(line => line.startsWith(topic.label + "："))
         && item.origin === "calculated" && model.domainNotes.some(note => note.conclusionId === item.stableId)))} />
+    {contextual && <p className="reading-main-route-note">{readingContextPeriod(report.index.sourceSnapshot)}</p>}
     {model.range.mode !== "year" && <h3>{plainFirst ? model.summary[0] : model.headline}</h3>}
     {(model.range.mode !== "year" && plainFirst ? model.summary.slice(1) : model.summary).map((line, index) => {
       const topic = model.range.mode === "year" && savedAnnualTopics.find(item => line.startsWith(item.label + "："));
       return topic ? <div key={index} className="reading-saved-year-topic">
         <p>{line}</p>
-        <ReadingAnnualDomainBasis model={model} index={report.index} domain={topic.domain} label={`当时的${topic.label}依据`}
+        <ReadingAnnualDomainBasis saved model={model} index={report.index} domain={topic.domain} label={`当时的${topic.label}依据`}
           afterPeriod={(id, label) => <Postscript key={id} conclusion={id} label={label} />} />
       </div> : <p key={index}>{line}</p>;
     })}

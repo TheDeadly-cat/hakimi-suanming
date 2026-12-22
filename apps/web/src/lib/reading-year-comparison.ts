@@ -3,6 +3,7 @@ import { annualDomains, type MainRouteReading } from "./main-route-reading";
 import { readAnnualLifeHeading, type ReadingConclusion, type ReadingExplanationIndex } from "./reading-explanation-index";
 import { readAnnualWordEvidence, type AnnualWordEvidence } from "./annual-word-evidence";
 import { insufficientMoney } from "./annual-money-display";
+import { matchesReadingOrigin } from "./local-reading-context";
 import { insufficientRelationship } from "./annual-relationship-display";
 
 export type YearDomain = typeof annualDomains[number];
@@ -35,7 +36,7 @@ export function comparisonYears(model: MainRouteReading, annual?: LocalAnnualOut
     || source.ruleProfileDigest !== binding.ruleProfileDigest || source.includeHour !== binding.includeHour
     || annual.revisionId !== binding.revisionId || annual.chartResultHash !== binding.chartResultHash) return [];
   const candidates = index.conclusions.filter(item => item.scope.level === "year" && item.scope.branchId === model.selectedBranchId
-    && item.origin === "calculated" && item.stableId.startsWith(binding.revisionId + "/"));
+    && matchesReadingOrigin(source, item) && item.stableId.startsWith(binding.revisionId + "/"));
   const available = annual.years.filter(y => model.range.mode === "year" || (model.range.startYear !== null && model.range.endYear !== null
     && y.year >= model.range.startYear && y.year <= model.range.endYear));
   return available.flatMap(year => {

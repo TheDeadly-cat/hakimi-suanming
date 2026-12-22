@@ -2,6 +2,8 @@ import { useState, type ReactNode } from "react";
 import type { MainRouteDomainNote, MainRouteReading } from "../lib/main-route-reading";
 import type { ReadingConclusion, ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { ReadingAnnualExplanation } from "./reading-annual-explanation";
+import { PersonalGuide } from "./reading-personal-guide";
+import { matchesReadingOrigin } from "../lib/local-reading-context";
 
 type Domain = MainRouteDomainNote["domain"];
 const labels = { career: "工作", wealth: "收入", relationship: "感情" };
@@ -52,7 +54,7 @@ function BasisText({ conclusion, index }: { conclusion: ReadingConclusion; index
   </>;
 }
 
-export function ReadingAnnualBasis({ conclusion, index, label, children }: { conclusion: ReadingConclusion; index?: ReadingExplanationIndex; label?: string; children?: ReactNode }) {
+export function ReadingAnnualBasis({ conclusion, index, label, children, saved }: { conclusion: ReadingConclusion; index?: ReadingExplanationIndex; label?: string; children?: ReactNode; saved?: boolean }) {
   if (conclusion.scope.level !== "year" || !Object.hasOwn(labels, conclusion.domain)) return null;
   return <>
     {conclusion.origin !== "personal" && conclusion.evidence.annualExplanation &&
@@ -61,29 +63,35 @@ export function ReadingAnnualBasis({ conclusion, index, label, children }: { con
     <BasisDisclosure label={label ?? `看${labels[conclusion.domain as Domain]}依据`} key={`basis-${conclusion.stableId}`}>
       <BasisText conclusion={conclusion} index={index} />
     </BasisDisclosure>
+    {saved && index && <PersonalGuide index={index} item={conclusion} saved />}
   </>;
 }
 
-export function ReadingAnnualDomainBasis({ model, index, domain, label, afterPeriod, brief }: {
-  model: AnnualModel; index?: ReadingExplanationIndex; domain: Domain; label?: string;
-  brief?: boolean;
-  afterPeriod?: (id: string, label: string) => ReactNode;
-}) {
+export function annualDomainSegments(model: AnnualModel, domain: Domain, index?: ReadingExplanationIndex) {
   const { primaryYear: year, selectedBranchId: branchId, sourceBinding } = model;
   const source = index?.sourceSnapshot;
   const matches = source && source.revisionId === sourceBinding.revisionId && source.caseId === sourceBinding.caseId
     && source.chartResultHash === sourceBinding.chartResultHash && source.includeHour === sourceBinding.includeHour
     && source.ruleProfileDigest === sourceBinding.ruleProfileDigest;
   const periods = model.stages.filter(stage => stage.branchId === branchId).flatMap(stage => stage.yearLinks.filter(link => link.year === year));
-  const segments = periods.map(period => {
+  return periods.map(period => {
     const note = model.domainNotes.find(item => item.domain === domain && item.target.year === year && item.target.branchId === branchId
       && item.target.startInstant === period.startInstant && item.target.endExclusiveInstant === period.endExclusiveInstant);
     const conclusion = matches && note ? index.conclusions.find(item => item.stableId === note.conclusionId
-      && item.origin === "calculated" && item.domain === domain && item.text === note.text && item.scope.level === "year"
+      && matchesReadingOrigin(source, item) && item.domain === domain && item.text === note.text && item.scope.level === "year"
       && item.scope.year === year && item.scope.branchId === branchId && item.scope.startInstant === period.startInstant
       && item.scope.endExclusiveInstant === period.endExclusiveInstant) : undefined;
     return { period, conclusion };
   });
+}
+
+export function ReadingAnnualDomainBasis({ model, index, domain, label, afterPeriod, brief, saved }: {
+  model: AnnualModel; index?: ReadingExplanationIndex; domain: Domain; label?: string;
+  brief?: boolean; saved?: boolean;
+  afterPeriod?: (id: string, label: string) => ReactNode;
+}) {
+  const { primaryYear: year, selectedBranchId: branchId, sourceBinding } = model;
+  const segments = annualDomainSegments(model, domain, index);
   const first = segments[0]?.conclusion;
   const shared = !!first?.evidence.annualExplanation && segments.length > 1 && segments.every(({ conclusion }) =>
     conclusion?.text === first.text && conclusion?.evidence.annualExplanation === first.evidence.annualExplanation);
@@ -100,6 +108,9 @@ export function ReadingAnnualDomainBasis({ model, index, domain, label, afterPer
           {conclusion ? <BasisText conclusion={conclusion} index={index} /> : <p>这份报告没有记下这段的{labels[domain]}依据。</p>}
         </div>)}
     </BasisDisclosure>
+    {saved && index && segments.map(({ period, conclusion }) => conclusion &&
+      <PersonalGuide key={conclusion.stableId} item={conclusion} index={index} saved
+        period={segments.length > 1 ? readableTime(period.startInstant) + " 起" : undefined} />)}
     {afterPeriod && segments.map(({ period, conclusion }) => conclusion && afterPeriod(conclusion.stableId,
       labels[domain] + (segments.length > 1 ? " · " + readableTime(period.startInstant) + " 起" : "")))}
   </>;

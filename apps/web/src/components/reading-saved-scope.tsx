@@ -21,7 +21,7 @@ export function ReadingSavedScope({ report, exportActions }: { report: ScopedRea
         <h3>{presentation.kind === "plain_summary" ? presentation.literal.plainTitle : conclusion.label}</h3>
         {visible.length > 1 && conclusion.scope.level === "year" && <p className="saved-calendar-date">{readingConclusionScopeText(conclusion).split("；")[0]}</p>}
         <ReadingGlossaryText text={presentation.kind === "plain_summary" ? presentation.literal.explanation : presentation.literal.meaning} className="reading-summary-explanation" />
-        {conclusion.scope.level === "year" && <ReadingAnnualBasis index={report.index} conclusion={conclusion} label="这句话当时的依据" />}
+        {conclusion.scope.level === "year" && <ReadingAnnualBasis saved index={report.index} conclusion={conclusion} label="这句话当时的依据" />}
         <Postscript conclusion={conclusion.stableId} />
       </article>;
     })}</div>

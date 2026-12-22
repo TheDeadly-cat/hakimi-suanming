@@ -53,7 +53,7 @@ export function ReadingSavedPeriods({ index }: { index: ReadingExplanationIndex 
         {segment.map(item => <section key={item.stableId}>
           <h4>{domainNames[item.domain]}</h4>
           <p className="reading-explanation-original">{item.text}</p>
-          {item.scope.level === "year" ? <ReadingAnnualBasis conclusion={item} index={index} /> : <ReadingConclusionEvidence conclusion={item} index={index} />}
+          {item.scope.level === "year" ? <ReadingAnnualBasis saved conclusion={item} index={index} /> : <ReadingConclusionEvidence conclusion={item} index={index} />}
         </section>)}
       </section>;
     })}

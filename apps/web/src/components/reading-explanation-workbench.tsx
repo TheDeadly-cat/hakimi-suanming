@@ -21,6 +21,7 @@ import { ReadingYearsReview, reviewScope, type ReviewSelection } from "./reading
 import type { PreviousYearReader } from "../lib/reading-previous-year";
 import { YearEventDrafts } from "./reading-year-event";
 import { ReadingAnnualBasis } from "./reading-annual-basis";
+import { PersonalGuide } from "./reading-personal-guide";
 import { ReadingYearPicker } from "./reading-year-picker";
 import { matchesReadingStage } from "../lib/reading-stage-groups";
 import { AppLink } from "../lib/router";
@@ -117,7 +118,7 @@ function Evidence({ index, conclusion }: { index: ReadingExplanationIndex; concl
 }
 export { Evidence as ReadingConclusionEvidence };
 
-function AnnualConclusion({ index, item, monthLinks, children }: { index: ReadingExplanationIndex; item: ReadingConclusion; monthLinks?: ReactNode; children?: ReactNode }) {
+function AnnualConclusion({ index, item, annual, monthLinks, children }: { index: ReadingExplanationIndex; item: ReadingConclusion; annual?: LocalAnnualOutlook | null; monthLinks?: ReactNode; children?: ReactNode }) {
   const { text: meaning, usesOriginal: useOriginalText } = annualReadingOpening(item);
   const condition = item.origin === "personal" ? "请结合记录时的情况阅读。"
     : item.domain === "wealth" || item.domain === "relationship" ? null
@@ -129,6 +130,7 @@ function AnnualConclusion({ index, item, monthLinks, children }: { index: Readin
     {item.scope.startInstant && Number.isFinite(Date.parse(item.scope.startInstant)) &&
       <p className="reading-explanation-scope">从 {formatTime(item.scope.startInstant).slice(0, 10)} 起的这段时间</p>}
     {condition && <p className="reading-explanation-limit">{condition}</p>}
+    <PersonalGuide index={index} item={item} annual={annual} />
     {item.scope.level === "year" && <ReadingAnnualBasis index={index} conclusion={item}>{children}</ReadingAnnualBasis>}
     <details><summary>{useOriginalText ? "查看这段的依据" : "读这段的原文与依据"}</summary>
       <p className="reading-explanation-scope">{readingConclusionScopeText(item)}</p>
@@ -532,7 +534,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
           && item.scope.startInstant === period.startInstant && item.scope.endExclusiveInstant === period.endExclusiveInstant)
           : item.scope.year === validRouteDetail.year))
         .map(item => <article key={item.stableId} data-route-conclusion={item.stableId}><h4>{item.label}</h4>
-          <AnnualConclusion item={item} index={index} /></article>)}
+          <AnnualConclusion item={item} index={index} annual={mainRouteSource?.annual} /></article>)}
       <div className="reading-route-detail-actions">
         <button type="button" onClick={() => choose("month")}>看 {validRouteDetail.year} 年月份</button>
         <button type="button" onClick={() => {
@@ -624,8 +626,10 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     {!annualOverview && !annualTopic && !natalChapter && personNavigation}
     {mainVisible && mainRouteResult.error ? <p role="alert">{mainRouteResult.error}</p> : null}
     {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} revision={revision} index={index} caseName={mainRouteSource!.caseName} range={overview.range} annual={mainRouteSource!.annual}
-      onReviewYears={onRequestYear && (() => {
-        const year = Math.max(1900, (mainRoute.primaryYear ?? currentYear) - 2);
+      saveAction={saveMainRouteAction} example={example}
+      onMonths={year => choose("month", year)}
+      onReviewYears={onRequestYear && ((fromSelected = false) => {
+        const year = Math.max(1900, (mainRoute.primaryYear ?? currentYear) - (fromSelected ? 0 : 2));
         pendingFocus.current = "review";
         setReviewSelection(undefined);
         setSelectedId(null); setRouteDetail(null);
@@ -672,7 +676,6 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
         setRouteDetail({ kind: label === "转折前后" ? "turn" : "stage", year: first.year, label, periods }); onRequestYear?.(first.year);
       }}>
       {detailPanel}
-      {saveMainRouteAction}
       {birthChart}
     </ReadingMainRouteCard> : null}
     {mainVisible && !mainRoute ? saveMainRouteAction : null}
@@ -761,7 +764,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       {shown.map(conclusion => <article key={conclusion.stableId} data-reading-conclusion={conclusion.stableId} data-period-start={conclusion.scope.startInstant ?? undefined}>
         <h3 tabIndex={-1}>{conclusion.label}</h3>
         {conclusion.scope.level === "year" && !selected && ["career", "wealth", "relationship"].includes(answer.topic)
-          ? <AnnualConclusion index={index} item={conclusion} monthLinks={
+          ? <AnnualConclusion index={index} item={conclusion} annual={mainRouteSource?.annual} monthLinks={
               answer.topic === "relationship" && visibleRelationshipYear && conclusion.scope.startInstant && conclusion.scope.endExclusiveInstant &&
               <ReadingPeachMonths reading={visibleRelationshipYear} revision={revision} startInstant={conclusion.scope.startInstant}
                 endExclusiveInstant={conclusion.scope.endExclusiveInstant} onOpenMonth={id => openRelationshipMonth(conclusion, id)} />

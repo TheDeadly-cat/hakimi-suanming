@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppLink } from "../lib/router";
 import { findUnchangedSave } from "../lib/reading-save-identity";
 import { CurrentReadingNavigation } from "./reading-site-navigation";
@@ -221,6 +221,7 @@ function LocalReadingContent(props: Props) {
   const [initialReadingYear] = useState(() => props.example ? currentYear : readReadingNavigationYearSeed(revision) ?? currentYear);
   const [queryYear, setQueryYear] = useState(initialReadingYear);
   const [outlookChoice, setOutlookChoice] = useState<{ year: number }>();
+  const outlookAnchor = useRef<{ control: HTMLElement; top: number } | null>(null);
   const [monthRetry, setMonthRetry] = useState(0);
   const [selectedDecadeId, setSelectedDecadeId] = useState("");
   const [annualWindow, setAnnualWindow] = useState<
@@ -770,6 +771,20 @@ function LocalReadingContent(props: Props) {
   const reportLoading = annualLoading || lifeLoading || monthlyLoading || personalLoading || contextLoading
     || Boolean(annual && (annual.startYear !== annualStartYear || annual.endYear !== annualEndYear)) || Boolean(monthly && monthly.year !== queryYear)
     || Boolean(selectedAnnual && monthly && !annualMonthStory && !storyError && !contextError && !contextualResult.error);
+  // The annual text above the timeline briefly collapses while loading.
+  // Keep the chosen control in place only while the reader is still there.
+  useLayoutEffect(() => {
+    const anchor = outlookAnchor.current;
+    if (!anchor || reportLoading || outlookChoice?.year !== queryYear) return;
+    const frame = requestAnimationFrame(() => {
+      if (outlookAnchor.current !== anchor) return;
+      outlookAnchor.current = null;
+      if (document.activeElement !== anchor.control || !anchor.control.isConnected) return;
+      const shift = anchor.control.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(shift) > 1) window.scrollBy({ top: shift, behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [outlookChoice, queryYear, reportLoading]);
   const requireCompleteReading = () => {
     if (reportLoading) throw new Error("完整解读仍在整理，请完成后再保存或导出。");
     const error = comprehensiveResult.error ?? annualError ?? lifeError ?? monthlyError ?? personalError ?? contextError ?? contextualResult.error ?? storyError;
@@ -1200,6 +1215,9 @@ function LocalReadingContent(props: Props) {
       selectedDecadeId={displayedDecadeId} onSelectDecade={selectDecade} lifeStageYears={lifeStageYears}
       lifeStageYearPersonalSources={stageYearPersonalResult.value} lifeStageYearsError={stageYearPersonalResult.error ?? lifeStageYearsResult.error} stageAnnualRange={stageAnnualRange}
       stageAnnualRangeLoading={annualWindow.kind === "stage" && annualLoading} onYearChange={year => {
+        const control = document.activeElement;
+        outlookAnchor.current = control instanceof HTMLElement && control.closest(".outlook-timeline")
+          ? { control, top: control.getBoundingClientRect().top } : null;
         setOutlookChoice({ year });
         selectYear(year);
       }} annualYears={annual?.years ?? []} sources={assessment.sources}

@@ -8,6 +8,7 @@ import type { LocalAnnualOutlook } from "./local-annual-outlook";
 import { buildReadingTimeline, type LocalReadingTimeline } from "./local-reading-timeline";
 import { appendReadingExplanationIndex, readReadingExplanationIndex, validateReadingExplanationIndex, type ReadingExplanationIndex } from "./reading-explanation-index";
 import { ReadingReportCapacityError } from "./local-reading-report-bundle";
+import { matchesReadingOrigin, readingContextPeriod, verifyReadingContextBody } from "./local-reading-context";
 import { ANNUAL_RELATIONSHIP_TIMING_SOURCES, ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION } from "./annual-relationship-timing-sources";
 
 export const MAIN_ROUTE_READING_REPORT_VERSION = "hakimi.main-route-reading-report/1" as const;
@@ -36,7 +37,8 @@ const sourceStage = z.object({ id, branchId: branch, branchLabel: text, startYea
 const note = z.object({ conclusionId: id, conclusionIds: texts.min(1), domain: z.enum(["career", "wealth", "relationship"]), domainLabel: text,
   direction: text.nullable(), directionLabel: text, text, target, sourceSubjects: texts, sourceVersions: texts, conditions: texts }).strict();
 // Compatibility pins: readers deliberately do not import moving presentation constants.
-const presentationVersion = z.enum(["hakimi.main-route-reading/0.1.1", "hakimi.main-route-reading/0.2.0", "hakimi.main-route-reading/0.2.1", "hakimi.main-route-reading/0.2.2", "hakimi.main-route-reading/0.2.3"]);
+const contextVersion = "hakimi.main-route-reading/0.2.4";
+const presentationVersion = z.enum(["hakimi.main-route-reading/0.1.1", "hakimi.main-route-reading/0.2.0", "hakimi.main-route-reading/0.2.1", "hakimi.main-route-reading/0.2.2", "hakimi.main-route-reading/0.2.3", contextVersion]);
 const modelSchema = z.object({ version: presentationVersion, sourceBinding: mainBinding, sourceVersions: texts,
   status: z.literal("ready"), range: z.object({ mode: z.enum(["year", "three_years", "ten_years"]), startYear: year, endYear: year,
     requestedStartYear: year, requestedEndYear: year, label: text, coverageNote: text.nullable() }).strict(),
@@ -139,7 +141,8 @@ export function describeMainRouteReadingReport(report: Pick<MainRouteReadingRepo
   const lines = [model.range.mode === "year" ? "# 已保存的年度解读" : "# 已保存的多年主走势", "", `人物：${report.caseName}`, `范围：${report.scope.title}`, `保存时间：${report.createdAt}`,
     `资料修订：${report.source.revisionId}`, `展示版本：${model.version}`, `请求年份：${report.scope.requestedStartYear}—${report.scope.requestedEndYear}`,
     `实际覆盖：${report.scope.startYear}—${report.scope.endYear}`, "", "## 保存时的主判断",
-    ...((model.version === "hakimi.main-route-reading/0.2.2" || model.version === "hakimi.main-route-reading/0.2.3") ? [...model.summary, "", "整个时段的综合判断", model.headline] : [model.headline, ...model.summary]),
+    ...(model.version === contextVersion ? [readingContextPeriod(report.index.sourceSnapshot)] : []),
+    ...((model.version === "hakimi.main-route-reading/0.2.2" || model.version === "hakimi.main-route-reading/0.2.3" || model.version === contextVersion) ? [...model.summary, "", "整个时段的综合判断", model.headline] : [model.headline, ...model.summary]),
     ...(model.assumption ? [model.assumption] : []), ...(model.range.coverageNote ? [model.range.coverageNote] : []),
     ...(model.keyCondition ? [`关键条件原文：${model.keyCondition}`] : []), ...(model.keyConditionPlain ? [`关键条件白话：${model.keyConditionPlain}`] : []),
     "", "## 完整阶段"];
@@ -172,7 +175,9 @@ export function validateMainRouteReadingReport(raw: unknown): MainRouteReadingRe
     || snapshot.ruleProfileDigest !== source.ruleProfileDigest || snapshot.reportVersion !== source.reportVersion || index.version !== source.explanationIndexVersion
     || model.version !== source.presentationVersion || Date.parse(report.createdAt) < Date.parse(index.generatedAt) || Date.parse(report.createdAt) < Date.parse(snapshot.inputRecordedAt)
     || ["date_only", "unknown_hour"].includes(String(snapshot.input.timePrecision))) fail();
-  if (scope.mode === "year" && model.version !== "hakimi.main-route-reading/0.2.3") fail();
+  const contextual = model.version === contextVersion;
+  if (scope.mode === "year" && model.version !== "hakimi.main-route-reading/0.2.3" && !contextual) fail();
+  if (contextual && (!index.conclusions.length || index.conclusions.some(item => item.origin !== "contextual"))) fail();
   const count = { year: 1, three_years: 3, ten_years: 10 }[scope.mode];
   if (scope.requestedEndYear !== scope.requestedStartYear + count - 1 || scope.startYear !== Math.max(scope.requestedStartYear, evidence.annualStartYear)
     || scope.endYear !== Math.min(scope.requestedEndYear, evidence.annualEndYear) || scope.startYear > scope.endYear) fail();
@@ -297,7 +302,8 @@ export function validateMainRouteReadingReport(raw: unknown): MainRouteReadingRe
       && link.startInstant === item.target.startInstant && link.endExclusiveInstant === item.target.endExclusiveInstant)) fail();
     for (const id of item.conclusionIds) {
       const original = index.conclusions.find(value => value.stableId === id); noteIds.push(id);
-      if (!original || original.origin !== "calculated" || original.domain !== item.domain || original.scope.level !== "year" || original.scope.branchId !== scope.branchId
+      if (!original || (contextual ? !matchesReadingOrigin(snapshot, original) : original.origin !== "calculated")
+        || original.domain !== item.domain || original.scope.level !== "year" || original.scope.branchId !== scope.branchId
         || original.scope.year !== item.target.year || original.scope.startInstant !== item.target.startInstant || original.scope.endExclusiveInstant !== item.target.endExclusiveInstant
         || original.text !== item.text || original.direction !== item.direction || !same(unique(original.sourceSubjects).sort(), unique(item.sourceSubjects).sort())
         || !same(unique(original.sourceVersions).sort(), unique(item.sourceVersions).sort()) || !same(unique([...original.evidence.limits, ...original.evidence.unknowns]).sort(), unique(item.conditions).sort())) fail();
@@ -324,6 +330,7 @@ export async function buildMainRouteReadingReport(input: { revision: RevisionRec
     branchId: scope.branchId, explanationIndex: input.index });
   if (!same(actual, input.model)) fail("当前主走势与人物、范围或原结论已不一致，未保存另一份内容。");
   const model = modelSchema.parse(input.model), selectedIds = new Set(model.domainNotes.flatMap(item => item.conclusionIds));
+  if (model.version === contextVersion && !await verifyReadingContextBody(snapshot)) fail("生活背景与原记录不一致，本次未保存。");
   const conclusions = checked.conclusions.filter(item => selectedIds.has(item.stableId));
   const required = new Set(conclusions.flatMap(item => [...item.evidence.citations, ...item.evidence.ruleApplications.flatMap(rule => rule.sourceIds)]));
   // The live index retains annual rule references even when its smaller natal
@@ -355,6 +362,7 @@ export async function buildMainRouteReadingReport(input: { revision: RevisionRec
 
 export function isMainRouteReadingReport(value: string): boolean { return value.startsWith(family) || value.startsWith(`\ufeff${family}`); }
 async function verifyHashes(report: MainRouteReadingReport): Promise<void> {
+  if (report.model.version === contextVersion && !await verifyReadingContextBody(report.index.sourceSnapshot)) fail();
   const values = await Promise.all([digest(canonicalStringify(report.index.sourceSnapshot)), digest(canonicalStringify(report.index.sourceSnapshot.context)),
     digest(canonicalStringify(report.model)), digest(canonicalStringify(report.evidence))]);
   if (!same(values, [report.source.sourceSnapshotSha256, report.source.personalContextSha256, report.source.modelSha256, report.source.evidenceSha256])) fail();

@@ -12,6 +12,8 @@ import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import { comparisonYears } from "../lib/reading-year-comparison";
 import { ReadingYearComparison } from "./reading-year-comparison";
 import { natalPortrait } from "../lib/natal-portrait";
+import { YearNavigation, YearNotes } from "./reading-year-desk";
+import { readingContextPeriod } from "../lib/local-reading-context";
 import "./reading-main-route-card.css";
 
 interface Props {
@@ -21,7 +23,10 @@ interface Props {
   children?: ReactNode; moreReadings?: ReactNode;
   review?: ReactNode;
   reviewYear?: number;
-  onReviewYears?: () => void;
+  onReviewYears?: (fromSelected?: boolean) => void;
+  onMonths?: (year: number) => void;
+  saveAction?: ReactNode;
+  example?: boolean;
   birthChartId?: string;
   editHref?: string;
   canLoadYear?: boolean;
@@ -35,11 +40,12 @@ interface Props {
 const date = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 10);
 const time = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
-export function ReadingMainRouteCard({ model, revision, caseName, range, years, index, annual, children, moreReadings, review, reviewYear, onReviewYears, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
+export function ReadingMainRouteCard({ model, revision, caseName, range, years, index, annual, children, moreReadings, review, reviewYear, onReviewYears, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods, onMonths, example, saveAction }: Props) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const readings = useMemo(() => comparisonYears(model, annual, index), [model, annual, index]);
   const [expanded, setExpanded] = useState(false);
+  const [notesTopic, setNotesTopic] = useState<MainRouteDomainNote["domain"]>("career");
   const gaps = model.gaps.filter(gap => gap.kind !== "missing_background");
   const pieces = [
     ...groupReadingStages(model).map(stages => {
@@ -58,14 +64,16 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
   const domains = new Map(model.domainNotes.filter(note => note.target.year === detailYear).map(note => [note.domain, note.domainLabel]));
   const annualRows = range === "year" && model.status === "ready" && model.summary.length === annualDomains.length
     && model.summary.every(line => line.indexOf("：") > 0) ? model.summary : null;
-  const yearStamp = annualRows && readings.find(item => item.year === model.primaryYear)?.ganZhi;
+  const current = annualRows && readings.find(item => item.year === model.primaryYear);
+  const yearStamp = current?.ganZhi;
   const source = index?.sourceSnapshot;
-  const portrait = annualRows && index && source && revision && yearStamp
+  const desk = current && index && source && revision
     && source.caseId === model.sourceBinding.caseId && source.caseId === revision.caseId
     && source.revisionId === model.sourceBinding.revisionId && source.revisionId === revision.id
     && source.chartResultHash === model.sourceBinding.chartResultHash && source.chartResultHash === revision.manifest.resultHash
     && source.includeHour === model.sourceBinding.includeHour && source.ruleProfileDigest === model.sourceBinding.ruleProfileDigest
-    ? natalPortrait(index) : null;
+    ? { current, index, revision } : null;
+  const portrait = desk ? natalPortrait(desk.index) : null;
   const birthdayName = annualRows && /^我的命盘 · \d{4}-\d\d-\d\d$/u.test(caseName);
   const annualTitle = birthdayName ? `我的${model.primaryYear}年` : caseName ? `${caseName}的${model.primaryYear}年` : `${model.primaryYear}年的解读`;
   const turnDate = model.nextTurningPoint ? date(model.nextTurningPoint.atInstant) : null;
@@ -118,16 +126,29 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
       <ul>{model.limitations.map((line, n) => <li key={n}>{line}</li>)}</ul>
       <details><summary>展示版本</summary><p>{model.version}</p><p>{model.sourceVersions.join("、")}</p></details>
     </details></>;
+  const picker = range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" compact={Boolean(annualRows)} canLoadYear={canLoadYear}
+    onChange={year => { if (year !== undefined) onYearChange(year); }} />;
+  const chartLink = birthChartId && range === "year" && <a className="reading-jump-to-pillars" href={`#${birthChartId}`}>看出生盘，查十神和神煞 ↓</a>;
   return <section className="reading-main-route" aria-labelledby={`${id}-heading`} data-main-route-version={model.version} data-range={range}>
+    <div className={desk ? "reading-year-desk" : "reading-year-plain"}>
+    {desk && <YearNavigation name={caseName} revision={desk.revision} current={desk.current} readings={readings}
+      picker={picker} editHref={editHref} example={example} onMonths={onMonths} onStages={() => onRangeChange("three_years")}
+      onChange={year => {
+        if (year !== model.primaryYear) onYearChange(year);
+        heading.current?.focus({ preventScroll: true });
+        heading.current?.scrollIntoView?.({ block: "start" });
+      }} />}
+    <div className="reading-year-body">
     {birthdayName && <p className="reading-main-route-note">{caseName}</p>}
     {!annualRows && <p className="reading-main-route-identity"><strong>{caseName || "当前档案"}</strong><span>{model.range.label}</span></p>}
     <div className="reading-main-route-heading">
       <h2 ref={heading} tabIndex={-1} id={`${id}-heading`} className={annualRows ? "reading-main-route-identity" : undefined}>{needsInput ? "这份资料还不能确定一条走势" : annualRows ? annualTitle : model.status === "ready" && opening ? opening : model.headline}</h2>
       {yearStamp && <span className="reading-year-seal" aria-label={yearStamp + "年"}>{yearStamp}</span>}
-      {range === "year" && <ReadingYearPicker year={model.range.requestedStartYear ?? undefined} years={years} label="起始年份" compact={Boolean(annualRows)} canLoadYear={canLoadYear}
-        onChange={year => { if (year !== undefined) onYearChange(year); }} />}
+      {!desk && picker}
     </div>
     {portrait && <p className="reading-year-portrait">{portrait.lead}</p>}
+    {model.version === "hakimi.main-route-reading/0.2.4" && source &&
+      <p className="reading-main-route-note">{readingContextPeriod(source)}</p>}
     <div className="reading-year-intro">
     {index && model.primaryYear !== null && readings.length > 0 && <ReadingYearComparison
       key={`${model.sourceBinding.revisionId}/${model.selectedBranchId}/${range}/${model.primaryYear}`}
@@ -140,20 +161,25 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
         heading.current?.focus({ preventScroll: true });
         heading.current?.scrollIntoView?.({ block: "start" });
       }} />}
-    {annualRows && onReviewYears && <button className="reading-years-open" type="button" onClick={onReviewYears}>对照往年经历<span aria-hidden="true"> →</span></button>}
-    {birthChartId && range === "year" && <a className="reading-jump-to-pillars" href={`#${birthChartId}`}>看出生盘，查十神和神煞 ↓</a>}
+    {annualRows && onReviewYears && <button className="reading-years-open" type="button" onClick={() => onReviewYears()}>对照往年经历<span aria-hidden="true"> →</span></button>}
+    {!desk && chartLink}
     </div>
     <div className="reading-main-route-summary">
       {annualRows ? <div className="reading-annual-domains">{annualRows.map((line, n) => {
         const domain = annualDomains[n]!, separator = line.indexOf("："), label = line.slice(0, separator), meaning = line.slice(separator + 1);
         const meaningText = <span id={`${id}-${domain}-meaning`}>{meaning}</span>;
-        return <div className="reading-annual-domain" key={domain} data-reading-domain={domain}>
+        return <div className="reading-annual-domain" key={domain} data-reading-domain={domain}
+          onFocusCapture={() => setNotesTopic(domain)} onClick={() => setNotesTopic(domain)}>
           {onOpenDomain && domains.has(domain) ? <button className="reading-annual-opening" type="button" aria-label={label} aria-describedby={`${id}-${domain}-meaning`} onClick={() => onOpenDomain(domain, model.primaryYear!)}>
             <strong>{label}<ChevronRight size={14} aria-hidden="true" /></strong>{meaningText}</button> : <p className="reading-annual-opening"><strong>{label}</strong>{meaningText}</p>}
           <div className="reading-annual-support"><ReadingAnnualDomainBasis brief model={model} index={index} domain={domain} label={`看${label}依据`} /></div>
         </div>;
       })}</div> : needsInput ? <p>{missingSex ? "出生性别未填写。补上这项资料，就能按所选规则确定各阶段的先后顺序。" : "现有资料给出了两种可能的阶段顺序。请先核对出生资料和排盘规则。"}</p>
         : (model.status === "ready" ? otherTopics : model.summary).map((line, n) => <p key={n}>{line}</p>)}
+    </div>
+    </div>
+    {desk && <YearNotes revision={desk.revision} index={desk.index} model={model} annual={annual} chartLink={chartLink}
+      topic={notesTopic} onTopic={setNotesTopic} onRecords={onReviewYears && (() => onReviewYears(true))} saveAction={saveAction} />}
     </div>
     {model.status === "ready" && gaps.length > 0 ? <p className="reading-main-route-note">所选范围内有些时段还没有解读，日期见下方。</p> : null}
     {model.assumption ? <p className="reading-main-route-assumption">{model.assumption}</p> : null}
@@ -170,6 +196,7 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
       {(["career", "wealth", "relationship"] as const).filter(domain => domains.has(domain)).map(domain =>
         <button key={domain} type="button" onClick={() => onOpenDomain(domain, detailYear)}>{domains.get(domain)}</button>)}
     </nav> : null}
+    {!desk && saveAction}
     {children}
     {(!annualRows || gaps.length > 0) && pieces.length ? <>
       <ol className="reading-main-route-stages reading-stage-timeline" aria-label="按实际时间排列的阶段与缺口">

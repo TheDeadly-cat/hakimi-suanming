@@ -2,11 +2,13 @@ import { AppLink } from "../lib/router";
 import { APP_VERSION } from "../lib/app-version";
 import { CURRENT_BUILD_VERSION } from "../lib/current-release";
 import { FRIENDLY_READING_VERSION } from "../lib/app-feedback-context";
+import { PersonalLocalStatus } from "../components/personal-local-status";
 import "./personal-page.css";
 
 export function PersonalPage() {
   return <div className="page personal-page">
     <h1>我的</h1>
+    <PersonalLocalStatus />
     <nav aria-label="个人设置" className="personal-menu">
       <AppLink href="/settings/profile">我的资料</AppLink>
       <AppLink href="/settings/display">显示设置</AppLink>

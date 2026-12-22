@@ -1,6 +1,7 @@
 import type { MainRouteReading } from "./main-route-reading";
 import { readAnnualLifeHeading, type ReadingExplanationIndex } from "./reading-explanation-index";
 import type { YearDomain } from "./reading-year-comparison";
+import { matchesReadingOrigin } from "./local-reading-context";
 import { buildReadingMonthPreview } from "./reading-month-preview";
 import { monthHasChange, overlapsMonth } from "./reading-years-calendar";
 
@@ -70,7 +71,7 @@ export function yearPassages(model: Route, index: ReadingExplanationIndex): Year
         const { target, domain, conclusionId: id } = note;
         if (target.branchId !== branch || target.year !== year || target.startInstant !== start || target.endExclusiveInstant !== end) continue;
         const item = conclusions.get(id);
-        if (!item || !id.startsWith(binding.revisionId + "/") || item.domain !== domain || item.origin !== "calculated"
+        if (!item || !id.startsWith(binding.revisionId + "/") || item.domain !== domain || !matchesReadingOrigin(source, item)
           || item.scope.level !== "year" || item.scope.year !== year || item.scope.branchId !== branch
           || item.scope.startInstant !== start || item.scope.endExclusiveInstant !== end
           || item.direction !== note.direction || item.text !== note.text || topics[domain]) return [];
