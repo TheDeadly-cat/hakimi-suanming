@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppLink } from "../lib/router";
+import { findUnchangedSave } from "../lib/reading-save-identity";
+import { CurrentReadingNavigation } from "./reading-site-navigation";
 import { createReadingSourceCache } from "../lib/local-reading-source-cache";
 import { CONTEXTUAL_READING_VERSION } from "../lib/local-contextual-reading";
 import { ANNUAL_EVENT_READING_VERSION } from "../lib/local-annual-event-reading";
@@ -41,15 +43,24 @@ import { ANNUAL_EVENT_READING_PROSE_VERSION } from "../lib/annual-event-reading-
 import { buildReadingAnnualEvents, annualEventFeedbackSubjectId, annualEventFeedbackText, type LocalReadingAnnualEvents } from "../lib/local-annual-event-record";
 import { annualEventCompositionChoices } from "../lib/local-annual-event-composition-record";
 import { buildAnnualMonthStory, LOCAL_ANNUAL_MONTH_STORY_VERSION, type LocalAnnualMonthStory } from "../lib/local-annual-month-story";
+import { relationshipCalendar, type ReadingTimeSource } from "../lib/reading-relationship-year";
 import { annualMonthStoryEntries, annualMonthStorySubjectId, annualMonthStoryFeedbackText, annualMonthStoryFeedbackVersions } from "../lib/local-annual-month-story-record";
 import { buildLocalReadingFeedback, LOCAL_READING_FEEDBACK_TAG, LOCAL_READING_SNAPSHOT_TAG, type LocalReadingAnnualScenarios } from "../lib/local-reading-record";
-import { buildLocalReadingReport, LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-edition";
+import { LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-version";
 import { buildReadingExplanationIndex, type ReadingTimeUncertainty, type ReadingExplanationIndex } from "../lib/reading-explanation-index";
-import { ReadingExplanationWorkbench, type ReadingNavigationSelection } from "./reading-explanation-workbench";
-import { buildScopedReadingReport, describeScopedReadingScope, encodeScopedReadingReport, SCOPED_READING_REPORT_TAG, type ScopedReadingScope } from "../lib/scoped-reading-report";
+import { ReadingExplanationWorkbench, type ReadingNavigationSelection, type MainRouteSaveSelection } from "./reading-explanation-workbench";
+import { readReadingNavigationYearSeed } from "../lib/reading-navigation-context";
+import { buildScopedReadingReport, describeScopedReadingScope, encodeScopedReadingReport, SCOPED_READING_REPORT_TAG } from "../lib/scoped-reading-report";
 import { ReadingScopedSave } from "./reading-scoped-save";
+import type { MainRouteReading } from "../lib/main-route-reading";
+import { buildMainRouteReadingReport, describeMainRouteReadingScope, encodeMainRouteReadingReport,
+  MAIN_ROUTE_READING_REPORT_TAG } from "../lib/main-route-reading-report";
+import { buildMainRouteReadingRecordSourceRefs, mainRouteLibraryTitle } from "../lib/main-route-reading-record";
+import { scopedReadingTitle, scopedReadingTitleRefs } from "../lib/scoped-reading-record";
+import { ReadingMainRouteSave } from "./reading-main-route-save";
 import { ReadingCaseReviewPanel } from "./reading-case-review-panel";
 import { createReadingMonthPreparation } from "../lib/reading-month-preparation";
+import { readPreviousYear, type PreviousYearReader } from "../lib/reading-previous-year";
 import { createReadingSaveTiming, publishReadingSaveTiming, type ReadingSaveOverlapWork, type ReadingSaveTiming, type ReadingSaveTimingSnapshot } from "../lib/reading-save-timing";
 import { buildBriefReadingReport } from "../lib/brief-reading-report";
 import { prepareKeyMonthYear, type PreparedKeyMonthYear, type KeyMonthEventSources } from "../lib/key-month-event-source";
@@ -64,6 +75,7 @@ import { PreparedFileDeliveryDialog, type PreparedFileArtifact } from "./prepare
 import { DetailedOutlookPanel } from "./detailed-outlook-panel";
 import { ReadingSectionNavigation } from "./reading-section-navigation";
 import { ReadingSavedRecord } from "./reading-saved-record";
+import { ReadingChartTopics } from "./reading-chart-topics";
 import { PersonalReadingProvider, PersonalReadingOverview } from "./personal-reading-note";
 import { ContextualReadingProvider } from "./contextual-reading-provider";
 import { ReadingContextPanel } from "./reading-context-panel";
@@ -71,18 +83,35 @@ import { acquireResearchJournalMutation, getResearchJournalMutationSnapshot, sub
 import mountainsUrl from "../assets/reading-mountains-v1.png";
 import "./local-reading-container.css";
 
-interface Props {
+export interface MainRoutePreviewInput {
+  chartTopics?: ReactNode;
+  revision: RevisionRecord;
+  index: ReadingExplanationIndex | null;
+  annual: LocalAnnualOutlook | null;
+  timeline: LocalReadingTimeline | null;
+  includeHour: boolean;
+  loading: boolean;
+  error: string | null;
+  onRequestYear: (year: number) => void;
+}
+
+type Props = {
   revision: RevisionRecord;
   caseName: string;
+} & ({ example: true; readOnly: true; dayStarsExample?: boolean } | {
+  example?: false;
   readOnly: boolean;
   onEditBirthData: () => void;
   onOpenDetails: () => void;
   onOpenTransit: () => void;
   onOpenRecords: () => void;
-}
+  renderMainRoutePreview?: (input: MainRoutePreviewInput) => ReactNode;
+});
 
 interface CompleteSaveAttempt {
-  kind: "complete" | "scoped";
+  selectionKey: string;
+  reused?: boolean;
+  kind: "complete" | "scoped" | "main_route";
   tag: string;
   timing: ReadingSaveTiming;
   record: ResearchNoteRecord | null;
@@ -90,12 +119,25 @@ interface CompleteSaveAttempt {
   writeStarted: boolean;
   verified: boolean;
   reportPrepared: boolean;
+  sourceRefs?: string[];
+  savedTitle?: string;
 }
 interface ScopedSaveRequest {
   index: ReadingExplanationIndex;
   selection: ReadingNavigationSelection;
   token: object;
-  scope: ScopedReadingScope;
+  reportId: string;
+  saveAttemptId: string;
+  createdAt: string;
+  cancelled: boolean;
+}
+interface MainRouteSaveRequest {
+  index: ReadingExplanationIndex;
+  model: MainRouteReading;
+  annual: LocalAnnualOutlook;
+  timeline: LocalReadingTimeline | null;
+  caseName: string;
+  token: object;
   reportId: string;
   saveAttemptId: string;
   createdAt: string;
@@ -123,10 +165,18 @@ function LocalReadingContent(props: Props) {
   const [scopedFeedback, setScopedFeedback] = useState<ReadingSaveFeedback>({ status: "idle" });
   const [scopedNotice, setScopedNotice] = useState("");
   const [readingSelection, setReadingSelection] = useState<ReadingNavigationSelection>({ topic: "summary", isReady: false });
-  const [scopedRequest, setScopedRequest] = useState<ScopedSaveRequest | null>(null);
+  const scopedRequest = useRef<ScopedSaveRequest | null>(null);
+  const [mainRouteSelection, setMainRouteSelection] = useState<MainRouteSaveSelection>({ model: null, isReady: false });
+  const [mainRouteFeedback, setMainRouteFeedback] = useState<ReadingSaveFeedback>({ status: "idle" });
+  const [mainRouteNotice, setMainRouteNotice] = useState("");
+  const mainRouteRequest = useRef<MainRouteSaveRequest | null>(null);
+  const feedbackForSave = useCallback((kind: CompleteSaveAttempt["kind"]) =>
+    kind === "main_route" ? setMainRouteFeedback : kind === "scoped" ? setScopedFeedback : setSaveFeedback, []);
   const mutation = useSyncExternalStore(subscribeResearchJournalMutation, getResearchJournalMutationSnapshot, getResearchJournalMutationSnapshot);
   const saveTimingSequence = useRef(0);
   const saveTiming = useRef<CompleteSaveAttempt | null>(null);
+  const pendingSaveRefresh = useRef<CompleteSaveAttempt | null>(null);
+  const verifiedSaves = useRef<Partial<Record<CompleteSaveAttempt["kind"], CompleteSaveAttempt>>>({});
   const observeSaveRender = useCallback(<T,>(work: ReadingSaveOverlapWork, task: () => T): T => {
     const pending = saveTiming.current;
     return pending ? pending.timing.measureOverlappingRender(work, task) : task();
@@ -135,15 +185,21 @@ function LocalReadingContent(props: Props) {
     const pending = saveTiming.current;
     if (!pending) return;
     pending.timing.finish(status);
-    if (pending.verified && pending.record && active.current) {
-      (pending.kind === "scoped" ? setScopedFeedback : setSaveFeedback)({ status: "saved", reportId: pending.record.id, refreshIssue: status !== "succeeded" });
-    }
     if (saveDiagnosticsEnabled) {
       setSaveTimingSnapshot(pending.timing.snapshot());
       publishReadingSaveTiming(pending.timing);
     }
     saveTiming.current = null;
   }, [saveDiagnosticsEnabled]);
+  const finishSaveRefresh = useCallback((status: "succeeded" | "failed") => {
+    const pending = pendingSaveRefresh.current;
+    if (!pending?.verified || !pending.record) return;
+    if (active.current) feedbackForSave(pending.kind)(previous =>
+      previous.status === "saved" && previous.reportId === pending.record!.id
+        ? { ...previous, refreshStatus: status } : previous);
+    pendingSaveRefresh.current = null;
+    if (saveTiming.current === pending) finishSaveTiming(status);
+  }, [finishSaveTiming, feedbackForSave]);
   useEffect(() => { active.current = true; return () => { active.current = false; finishSaveTiming("cancelled"); }; }, [finishSaveTiming]);
   const assessmentResult = useMemo(() => {
     try { return { value: buildBaziPreliminaryAssessment(revision), error: null }; }
@@ -153,7 +209,7 @@ function LocalReadingContent(props: Props) {
   const [records, setRecords] = useState<ResearchNoteRecord[]>([]);
   const [caseRecords, setCaseRecords] = useState<ResearchNoteRecord[]>([]);
   const [recordsError, setRecordsError] = useState<string | null>(null);
-  const [recordsLoading, setRecordsLoading] = useState(true);
+  const [recordsLoading, setRecordsLoading] = useState(!props.example);
   const comprehensiveResult = useMemo(() => {
     if (!assessment) return { value: null, error: null };
     try { return { value: buildBaziComprehensiveReading(revision, assessment), error: null }; }
@@ -162,12 +218,16 @@ function LocalReadingContent(props: Props) {
   const comprehensive = comprehensiveResult.value;
   const [referenceInstant] = useState(() => new Date().toISOString());
   const currentYear = new Date(referenceInstant).getFullYear();
-  const [queryYear, setQueryYear] = useState(currentYear);
+  const [initialReadingYear] = useState(() => props.example ? currentYear : readReadingNavigationYearSeed(revision) ?? currentYear);
+  const [queryYear, setQueryYear] = useState(initialReadingYear);
+  const [outlookChoice, setOutlookChoice] = useState<{ year: number }>();
+  const outlookAnchor = useRef<{ control: HTMLElement; top: number } | null>(null);
+  const [monthRetry, setMonthRetry] = useState(0);
   const [selectedDecadeId, setSelectedDecadeId] = useState("");
   const [annualWindow, setAnnualWindow] = useState<
     { kind: "rolling"; startYear: number; endYear: number; sequence: number }
     | { kind: "stage"; decadeId: string; sequence: number }
-  >({ kind: "rolling", startYear: Math.min(currentYear, 2090), endYear: Math.min(currentYear, 2090) + 9, sequence: 0 });
+  >({ kind: "rolling", startYear: Math.min(initialReadingYear, 2091), endYear: Math.min(initialReadingYear, 2091) + 9, sequence: 0 });
   const [life, setLife] = useState<LocalLifeOutlook | null>(null);
   const [monthlyValue, setMonthly] = useState<LocalMonthlyOutlook | null>(null);
   const [lifeLoading, setLifeLoading] = useState(true);
@@ -333,8 +393,8 @@ function LocalReadingContent(props: Props) {
   })) ?? [], [lifeStageYears]);
   // A note refresh can reconstruct byte-identical derived sources. Reuse only
   // the last completely verified input, never a year/source-only cache key.
-  const annualMonthStoryCache = useRef<{ input: string; value: LocalAnnualMonthStory } | null>(null);
-  const annualMonthStoryResult = useMemo<{ value: LocalAnnualMonthStory | null; error: string | null }>(() => {
+  const annualMonthStoryCache = useRef<{ input: string; value: LocalAnnualMonthStory; calendar: ReadingTimeSource["calendar"] } | null>(null);
+  const annualMonthStoryResult = useMemo<{ value: LocalAnnualMonthStory | null; calendar?: ReadingTimeSource["calendar"]; error: string | null }>(() => {
     if (!assessment || !selectedAnnual || !annualDomains || !annualEvents || !monthly || !monthlyDomains
       || annualLoading || monthlyLoading || contextLoading || contextError || contextualResult.error
       || monthly.year !== queryYear || monthlyDomains.year !== queryYear || annual?.startYear !== annualStartYear || annual?.endYear !== annualEndYear) return { value: null, error: null };
@@ -344,10 +404,11 @@ function LocalReadingContent(props: Props) {
       if (!domain || !events) throw new Error("年月衔接缺少所选年份的完整年度来源，请重新读取后保存。");
       const input = { revision, assessment, year: selectedAnnual, annualDomains: domain, annualEvents: events, monthly, monthlyDomains, contextual };
       const identity = JSON.stringify({ version: LOCAL_ANNUAL_MONTH_STORY_VERSION, input });
-      if (annualMonthStoryCache.current?.input === identity) return { value: annualMonthStoryCache.current.value, error: null };
-      const value = buildAnnualMonthStory(input);
-      annualMonthStoryCache.current = { input: identity, value };
-      return { value, error: null };
+      if (annualMonthStoryCache.current?.input === identity) return { value: annualMonthStoryCache.current.value, calendar: annualMonthStoryCache.current.calendar, error: null };
+      let calendar: ReadingTimeSource["calendar"] = null;
+      const value = buildAnnualMonthStory(input, context => { calendar = relationshipCalendar(revision, selectedAnnual, context); });
+      annualMonthStoryCache.current = { input: identity, value, calendar };
+      return { value, calendar, error: null };
     } catch (reason) { return { value: null, error: safeVisibleErrorMessage(reason, "年月衔接暂未生成，原年度与月份仍可阅读。") }; }
   }, [LOCAL_ANNUAL_MONTH_STORY_VERSION, revision, assessment, selectedAnnual, annualDomains, annualEvents, monthly, monthlyDomains, contextual,
     queryYear, annualLoading, monthlyLoading, contextLoading, contextError, contextualResult.error, annual?.startYear, annual?.endYear, annualStartYear, annualEndYear]);
@@ -481,6 +542,7 @@ function LocalReadingContent(props: Props) {
   const readVersion = useRef(0);
   const refreshRecords = useCallback(async (saved?: CompleteSaveAttempt) => {
     const version = ++readVersion.current;
+    let published = false;
     saved?.timing.start("post_save_validation");
     setRecordsLoading(true);
     try {
@@ -492,26 +554,54 @@ function LocalReadingContent(props: Props) {
           && stored.anchor.kind === "revision" && stored.anchor.revisionId === revision.id
           && JSON.stringify(stored.anchor) === JSON.stringify(saved.record.anchor) && stored.body === saved.body && stored.body === saved.record.body
           && stored.editVersion === saved.record.editVersion && stored.lifecycle === "active" && saved.record.lifecycle === "active"
-          && stored.tags.includes(saved.tag) && JSON.stringify(stored.tags) === JSON.stringify(saved.record.tags);
+          && stored.tags.includes(saved.tag) && JSON.stringify(stored.tags) === JSON.stringify(saved.record.tags)
+          && (!saved.sourceRefs || (JSON.stringify(stored.sourceRefs) === JSON.stringify(saved.sourceRefs)
+            && JSON.stringify(saved.record.sourceRefs) === JSON.stringify(saved.sourceRefs)));
         saved.verified = verified;
         saved.timing.end(verified ? "succeeded" : "failed");
-        if (verified && active.current && version === readVersion.current) saved.timing.start("page_refresh");
+        if (verified && active.current) {
+          saved.timing.start("page_refresh");
+          verifiedSaves.current[saved.kind] = saved;
+          pendingSaveRefresh.current = saved;
+          // The durable write and exact readback are the save boundary. Publish
+          // its link urgently; derived page work is a separate, retryable phase.
+          feedbackForSave(saved.kind)({ status: "saved", reportId: saved.record!.id, refreshStatus: "pending", reused: saved.reused });
+        }
       }
       if (!active.current || version !== readVersion.current) {
-        if (saved && saveTiming.current === saved) finishSaveTiming("cancelled");
+        if (saved && saveTiming.current === saved) {
+          if (active.current && saved.verified) finishSaveRefresh("failed");
+          else finishSaveTiming("cancelled");
+        }
         return;
       }
-      setCaseRecords(notes);
-      setRecords(notes.filter((note) => note.anchor.kind === "revision" && note.anchor.revisionId === revision.id
-        && (note.tags.includes(LOCAL_READING_SNAPSHOT_TAG) || note.tags.includes(SCOPED_READING_REPORT_TAG) || note.tags.includes(LOCAL_READING_FEEDBACK_TAG) || note.tags.includes(LOCAL_READING_CONTEXT_TAG)
-          || parseReadingContext(note.body).kind !== "legacy")));
-      setRecordsError(null);
+      const publishRecords = () => {
+        setCaseRecords(notes);
+        setRecords(notes.filter((note) => note.anchor.kind === "revision" && note.anchor.revisionId === revision.id
+          && (note.tags.includes(LOCAL_READING_SNAPSHOT_TAG) || note.tags.includes(SCOPED_READING_REPORT_TAG) || note.tags.includes(LOCAL_READING_FEEDBACK_TAG) || note.tags.includes(LOCAL_READING_CONTEXT_TAG)
+            || parseReadingContext(note.body).kind !== "legacy")));
+        setRecordsError(null);
+        setRecordsLoading(false);
+      };
+      if (saved?.verified || pendingSaveRefresh.current) startTransition(publishRecords);
+      else publishRecords();
+      published = true;
     } catch (reason) {
-      if (saved) { saved.verified = false; saved.timing.end("failed"); }
+      if (saved && !saved.verified) saved.timing.end("failed");
+      if (saved?.verified && pendingSaveRefresh.current === saved) finishSaveRefresh("failed");
       if (active.current && version === readVersion.current) setRecordsError(safeVisibleErrorMessage(reason, "本地解读记录暂未读到。"));
-    } finally { if (active.current && version === readVersion.current) setRecordsLoading(false); }
-  }, [revision.caseId, revision.id, finishSaveTiming]);
-  useEffect(() => { void refreshRecords(); }, [refreshRecords]);
+    } finally { if (!published && active.current && version === readVersion.current) setRecordsLoading(false); }
+  }, [revision.caseId, revision.id, finishSaveTiming, finishSaveRefresh, feedbackForSave]);
+  const retrySavedRefresh = (kind: CompleteSaveAttempt["kind"]) => {
+    const saved = verifiedSaves.current[kind];
+    if (!active.current || !saved?.verified || !saved.record || saveTiming.current || pendingSaveRefresh.current) return;
+    pendingSaveRefresh.current = saved;
+    feedbackForSave(kind)({ status: "saved", reportId: saved.record.id, refreshStatus: "pending", reused: saved.reused });
+    // A failed projection cannot turn a verified save into an unknown write.
+    // This retry only reads records and rebuilds the page, never creates a note.
+    void refreshRecords();
+  };
+  useEffect(() => { if (!props.example) void refreshRecords(); }, [props.example, refreshRecords]);
   useEffect(() => {
     let current = true;
     if (!assessment) { setAnnualLoading(false); setResolvedAnnualKey(annualRequestKey); return; }
@@ -553,12 +643,15 @@ function LocalReadingContent(props: Props) {
     }).catch((reason) => { if (current) setMonthlyError(safeVisibleErrorMessage(reason, "这一年的流月暂未生成，可以继续阅读命局与大运。")); })
       .finally(() => { if (current) setMonthlyLoading(false); });
     return () => { current = false; };
-  }, [assessment, revision, queryYear]);
-  const selectYear = (year: number) => {
+  }, [assessment, revision, queryYear, monthRetry]);
+  const selectYear = (year: number, span = 1) => {
     setQueryYear(year);
-    if (annualStartYear === null || annualEndYear === null || year < annualStartYear || year > annualEndYear) {
-      const startYear = Math.min(year, 2090);
+    if (annualStartYear === null || annualEndYear === null || year < annualStartYear || Math.min(year + span - 1, 2100) > annualEndYear) {
+      const startYear = Math.min(year, 2091);
       setAnnualWindow((previous) => ({ kind: "rolling", startYear, endYear: startYear + 9, sequence: previous.sequence + 1 }));
+    } else if (year === queryYear && timeReadingError) {
+      if (annualError) setAnnualWindow(previous => ({ ...previous, sequence: previous.sequence + 1 }));
+      setMonthRetry(retry => retry + 1);
     }
   };
   const selectDecade = (decadeId: string) => {
@@ -567,7 +660,8 @@ function LocalReadingContent(props: Props) {
     setAnnualWindow((previous) => ({ kind: "stage", decadeId, sequence: previous.sequence + 1 }));
   };
 
-  const saveRecord = async (content: string | (() => Promise<string>), tag: string, additionalTags: string[] = [], attempt?: CompleteSaveAttempt) => {
+  const saveRecord = async (content: string | (() => Promise<string>), tag: string, additionalTags: string[] = [], attempt?: CompleteSaveAttempt,
+    beforeWrite?: () => void) => {
     if (props.readOnly) throw new Error("请先恢复此命盘，再保存记录。");
     const operation = acquireResearchJournalMutation("note-save", revision.caseId);
     if (!operation) throw new Error("另一条记录正在保存或等待核对，请到解读记录中查看后再试。");
@@ -576,9 +670,26 @@ function LocalReadingContent(props: Props) {
       researchNoteRecordSchema.shape.body.parse(body);
       if (attempt) attempt.body = body;
       if (!active.current) throw new Error("当前命盘已切换，请重新打开对应记录后保存。");
+      beforeWrite?.();
+      if (attempt) {
+        // A different tab may have saved or archived a report since this page opened.
+        const latestNotes = await researchRepository.listResearchNotesByCase(revision.caseId);
+        const existing = await findUnchangedSave(latestNotes, attempt.kind, body, revision.caseId, revision.id, tag, attempt.sourceRefs ?? []);
+        if (!active.current) throw new Error("当前命盘已切换，请重新打开对应记录后保存。");
+        beforeWrite?.();
+        if (existing) {
+          attempt.reused = true;
+          attempt.record = existing;
+          attempt.body = existing.body;
+          attempt.sourceRefs = existing.sourceRefs;
+          await refreshRecords(attempt);
+          if (!attempt.verified) throw new Error("已有报告发生了变化，请重新打开核对。");
+          return;
+        }
+      }
       try {
         const write = () => researchRepository.createResearchNote({ caseId: revision.caseId,
-          anchor: { kind: "revision" as const, revisionId: revision.id }, body, tags: [tag, ...additionalTags], sourceRefs: [], lifecycle: "active" as const });
+          anchor: { kind: "revision" as const, revisionId: revision.id }, body, tags: [tag, ...additionalTags], sourceRefs: attempt?.sourceRefs ?? [], lifecycle: "active" as const });
         if (attempt) attempt.writeStarted = true;
         const record = attempt ? await attempt.timing.measureAsync("repository_write", write) : await write();
         if (attempt) attempt.record = record;
@@ -655,10 +766,25 @@ function LocalReadingContent(props: Props) {
     if (contextError || contextualResult.error) throw new Error(contextError ?? contextualResult.error!);
     return contextual;
   };
-  const storyError = annualLifeStoriesResult.error ?? annualLifePersonalResult.error ?? stageYearPersonalResult.error ?? lifeStageYearsResult.error ?? lifeStageStoryResult.error ?? annualMonthStoryResult.error ?? annualEventsResult.error ?? annualDomainsResult.error ?? monthlyDomainsResult.error;
+  const annualStoryError = annualLifeStoriesResult.error ?? annualLifePersonalResult.error ?? stageYearPersonalResult.error ?? lifeStageYearsResult.error ?? lifeStageStoryResult.error ?? annualEventsResult.error ?? annualDomainsResult.error;
+  const storyError = annualStoryError ?? annualMonthStoryResult.error ?? monthlyDomainsResult.error;
   const reportLoading = annualLoading || lifeLoading || monthlyLoading || personalLoading || contextLoading
     || Boolean(annual && (annual.startYear !== annualStartYear || annual.endYear !== annualEndYear)) || Boolean(monthly && monthly.year !== queryYear)
     || Boolean(selectedAnnual && monthly && !annualMonthStory && !storyError && !contextError && !contextualResult.error);
+  // The annual text above the timeline briefly collapses while loading.
+  // Keep the chosen control in place only while the reader is still there.
+  useLayoutEffect(() => {
+    const anchor = outlookAnchor.current;
+    if (!anchor || reportLoading || outlookChoice?.year !== queryYear) return;
+    const frame = requestAnimationFrame(() => {
+      if (outlookAnchor.current !== anchor) return;
+      outlookAnchor.current = null;
+      if (document.activeElement !== anchor.control || !anchor.control.isConnected) return;
+      const shift = anchor.control.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(shift) > 1) window.scrollBy({ top: shift, behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [outlookChoice, queryYear, reportLoading]);
   const requireCompleteReading = () => {
     if (reportLoading) throw new Error("完整解读仍在整理，请完成后再保存或导出。");
     const error = comprehensiveResult.error ?? annualError ?? lifeError ?? monthlyError ?? personalError ?? contextError ?? contextualResult.error ?? storyError;
@@ -679,6 +805,14 @@ function LocalReadingContent(props: Props) {
     } catch (reason) { return { value: null, error: safeVisibleErrorMessage(reason, "主报告尚未整理完成，可展开查看现有解读。") }; }
   }, [reportLoading, assessment, synthesis, annual, life, annualEvents, annualLifeStories, personalReadingReady, revision, comprehensive,
     lifeStageStory, lifeStageYears, monthly, monthlyDomains, annualScenarios, timeline, annualDomains, annualMonthStory, personalReading, contextual, priorities]);
+  // Keep this projection separate from the active annual range, the complete
+  // report preparation and any saved snapshots. A changed source invalidates it.
+  const previousYearReader = useMemo<PreviousYearReader | undefined>(() => {
+    if (!assessment || !comprehensive || contextLoading || contextError) return undefined;
+    const feedback = records.filter(r => r.tags.includes(LOCAL_READING_FEEDBACK_TAG) || r.tags.includes(LOCAL_READING_REVIEW_TAG));
+    return (year, branch) => readPreviousYear({ revision, assessment, comprehensive, context: currentContext,
+      referenceYear: currentYear, records: feedback }, year, branch);
+  }, [revision, assessment, comprehensive, currentContext, currentYear, contextLoading, contextError, records]);
   // Reading requests one year; a complete save/export still prepares every year.
   const plannedKeyYears = [...new Set(baseBriefResult.value?.years.map(year => year.year) ?? [])].sort((a, b) => a - b);
   const plannedKeyYearsKey = JSON.stringify(plannedKeyYears);
@@ -715,7 +849,7 @@ function LocalReadingContent(props: Props) {
         error: safeVisibleErrorMessage(reason, "重点月份暂未整理完成，已保留本命与年度结论。") });
     });
     return () => { current = false; };
-  }, [monthPreparation, keyMonthRequestKey, keyMonthFacts, queryYear, plannedKeyYearsKey]);
+  }, [monthPreparation, keyMonthRequestKey, keyMonthFacts, queryYear, plannedKeyYearsKey, monthRetry]);
   const keyMonthReady = keyMonthResult?.key === keyMonthRequestKey && keyMonthResult.facts === keyMonthFacts && keyMonthResult.ready;
   const keyMonthLoading = !!keyMonthRequestKey && plannedKeyYears.length > 0 && !keyMonthReady;
   const keyMonthError = keyMonthResult?.key === keyMonthRequestKey && keyMonthResult.facts === keyMonthFacts ? keyMonthResult.error : null;
@@ -746,6 +880,12 @@ function LocalReadingContent(props: Props) {
   const lastExplanation = useRef(explanationResult.value);
   if (explanationResult.value) lastExplanation.current = explanationResult.value;
   const displayedExplanation = explanationResult.value ?? (lastExplanation.current?.sourceSnapshot.revisionId === revision.id ? lastExplanation.current : null);
+  const timeReadingError = annualError ?? monthlyError ?? monthlyDomainsResult.error ?? annualMonthStoryResult.error ?? keyMonthError ?? briefResult.error;
+  const timeReadingLoading = !timeReadingError && (reportLoading || keyMonthLoading || monthly?.year !== queryYear
+    || (plannedKeyYears.includes(queryYear) && !keyMonthYears?.some(item => item.year === queryYear)));
+  const timeReadingSource = useMemo<ReadingTimeSource>(() => ({ annual, index: explanationResult.value, calendar: annualMonthStoryResult.calendar ?? null,
+    requestedYear: queryYear, loading: timeReadingLoading, error: timeReadingError }),
+  [annual, explanationResult.value, annualMonthStoryResult.calendar, queryYear, timeReadingLoading, timeReadingError]);
   const scopeDescription = useMemo(() => {
     if (!explanationResult.value || reportLoading || !readingSelection.isReady || !personalReadingReady) {
       return { scope: null, error: "请等当前专题与资料核对完成后再保存。" };
@@ -758,28 +898,25 @@ function LocalReadingContent(props: Props) {
   const scopeRequestCurrent = (request: ScopedSaveRequest) => !request.cancelled && active.current && currentScopedInput.current.ready
     && currentScopedInput.current.index === request.index && currentScopedInput.current.selection === request.selection
     && currentScopedInput.current.token === request.token;
-  const prepareScopedSave = () => {
-    if (props.readOnly || mutation.status !== "idle" || saveTiming.current || !scopeDescription.scope || !explanationResult.value) return;
-    setScopedFeedback({ status: "idle" }); setScopedNotice("");
-    setScopedRequest({ index: explanationResult.value, selection: readingSelection, token: reportInputToken, scope: scopeDescription.scope,
-      reportId: crypto.randomUUID(), saveAttemptId: crypto.randomUUID(), createdAt: new Date().toISOString(), cancelled: false });
-  };
   const cancelScopedSave = () => {
     if (saveTiming.current?.kind === "scoped" && saveTiming.current.writeStarted) return;
-    if (scopedRequest) scopedRequest.cancelled = true;
-    setScopedRequest(null); setScopedNotice("已取消，本次未保存。当前阅读和旧报告仍保留。");
+    if (scopedRequest.current) scopedRequest.current.cancelled = true;
+    setScopedNotice("已取消，本次未保存。");
   };
   const saveScopedReport = async () => {
-    const request = scopedRequest;
-    if (!request || saveTiming.current || !scopeRequestCurrent(request)) return;
+    if (props.readOnly || mutation.status !== "idle" || saveTiming.current || pendingSaveRefresh.current || !scopeDescription.scope || !explanationResult.value) return;
+    setScopedNotice("");
+    const request: ScopedSaveRequest = { index: explanationResult.value, selection: readingSelection, token: reportInputToken,
+      reportId: crypto.randomUUID(), saveAttemptId: crypto.randomUUID(), createdAt: new Date().toISOString(), cancelled: false };
+    scopedRequest.current = request;
     const timing = createReadingSaveTiming(++saveTimingSequence.current, undefined, stage => {
-      if (active.current) setScopedFeedback({ status: "working", stage });
+      if (active.current && stage !== "page_refresh") setScopedFeedback({ status: "working", stage });
     });
-    const attempt: CompleteSaveAttempt = { kind: "scoped", tag: SCOPED_READING_REPORT_TAG,
+    const attempt: CompleteSaveAttempt = { kind: "scoped", selectionKey: scopedKey, tag: SCOPED_READING_REPORT_TAG,
       timing, record: null, body: null, writeStarted: false, verified: false, reportPrepared: false };
     saveTiming.current = attempt;
     const requireCurrentScope = () => {
-      if (!scopeRequestCurrent(request)) throw new Error(request.cancelled ? "已取消，本次没有写入。" : "准备期间资料、背景或阅读范围已变化，本次没有保存旧请求。请重新确认当前范围。");
+      if (!scopeRequestCurrent(request)) throw new Error(request.cancelled ? "已取消，本次没有写入。" : "准备期间资料、背景或阅读范围已变化，本次没有保存旧请求。请按现在的选择再保存。");
     };
     try {
       await saveRecord(async () => {
@@ -787,14 +924,15 @@ function LocalReadingContent(props: Props) {
         const report = await timing.measureAsync("report_generation", () => buildScopedReadingReport({ index: request.index, query: request.selection,
           reportId: request.reportId, saveAttemptId: request.saveAttemptId, createdAt: request.createdAt }));
         requireCurrentScope(); attempt.reportPrepared = true;
+        attempt.sourceRefs = scopedReadingTitleRefs(report);
+        attempt.savedTitle = scopedReadingTitle(report);
         timing.count({ readingCharacters: report.reading.length, plannedYears: 0, preparedYears: 0 });
         // Old journal editors already preserve packed snapshots as read-only.
         // Their report reader then rejects the scoped subtype explicitly.
         const body = await timing.measureAsync("encoding_compression", async () => packReadingSnapshot(await encodeScopedReadingReport(report), { forceEnvelope: true }));
         requireCurrentScope(); timing.count({ storedCharacters: body.length });
         return body;
-      }, SCOPED_READING_REPORT_TAG, [LOCAL_READING_SNAPSHOT_TAG], attempt);
-      if (active.current) setScopedRequest(null);
+      }, SCOPED_READING_REPORT_TAG, [LOCAL_READING_SNAPSHOT_TAG], attempt, requireCurrentScope);
     } catch (reason) {
       if (saveTiming.current === attempt) finishSaveTiming(request.cancelled ? "cancelled" : "failed");
       if (active.current) setScopedFeedback(attempt.writeStarted || getResearchJournalMutationSnapshot().status === "call_unknown"
@@ -803,6 +941,89 @@ function LocalReadingContent(props: Props) {
           : { status: "not_saved", canExport: false, message: reason instanceof ReadingReportCapacityError
             ? "这个范围仍超过当前可保存的大小。原文没有截断；请选择更小的范围后再保存，已有报告保持不变。"
             : safeVisibleErrorMessage(reason, "所选范围暂未通过保存检查，原报告保持不变。") });
+    } finally {
+      if (scopedRequest.current === request) scopedRequest.current = null;
+    }
+  };
+  const mainRouteDescription = useMemo(() => {
+    const model = mainRouteSelection.model;
+    if (!model || !mainRouteSelection.isReady || !explanationResult.value || reportLoading || !personalReadingReady || !annual) {
+      return { scope: null, error: model?.status === "choose_branch" ? "请先明确选择一条假设路径，再保存这条主走势。"
+        : model?.status === "unavailable" ? "当前范围没有足够的主走势结果，暂不能保存。" : "请等当前主走势与资料核对完成后再保存。" };
+    }
+    try { return { scope: describeMainRouteReadingScope(model), error: "" }; }
+    catch (reason) { return { scope: null, error: safeVisibleErrorMessage(reason, "请先选择明确的主走势范围后保存。") }; }
+  }, [mainRouteSelection, explanationResult.value, reportLoading, personalReadingReady, annual]);
+  // A save receipt belongs to the displayed selection and its actual input,
+  // not to the next year, topic or edited personal context.
+  const inputKey = JSON.stringify([keyMonthRequestKey, timeUncertainty]);
+  const scopedKey = JSON.stringify([inputKey, scopeDescription.scope?.selection]);
+  const routeKey = JSON.stringify([inputKey, mainRouteDescription.scope, props.caseName]);
+  const fullKey = JSON.stringify([inputKey, queryYear]);
+  const matchingFeedback = (kind: CompleteSaveAttempt["kind"], key: string, feedback: ReadingSaveFeedback): ReadingSaveFeedback => {
+    if (feedback.status !== "saved" || feedback.refreshStatus !== "succeeded") return feedback;
+    return verifiedSaves.current[kind]?.selectionKey === key
+      && records.some(record => record.id === feedback.reportId && record.lifecycle === "active"
+        && record.body === verifiedSaves.current[kind]?.body) ? feedback : { status: "idle" };
+  };
+  const currentMainRouteInput = useRef({ index: explanationResult.value, model: mainRouteSelection.model, annual, timeline,
+    token: reportInputToken, caseName: props.caseName, ready: !!mainRouteDescription.scope });
+  currentMainRouteInput.current = { index: explanationResult.value, model: mainRouteSelection.model, annual, timeline,
+    token: reportInputToken, caseName: props.caseName, ready: !!mainRouteDescription.scope };
+  const mainRouteRequestCurrent = (request: MainRouteSaveRequest) => !request.cancelled && active.current && currentMainRouteInput.current.ready
+    && currentMainRouteInput.current.index === request.index && currentMainRouteInput.current.model === request.model
+    && currentMainRouteInput.current.annual === request.annual && currentMainRouteInput.current.timeline === request.timeline
+    && currentMainRouteInput.current.caseName === request.caseName && currentMainRouteInput.current.token === request.token;
+  const cancelMainRouteSave = () => {
+    if (saveTiming.current?.kind === "main_route" && saveTiming.current.writeStarted) return;
+    if (mainRouteRequest.current) mainRouteRequest.current.cancelled = true;
+    setMainRouteNotice("已取消，本次未保存。");
+  };
+  const saveMainRouteReport = async () => {
+    if (props.readOnly || mutation.status !== "idle" || saveTiming.current || pendingSaveRefresh.current
+      || !mainRouteDescription.scope || !explanationResult.value || !mainRouteSelection.model || !annual) return;
+    setMainRouteNotice("");
+    const request: MainRouteSaveRequest = { index: explanationResult.value, model: mainRouteSelection.model, annual, timeline, caseName: props.caseName,
+      token: reportInputToken, reportId: crypto.randomUUID(), saveAttemptId: crypto.randomUUID(),
+      createdAt: new Date().toISOString(), cancelled: false };
+    mainRouteRequest.current = request;
+    const timing = createReadingSaveTiming(++saveTimingSequence.current, undefined, stage => {
+      if (active.current && stage !== "page_refresh") setMainRouteFeedback({ status: "working", stage });
+    });
+    const attempt: CompleteSaveAttempt = { kind: "main_route", selectionKey: routeKey, tag: MAIN_ROUTE_READING_REPORT_TAG,
+      timing, record: null, body: null, writeStarted: false, verified: false, reportPrepared: false };
+    saveTiming.current = attempt;
+    const requireCurrentRoute = () => {
+      if (!mainRouteRequestCurrent(request)) throw new Error(request.cancelled ? "已取消，本次没有写入。"
+        : "准备期间人物、范围、路径或资料已变化，本次没有保存旧请求。请按现在的年份再保存。");
+    };
+    try {
+      await saveRecord(async () => {
+        requireCurrentRoute();
+        const report = await timing.measureAsync("report_generation", () => buildMainRouteReadingReport({ revision,
+          caseName: request.caseName, index: request.index, model: request.model, annual: request.annual, timeline: request.timeline,
+          reportId: request.reportId, saveAttemptId: request.saveAttemptId, createdAt: request.createdAt }));
+        requireCurrentRoute(); attempt.reportPrepared = true;
+        attempt.sourceRefs = buildMainRouteReadingRecordSourceRefs(report);
+        attempt.savedTitle = mainRouteLibraryTitle(report.caseName, report.scope.title);
+        // A route snapshot freezes annual evidence only. It never requests all
+        // years' months or waits for unrelated monthly detail preparation.
+        timing.count({ readingCharacters: report.reading.length, plannedYears: 0, preparedYears: 0 });
+        const body = await timing.measureAsync("encoding_compression", async () =>
+          packReadingSnapshot(await encodeMainRouteReadingReport(report), { forceEnvelope: true }));
+        requireCurrentRoute(); timing.count({ storedCharacters: body.length });
+        return body;
+      }, MAIN_ROUTE_READING_REPORT_TAG, [LOCAL_READING_SNAPSHOT_TAG], attempt, requireCurrentRoute);
+    } catch (reason) {
+      if (saveTiming.current === attempt) finishSaveTiming(request.cancelled ? "cancelled" : "failed");
+      if (active.current) setMainRouteFeedback(attempt.writeStarted || getResearchJournalMutationSnapshot().status === "call_unknown"
+        ? { status: "unconfirmed", message: "这次主走势保存的结果尚未确认，已暂停继续写入。请核对已有报告，勿再次创建。" }
+        : request.cancelled ? { status: "idle" }
+          : { status: "not_saved", canExport: false, message: reason instanceof ReadingReportCapacityError
+            ? "这条主走势超过当前可保存的大小。内容没有截断，请选择更小范围后再保存；已有报告保持不变。"
+            : safeVisibleErrorMessage(reason, "这条主走势暂未通过保存检查，原报告保持不变。") });
+    } finally {
+      if (mainRouteRequest.current === request) mainRouteRequest.current = null;
     }
   };
   const prepareCompleteReport = async (timing?: ReadingSaveTiming, publishPreparedMonths = true) => {
@@ -821,7 +1042,10 @@ function LocalReadingContent(props: Props) {
     try {
       timing?.count({ plannedYears: annual.years.length, readyYearsBefore: monthPreparation.ready().length });
       timing?.end(); // preconditions stop immediately before the complete month wait.
-      const allKeyMonths = timing ? await timing.measureAsync("month_preparation", () => monthPreparation.all()) : await monthPreparation.all();
+      const [{ buildLocalReadingReport }, allKeyMonths] = await Promise.all([
+        import("../lib/local-reading-edition"),
+        timing ? timing.measureAsync("month_preparation", () => monthPreparation.all()) : monthPreparation.all()
+      ]);
       timing?.count({ preparedYears: allKeyMonths.length, preparedMonths: allKeyMonths.reduce((sum, item) => sum + item.monthly.months.length, 0) });
       if (!active.current || currentReportInput.current !== reportInputToken) throw new Error("准备期间命盘、背景或年份已变化，本次没有保存旧请求；请在当前页面重新操作。");
       if (allKeyMonths.length !== annual.years.length || annual.years.some(year => !allKeyMonths.some(prepared => prepared.year === year.year))) {
@@ -840,20 +1064,21 @@ function LocalReadingContent(props: Props) {
   // Finish at a React commit containing the refreshed records and their current
   // derived personal/context/index state. This is not a browser-paint timestamp.
   useEffect(() => {
-    const pending = saveTiming.current;
-    if (!pending?.record || !pending.verified || pending.timing.snapshot().stages.find(stage => stage.stage === "page_refresh")?.status !== "running") return;
+    const pending = pendingSaveRefresh.current;
+    if (!pending?.record || !pending.verified || recordsLoading) return;
     if (recordsError || personalError || contextError || contextualResult.error || briefResult.error || explanationResult.error || keyMonthError) {
-      finishSaveTiming("failed"); return;
+      finishSaveRefresh("failed"); return;
     }
     if (recordsLoading || reportLoading || keyMonthLoading || completePreparing || !personalReadingReady || !explanationResult.value) return;
-    if (records.some(record => record.id === pending.record!.id && record.body === pending.record!.body)) finishSaveTiming("succeeded");
+    if (records.some(record => record.id === pending.record!.id && record.body === pending.record!.body)) finishSaveRefresh("succeeded");
   });
   const saveCompleteReport = async () => {
-    if (saveTiming.current) throw new Error("这份报告正在保存并核对，请勿重复保存。");
+    if (saveTiming.current || pendingSaveRefresh.current) throw new Error("这份报告正在保存或更新本页，请勿重复保存。");
     const timing = createReadingSaveTiming(++saveTimingSequence.current, undefined, stage => {
-      if (active.current) setSaveFeedback({ status: "working", stage });
+      if (active.current && stage !== "page_refresh") setSaveFeedback({ status: "working", stage });
     });
-    const attempt: CompleteSaveAttempt = { kind: "complete", tag: LOCAL_READING_SNAPSHOT_TAG, timing, record: null, body: null, writeStarted: false, verified: false, reportPrepared: false };
+    const attempt: CompleteSaveAttempt = { kind: "complete", selectionKey: fullKey, tag: LOCAL_READING_SNAPSHOT_TAG, timing, record: null, body: null, writeStarted: false, verified: false, reportPrepared: false };
+    if (plannedKeyYears.length) attempt.sourceRefs = [`hakimi.complete-reading-years/v1:${plannedKeyYears[0]}-${plannedKeyYears.at(-1)}`];
     saveTiming.current = attempt;
     timing.start("preconditions");
     if (saveDiagnosticsEnabled) setSaveTimingSnapshot(timing.snapshot());
@@ -866,7 +1091,9 @@ function LocalReadingContent(props: Props) {
         const body = await timing.measureAsync("encoding_compression", encode);
         timing.count({ storedCharacters: body.length });
         return body;
-      }, LOCAL_READING_SNAPSHOT_TAG, [], attempt);
+      }, LOCAL_READING_SNAPSHOT_TAG, [], attempt, () => {
+        if (currentReportInput.current !== reportInputToken) throw new Error("年份或出生资料已更改，请重新保存当前报告。");
+      });
     } catch (error) {
       if (saveTiming.current === attempt) finishSaveTiming("failed");
       if (active.current) setSaveFeedback(attempt.writeStarted || getResearchJournalMutationSnapshot().status === "call_unknown"
@@ -890,7 +1117,29 @@ function LocalReadingContent(props: Props) {
   };
 
   if (!assessment) return <section className="reading-unavailable" role="alert"><h1>命局解读暂不可用</h1>
-    <p>{assessmentResult.error}</p><button className="secondary-action" onClick={props.onOpenDetails}>查看原始命盘</button></section>;
+    <p>{assessmentResult.error}</p>{!props.example && <button className="secondary-action" onClick={props.onOpenDetails}>查看原始命盘</button>}</section>;
+  const chartTopics = <ReadingChartTopics key={revision.id} revision={revision} guidance={comprehensive?.usefulGuidance}
+    canSave={!props.readOnly} sample={props.example ? (props.dayStarsExample ? "day-stars" : "intro") : undefined} />;
+  if (props.example) {
+    const error = comprehensiveResult.error ?? lifeError ?? personalError ?? contextError
+      ?? contextualResult.error ?? annualStoryError ?? timelineResult.error ?? explanationResult.error
+      ?? (!displayedExplanation ? timeReadingError ?? briefResult.error ?? keyMonthError : null);
+    if (error) return <p role="alert">{error}</p>;
+    if (!displayedExplanation) return <p role="status">正在打开示例解读…</p>;
+    return <div className="chart-reading-workbench">
+      {props.dayStarsExample ? chartTopics : null}
+      <ReadingExplanationWorkbench example index={displayedExplanation} revision={revision} timeReadingSource={timeReadingSource} previousYearReader={previousYearReader} chartTopics={props.dayStarsExample ? undefined : chartTopics}
+      mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour }}
+      records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear}
+      monthsLoading={keyMonthLoading} loading={!explanationResult.value || reportLoading} /></div>;
+  }
+  if (props.renderMainRoutePreview) return props.renderMainRoutePreview({
+    revision, index: explanationResult.value, annual, timeline, chartTopics, includeHour: assessment.sourceBinding.includeHour,
+    loading: reportLoading || keyMonthLoading || !explanationResult.value,
+    error: comprehensiveResult.error ?? annualError ?? lifeError ?? monthlyError ?? personalError ?? contextError
+      ?? contextualResult.error ?? storyError ?? timelineResult.error ?? briefResult.error ?? explanationResult.error ?? keyMonthError,
+    onRequestYear: selectYear
+  });
   return <PersonalReadingProvider reading={personalReading} onAdopt={props.readOnly ? undefined : adoptPersonalRevision}>
     <ContextualReadingProvider readings={contextual?.readings ?? []} contextRef={contextual?.contextSource.reference} referenceYear={contextual?.referenceYear} onFeedback={props.readOnly ? undefined : requestFeedback}>
     <div className="local-reading-document" aria-busy={reportLoading || completePreparing} onClickCapture={event => {
@@ -918,19 +1167,25 @@ function LocalReadingContent(props: Props) {
     {keyMonthLoading ? <p className="reading-readonly" role="status">正在整理 {queryYear} 年的关键月份，本命与年度结论可先阅读。</p> : null}
     {completePreparing ? <p className="reading-readonly" role="status">正在补齐完整报告所需的 {plannedKeyYears.length} 年月份，完成核对后才会保存或导出。</p> : null}
     {keyMonthError ? <p className="reading-readonly" role="alert">{keyMonthError}</p> : null}
-    <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />
+    {displayedExplanation ? <CurrentReadingNavigation person={props.caseName} /> : <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />}
     <ChartReadingWorkbench revision={revision} caseName={props.caseName} assessment={assessment}
       comprehensive={comprehensive} synthesis={synthesis} briefReport={briefResult.value} priorities={priorities} annualEvents={annualEvents}
-      explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision}
+      explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision} timeReadingSource={timeReadingSource} previousYearReader={previousYearReader} chartTopics={chartTopics}
+        mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour, canEdit: !props.readOnly }}
         records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear} monthsLoading={keyMonthLoading}
-        onSelectionChange={setReadingSelection}
+        onSelectionChange={setReadingSelection} outlookChoice={outlookChoice}
+        onMainRouteSelectionChange={setMainRouteSelection}
+        saveMainRouteAction={props.readOnly ? undefined : <ReadingMainRouteSave caseId={revision.caseId} scope={mainRouteDescription.scope}
+          unavailable={mutation.status !== "idle" && mainRouteFeedback.status !== "working" ? "另一项保存正在进行或等待核对，请先核对记录。" : mainRouteDescription.error}
+          feedback={mutation.status === "call_unknown" ? { status: "unconfirmed", message: "有一笔写入结果尚未确认，请先核对已有报告。" } : matchingFeedback("main_route", routeKey, mainRouteFeedback)}
+          notice={mainRouteNotice} savedTitle={verifiedSaves.current.main_route?.savedTitle} onSave={() => { void saveMainRouteReport(); }}
+          onCancel={!saveTiming.current?.writeStarted ? cancelMainRouteSave : undefined} onRetryRefresh={() => retrySavedRefresh("main_route")} />}
         saveScopeAction={props.readOnly ? undefined : <ReadingScopedSave caseId={revision.caseId} scope={scopeDescription.scope}
           unavailable={mutation.status !== "idle" && scopedFeedback.status !== "working" ? "另一项保存正在进行或等待核对，请先核对记录。" : scopeDescription.error}
-          confirmation={scopedRequest?.scope ?? null} confirmationStale={!!scopedRequest && !scopeRequestCurrent(scopedRequest)}
-          feedback={mutation.status === "call_unknown" ? { status: "unconfirmed", message: "有一笔写入结果尚未确认，请先核对已有记录。" } : scopedFeedback}
-          notice={scopedNotice} onPrepare={prepareScopedSave} onConfirm={() => { void saveScopedReport(); }} onCancel={cancelScopedSave}
-          canCancel={!saveTiming.current?.writeStarted} />}
-        loading={!explanationResult.value || reportLoading} /> : undefined}
+          feedback={mutation.status === "call_unknown" ? { status: "unconfirmed", message: "有一笔写入结果尚未确认，请先核对已有记录。" } : matchingFeedback("scoped", scopedKey, scopedFeedback)}
+          notice={scopedNotice} savedTitle={verifiedSaves.current.scoped?.savedTitle} onSave={() => { void saveScopedReport(); }}
+          onCancel={!saveTiming.current?.writeStarted ? cancelScopedSave : undefined} onRetryRefresh={() => retrySavedRefresh("scoped")} />}
+        loading={!explanationResult.value || reportLoading} /> : reportLoading ? <p role="status">正在打开你的解读…</p> : undefined}
       onPrepareCompleteReading={() => { void prepareCompleteReport().catch(reason => setExportError(safeVisibleErrorMessage(reason, "完整年月暂未准备好，已保留当前专题。"))); }}
       annualLifeStories={navigationStories} annualLifeStoryPersonalSources={annualLifePersonalResult.value}
       extraFeedbackChoices={feedbackChoices} feedbackTarget={feedbackTarget} reportLoading={reportLoading || completePreparing}
@@ -941,9 +1196,10 @@ function LocalReadingContent(props: Props) {
       onExportReading={() => { void exportCompleteReport("reading"); }}
       onExportArchive={() => { void exportCompleteReport("archive"); }}
       onSaveReading={props.readOnly ? undefined : saveCompleteReport}
-      saveDisabled={scopedFeedback.status === "working" || mutation.status !== "idle"}
-      saveFeedback={mutation.status === "call_unknown" ? { status: "unconfirmed", message: "有一笔保存结果尚未确认，已暂停继续写入，请先核对保存记录。" } : saveFeedback}
+      saveDisabled={scopedFeedback.status === "working" || !!pendingSaveRefresh.current || mutation.status !== "idle"}
+      saveFeedback={mutation.status === "call_unknown" ? { status: "unconfirmed", message: "有一笔保存结果尚未确认，已暂停继续写入，请先核对保存记录。" } : matchingFeedback("complete", fullKey, saveFeedback)}
       onCheckSave={props.onOpenRecords}
+      onRetrySaveRefresh={() => retrySavedRefresh("complete")}
       onAddFeedback={props.readOnly ? undefined : (draft) => {
         if (!draft.subjectId) return saveRecord(buildLocalReadingFeedback(assessment, draft.originalConclusion, draft.actualSituation), LOCAL_READING_FEEDBACK_TAG);
         const choice = buildReadingFeedbackChoices(assessment, annual, feedbackChoices).find((item) => item.id === draft.subjectId);
@@ -951,11 +1207,20 @@ function LocalReadingContent(props: Props) {
           || JSON.stringify(choice.sourceVersions ?? []) !== JSON.stringify(draft.sourceVersions ?? [])) throw new Error("原结论或对应版本已变化，请重新选择后保存；输入内容可保留。");
         return saveRecord(buildStructuredReadingFeedback(assessment, { ...draft, subjectLabel: choice.label, sourceVersions: choice.sourceVersions }), LOCAL_READING_FEEDBACK_TAG);
       }} />
+    <details className="reading-case-notebook" open={!displayedExplanation ? true : undefined}>
+    <summary>生活记录与历年详读</summary>
     <details className="reading-extended-details" id="reading-extended-details"><summary>展开大运、逐年与月份详读</summary>
+    {displayedExplanation && <h2 id="reading-outlook" tabIndex={-1}>大运与流年</h2>}
     <DetailedOutlookPanel revision={revision} assessment={assessment} life={life} monthly={monthly} year={queryYear}
       selectedDecadeId={displayedDecadeId} onSelectDecade={selectDecade} lifeStageYears={lifeStageYears}
       lifeStageYearPersonalSources={stageYearPersonalResult.value} lifeStageYearsError={stageYearPersonalResult.error ?? lifeStageYearsResult.error} stageAnnualRange={stageAnnualRange}
-      stageAnnualRangeLoading={annualWindow.kind === "stage" && annualLoading} onYearChange={selectYear} annualYears={annual?.years ?? []} sources={assessment.sources}
+      stageAnnualRangeLoading={annualWindow.kind === "stage" && annualLoading} onYearChange={year => {
+        const control = document.activeElement;
+        outlookAnchor.current = control instanceof HTMLElement && control.closest(".outlook-timeline")
+          ? { control, top: control.getBoundingClientRect().top } : null;
+        setOutlookChoice({ year });
+        selectYear(year);
+      }} annualYears={annual?.years ?? []} sources={assessment.sources}
       monthlyDomains={monthlyDomains} annualMonthStory={annualMonthStory} lifeStageStory={lifeStageStory} personalReading={personalReading} personalReadingReady={personalReadingReady} personalLegacySource={personalLegacySource}
       annualYear={selectedAnnual} annualScenarios={annualScenarios?.years.find((entry) => entry.year === queryYear)?.scenarios ?? []}
       annualDomainReading={annualDomains?.years.find((entry) => entry.year === queryYear) ?? null}
@@ -976,11 +1241,13 @@ function LocalReadingContent(props: Props) {
     {currentContext && !contextLoading && !contextError && !contextualResult.error && !contextual?.readings.length
       ? <p className="outlook-period">当前年份与年龄范围没有可套用的职业或关系身份，以上保留完整通用解读。</p> : null}
     </details>
-    {exportArtifact ? <PreparedFileDeliveryDialog presentation="reading" artifact={exportArtifact} exportPort={webReportExportPort} onClose={() => setExportArtifact(null)} /> : null}
     <details className="reading-extended-details" id="reading-case-review"><summary>围绕一条已保存结论复盘</summary>
       <ReadingCaseReviewPanel caseId={revision.caseId} records={caseRecords} readOnly={props.readOnly || recordsLoading || !!recordsError} onReload={() => refreshRecords()} />
     </details>
     <section className="reading-saved-records" id="reading-records" tabIndex={-1} aria-labelledby="reading-saved-title">
+      {displayedExplanation && <details className="reading-fold"><summary>更多解读章节与反馈</summary>
+        <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />
+      </details>}
       <div><h2 id="reading-saved-title">这张命盘的已存报告</h2>
         <div><AppLink className="text-link" href={`/reports?case=${encodeURIComponent(revision.caseId)}`}>前往我的报告</AppLink><button className="text-button" onClick={() => void refreshRecords()}>重新读取记录</button></div></div>
       {recordsLoading ? <p role="status">正在读取记录…</p> : null}
@@ -999,6 +1266,8 @@ function LocalReadingContent(props: Props) {
       <p>只记录本次操作的阶段耗时和数量；页面刷新指当前数据完成 React 提交，不代表屏幕绘制时间。</p>
       {saveTimingSnapshot ? <pre>{JSON.stringify(saveTimingSnapshot, null, 2)}</pre> : <p>尚未执行完整保存。</p>}
     </details> : null}
+    </details>
+    {exportArtifact ? <PreparedFileDeliveryDialog presentation="reading" artifact={exportArtifact} exportPort={webReportExportPort} onClose={() => setExportArtifact(null)} /> : null}
   </div></ContextualReadingProvider></PersonalReadingProvider>;
 }
 

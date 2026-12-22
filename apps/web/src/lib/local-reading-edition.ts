@@ -22,6 +22,13 @@ import { composeAnnualEvents, annualEventCompositionSubjectId } from "./local-an
 import { buildMonthReadingRhythm, MONTH_READING_RHYTHM_VERSION } from "./local-month-reading-rhythm";
 import { buildBriefReadingReport, type BriefReadingReport } from "./brief-reading-report";
 import { appendReadingExplanationIndex, buildReadingExplanationIndex } from "./reading-explanation-index";
+import { buildReadingRelationshipStarsMarkdown } from "./natal-relationship-stars";
+import { natalPillarsMarkdown } from "./natal-chart-pillars";
+import { pillarReferencesMarkdown } from "./pillar-reference-reading";
+import { natalPillarStarsMarkdown } from "./natal-pillar-stars";
+import { periodPeachSource, readPeriodPeach } from "./period-peach";
+import { natalRelationsMarkdown } from "./natal-chart-relations";
+import { formatTenGodChartReadingMarkdown } from "./ten-god-chart-reading";
 
 import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 export { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
@@ -124,11 +131,23 @@ export function buildDetailedReadingReport(assessment: BaziPreliminaryAssessment
     summary = domain.summary, examples = domain.examples, commonParagraphs: readonly string[] = []) => {
     const plain = plainMonthlyPresentation({ reading, month, segment, domain, collection: monthlyDomains, contextual, task, revision: extras.sourceRevision,
       annualYear: annual?.years.find(item => item.year === monthlyDomains?.year), personal: extras.personalReading });
-    if (!plain) { domainText(domain, summary, examples, commonParagraphs); return; }
-    text(plain.headline, plain.summary); list("可能对应的情境", plain.displayExamples);
-    conditions(domain.conditions);
-    detail("月份完整原解释", [domain.headline, summary, ...domain.paragraphs, ...examples.map(value => `原情境：${value}`),
-      ...domain.opportunities.map(value => `可发挥之处：${value}`), ...domain.obstacles.map(value => `需要留意：${value}`), ...domain.watchPoints.map(value => `继续观察：${value}`)]);
+    if (!plain) domainText(domain, summary, examples, commonParagraphs);
+    else {
+      text(plain.headline, plain.summary); list("可能对应的情境", plain.displayExamples);
+      conditions(domain.conditions);
+      detail("月份完整原解释", [domain.headline, summary, ...domain.paragraphs, ...examples.map(value => `原情境：${value}`),
+        ...domain.opportunities.map(value => `可发挥之处：${value}`), ...domain.obstacles.map(value => `需要留意：${value}`), ...domain.watchPoints.map(value => `继续观察：${value}`)]);
+    }
+    if (domain.id !== "relationship" || reading.status !== "ready" || !extras.sourceRevision || !monthlyDomains?.yearGanZhi) return;
+    const luckRef = segment.backgroundRefs.find(ref => ref.nodeType === "dayun");
+    const luck = month.branches.find(branch => branch.id === segment.branchId)?.segments.find(part =>
+      part.nodeRef.nodeId === luckRef?.nodeId && part.startInstant <= segment.startInstant && segment.endExclusiveInstant <= part.endExclusiveInstant);
+    if (luckRef && !luck) return;
+    const peach = readPeriodPeach(extras.sourceRevision, monthlyDomains.yearGanZhi, month.ganZhi, luck?.ganZhi ?? null);
+    if (peach) text("**这个月的桃花怎么查**",
+      `${luck ? `${luck.ganZhi}大运、` : ""}${monthlyDomains.yearGanZhi}流年、${month.ganZhi}流月`,
+      peach.summary, peach.explanation, peach.timing,
+      `${periodPeachSource.label} ${periodPeachSource.url}`);
   };
   const summarySubjects = (subjects: readonly string[]) => subjects.includes("chapter-useful_elements")
     ? [...subjects, ...(c?.usefulGuidance?.entries.map((entry) => `useful-stem-${entry.id}`) ?? [])] : [...subjects];
@@ -579,6 +598,14 @@ export function buildLocalReadingReport(assessment: BaziPreliminaryAssessment, a
     detailed: buildDetailedReadingReport(assessment,annual,extras), brief: buildBriefReadingReport(assessment,annual,extras)
   }));
   if(!brief)return detailed;
+  const chartReading = extras.sourceRevision ? [
+    natalPillarsMarkdown(extras.sourceRevision, extras.comprehensive?.usefulGuidance),
+    pillarReferencesMarkdown(extras.sourceRevision),
+    natalPillarStarsMarkdown(extras.sourceRevision),
+    natalRelationsMarkdown(extras.sourceRevision),
+    buildReadingRelationshipStarsMarkdown(extras.sourceRevision),
+    formatTenGodChartReadingMarkdown(extras.sourceRevision, extras.comprehensive?.usefulGuidance)
+  ].join("\n\n") : "";
   const archive = measure("evidence_index", () => {
     const explanation = extras.sourceRevision ? buildReadingExplanationIndex({ report: brief, revision: extras.sourceRevision,
     assessment, synthesis: extras.synthesis, context: extras.contextual?.contextSource ?? null,
@@ -589,7 +616,7 @@ export function buildLocalReadingReport(assessment: BaziPreliminaryAssessment, a
   return measure("report_generation", () => {
   const personal=brief.personalTexts.length?brief.personalTexts.flatMap((entry,index)=>[`### 个人原文${index+1} · ${entry.title.replace(/[\r\n]+/gu," ")}`,personalBlock(entry.text)]):["当前主报告没有已采用的个人修订原文。"];
   return {version:LOCAL_READING_EDITION_VERSION,archive,reading:["# 命理解读 · 大白话完整解读",brief.plainReading?.metrics.estimateNote ?? brief.metrics.estimateNote,brief.plainReading?.bodyText ?? brief.bodyText,
-    "## 已采用的个人修订原文",...personal,"## 完整详细阅读（按需展开）",`主报告版本：${brief.version}；来源版本：${brief.sourceVersions.join("、")}`,
+    chartReading,"## 已采用的个人修订原文",...personal,"## 完整详细阅读（按需展开）",`主报告版本：${brief.version}；来源版本：${brief.sourceVersions.join("、")}`,
     ...adoptedConclusionAndMonthEvidence(brief,detailed.archive),...briefEventEvidence(brief,detailed.archive),nestDetailedReading(detailed.reading)].join("\n\n")};
   });
 }

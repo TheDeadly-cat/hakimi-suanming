@@ -35,6 +35,7 @@ import type { PreparedKeyMonthYear } from "./key-month-event-source";
 import type { ReadingTimeUncertainty } from "./reading-explanation-index";
 
 export const LOCAL_READING_SNAPSHOT_TAG = "本地解读快照";
+export const LOCAL_READING_CASE_REVIEW_TAG = "具体结论复盘";
 export const LOCAL_READING_FEEDBACK_TAG = "解读反馈";
 export const LOCAL_READING_REPORT_VERSION = "hakimi.local-reading-report/0.1.0" as const;
 

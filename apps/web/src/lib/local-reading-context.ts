@@ -54,6 +54,37 @@ const contextSchema = z.strictObject({
 export const readingContextDraftSchema = contextSchema;
 const documentSchema = z.strictObject({ format: z.literal(READING_CONTEXT_FORMAT), sourceBinding: sourceSchema,
   previousRef: referenceSchema.nullable(), context: contextSchema });
+const savedContext = z.strictObject({ reference: referenceSchema, createdAt: z.string().datetime(), document: documentSchema });
+type ContextSnapshot = ReadingContextSourceBinding & { context: unknown; sourceVersions: string[] };
+
+// A contextual annual passage must cite the very same background document
+// as the chart. A personal edit or an unrelated context cannot stand in.
+export function boundReadingContext(snapshot: ContextSnapshot) {
+  const parsed = savedContext.safeParse(snapshot.context);
+  if (!parsed.success || !sameBinding(parsed.data.document.sourceBinding, snapshot)) return null;
+  const { noteId, editVersion, bodySha256 } = parsed.data.reference;
+  const refs = snapshot.sourceVersions.filter(v => v.startsWith("context-record/"));
+  return refs.length === 1 && refs[0] === `context-record/${noteId}/${editVersion}/${bodySha256}` ? parsed.data : null;
+}
+
+export function matchesReadingOrigin(snapshot: ContextSnapshot, item: { origin: string; sourceVersions: string[]; personalTextIds: string[] }) {
+  if (item.origin === "calculated") return true;
+  if (item.origin !== "contextual" || item.personalTextIds.length) return false;
+  const refs = item.sourceVersions.filter(v => v.startsWith("context-record/"));
+  return refs.length === 1 && snapshot.sourceVersions.includes(refs[0]!) && !!boundReadingContext(snapshot);
+}
+
+export async function verifyReadingContextBody(snapshot: ContextSnapshot) {
+  const source = boundReadingContext(snapshot);
+  return !!source && await sha256BytesHex(new TextEncoder().encode(encode(source.document))) === source.reference.bodySha256;
+}
+
+export function readingContextPeriod(snapshot: ContextSnapshot) {
+  const context = boundReadingContext(snapshot)?.document.context;
+  if (!context) return null;
+  const years = context.fromYear === context.toYear ? String(context.fromYear) : `${context.fromYear}—${context.toYear}`;
+  return `生活背景仅适用于 ${years} 年，其他年份按一般情况解读。`;
+}
 
 function binding(revision: RevisionRecord): ReadingContextSourceBinding {
   const r = revisionRecordSchema.parse(revision);

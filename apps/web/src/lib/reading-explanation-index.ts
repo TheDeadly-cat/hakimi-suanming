@@ -1,14 +1,21 @@
 import { z } from "zod";
+import { bindNatalPortrait } from "./natal-portrait";
+import { annualWordsSchema, natalWordPillars, validAnnualWords, wordPillarsSchema } from "./annual-word-evidence";
 import { LOCAL_READING_EDITION_VERSION } from "./local-reading-version";
 import type { RevisionRecord } from "@hakimi/contracts";
 import { canonicalStringify } from "@hakimi/integrity";
 import type { BaziPreliminaryAssessment, PreliminarySource } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
 import { OUTLOOK_CLASSICAL_SOURCES, OUTLOOK_CLASSICAL_SOURCES_VERSION } from "../../../../packages/bazi-interpretation/src/outlook-classical-sources";
 import type { BriefReadingReport } from "./brief-reading-report";
+import { annualWorkHeading } from "./annual-work-display";
 import type { LocalReadingSynthesis } from "./local-reading-synthesis";
 import type { ConcreteLifeSentence, ConcretePeriodFact } from "./concrete-period-prose";
 import { lookupConditionalContentRule, type ConditionalContentAssessment } from "./conditional-content-rules";
 import { attachReadingMonthHeadline, bindReadingMonthHeadline } from "./reading-month-preview";
+import { bindReadingMonthMember, type ReadingMonthMember } from "./reading-month-navigation";
+import { readAnnualMoneyHeading } from "./annual-money-display";
+import { readAnnualRelationshipHeading } from "./annual-relationship-display";
+import { ANNUAL_RELATIONSHIP_TIMING_SOURCES, ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION } from "./annual-relationship-timing-sources";
 
 export const READING_EXPLANATION_INDEX_VERSION = "hakimi.reading-explanation-index/0.1.0" as const;
 export const READING_EXPLANATION_MARKER = "<!-- hakimi-reading-explanation-index-v1 -->";
@@ -34,7 +41,7 @@ const conclusionSchema = z.object({ stableId: boundedText, label: boundedText, t
   domain: z.enum(["natal", "career", "wealth", "relationship", "timing"]), scope: scopeSchema,
   sourceSubjects: texts, direction: nullableText, origin: z.enum(["calculated", "contextual", "personal"]),
   sourceVersions: texts, personalTextIds: texts.default([]), evidence: z.object({ facts: texts, ruleApplications: z.array(applicationSchema).max(150),
-    support: texts, limits: texts, unknowns: texts, citations: texts }).strict() }).strict();
+    support: texts, limits: texts, unknowns: texts, citations: texts, annualExplanation: boundedText.optional(), annualWords: annualWordsSchema.optional() }).strict() }).strict();
 const timeSchema = z.object({ revisionId: boundedText, chartResultHash: boundedText,
   inputReliability: z.literal("user_supplied_not_independently_verified"), inputPrecision: boundedText,
   pillarStatus: z.enum(["not_assessed", "unavailable", "unchanged_at_tested_offsets", "changed_at_tested_offsets", "inconclusive"]),
@@ -45,7 +52,7 @@ const indexSchema = z.object({ version: z.literal(READING_EXPLANATION_INDEX_VERS
     includeHour: z.boolean(), input: z.record(z.string(), z.unknown()), ruleProfile: z.record(z.string(), z.unknown()),
     ruleProfileDigest: boundedText, timeCalibration: z.record(z.string(), z.unknown()),
     engineVersions: z.record(z.string(), z.unknown()), context: z.unknown(), sourceVersions: texts,
-    reportVersion: boundedText, inputRecordedAt: z.string().datetime() }).strict(),
+    reportVersion: boundedText, inputRecordedAt: z.string().datetime(), wordPillars: wordPillarsSchema.optional() }).strict(),
   conclusions: z.array(conclusionSchema).max(2_500),
   sources: z.array(z.object({ id: boundedText, title: boundedText, url: boundedText, locator: boundedText,
     excerpt: boundedText, interpretation: boundedText }).strict()).max(500),
@@ -102,6 +109,25 @@ export async function buildReadingTimeUncertainty(revision: RevisionRecord): Pro
 
 function sourceNotes(sentences: readonly ConcreteLifeSentence[]): string[] {
   return unique(sentences.flatMap(sentence => sentence.sources.map(source => source.detail || `${source.kind}：${source.id}`)));
+}
+
+// The concise heading is a separate field of the annual prose producer. Keep
+// it attached to this exact conclusion instead of cutting its first sentence
+// (which could drop a qualification). Historical indexes keep their own text.
+const liveAnnualHeadings = new WeakMap<ReadingConclusion, { heading: string; binding: string }>();
+const annualHeadingBinding = (item: ReadingConclusion) => canonicalStringify([item.stableId, item.domain, item.scope,
+  item.origin, item.direction, item.text, item.sourceSubjects, item.sourceVersions]);
+export function readAnnualLifeHeading(conclusion: ReadingConclusion): string | undefined {
+  const entry = liveAnnualHeadings.get(conclusion);
+  return entry && entry.binding === annualHeadingBinding(conclusion) ? entry.heading : undefined;
+}
+/** The annual topic and its newly saved copy must open with the same words. */
+export function annualReadingOpening(item: ReadingConclusion) {
+  const heading = readAnnualLifeHeading(item);
+  if (heading) return { text: heading, usesOriginal: false };
+  if (item.origin === "personal") return { text: "这里保存了你对这一年的个人解读。", usesOriginal: false };
+  if (item.domain === "wealth" || item.domain === "relationship") return { text: item.text, usesOriginal: true };
+  return { text: readingDirectionLabel(item.direction), usesOriginal: false };
 }
 function periodFacts(facts: readonly ConcretePeriodFact[]): string[] {
   return unique(facts.map(fact => `${fact.actor || "未单列角色"} · ${fact.visibility || "未单列透藏"} · ${fact.mechanism}（作用轴 ${fact.axisId}）`));
@@ -204,21 +230,35 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
         ...(domain.origin === "personal" ? { support: [], unknowns: ["这是明确采用的个人原文，不作为自动计算或古籍已证明的结论。"] } : {}) }
     }, domain.origin === "personal" ? [] : appliedSources, finalDomain?.sourceIds !== undefined ? `plainReading.domains.${domain.id}.sourceIds` : `synthesis.sections.${domain.id}.sourceIds`, domain.personalTextIds);
   }
+  const annualHeadings = new Map<string, string>();
   const monthHeadlines = new Map<string, ReadingRuleApplication>();
+  const monthMembers = new Map<string, ReadingMonthMember>();
   for (const branch of report.plainReading?.outlook.branches ?? []) for (const year of branch.years) for (const segment of year.segments) {
     const scope: ReadingConclusion["scope"] = { level: "year", year: year.year, branchId: branch.id, startInstant: segment.startInstant, endExclusiveInstant: segment.endExclusiveInstant };
     for (const domain of segment.domains) {
+      const key = `year:${branch.id}:${year.year}:${segment.id}:${domain.domain}`;
       const producer = segment.domainEvidence.find(item => item.domain === domain.domain);
+      if (domain.origin !== "personal" && report.plainReading!.outlook.version === "hakimi.plain-ten-year-reading/0.4.1") {
+        const heading = annualWorkHeading(domain, producer?.annualWords) ?? readAnnualRelationshipHeading(domain, scope, input.generatedAt)
+          ?? readAnnualMoneyHeading(domain, scope) ?? domain.headline;
+        if (heading && !/(?:支内|食神|伤官|七杀|官杀|透干|财星|正印|偏印|比肩|劫财|正官|[格命]局|救应|调候|顺逆)/u.test(heading)) {
+          annualHeadings.set(`${revision.id}/${key}`, heading);
+        }
+      }
       const sentences = producer?.sentences ?? [];
-      add(`year:${branch.id}:${year.year}:${segment.id}:${domain.domain}`, { label: `${year.year}年 · ${domain.title}`, text: domain.text,
+      add(key, { label: `${year.year}年 · ${domain.title}`, text: domain.text,
         domain: domain.domain, scope, direction: domain.verdict.direction, origin: domain.origin, sourceSubjects: domain.sourceSubjects,
-        evidence: baseEvidence(sourceNotes(sentences), [segment.monthCoverageText, report.plainReading!.outlook.scopeText],
-          [`该领域作用：${domain.verdict.label}；取用依据：${domain.verdict.basis === "relationship_signals" ? "独立关系线索" : "本段结构作用"}。`,
-            ...(domain.verdict.backgroundPressure ? ["同时保留较长期的压力背景，不能只读眼前有利作用。"] : [])], ruleApplications(producer?.contentRules, sentences)) }, [], "", domain.personalTextIds);
+        evidence: { ...baseEvidence(sourceNotes(sentences), [segment.monthCoverageText, report.plainReading!.outlook.scopeText],
+          [`该领域作用：${domain.verdict.label}；取用依据：${domain.verdict.basis === "relationship_signals" ? "独立关系线索" : "本段结构作用"}。`, ...(producer?.basis ?? []),
+            ...(domain.verdict.backgroundPressure ? ["同时保留较长期的压力背景，不能只读眼前有利作用。"] : [])], ruleApplications(producer?.contentRules, sentences)),
+          ...(producer?.explanation && domain.origin !== "personal" ? { annualExplanation: producer.explanation,
+            ...(producer.annualWords ? { annualWords: producer.annualWords } : {}) } : {}) } }, [], "", domain.personalTextIds);
     }
     for (const window of segment.monthWindows) for (const member of window.members) for (const topic of member.topics) {
       const key = `month:${branch.id}:${year.year}:${member.periodId}:${topic.domain}`;
       const monthScope: ReadingConclusion["scope"] = { ...scope, level: "month", startInstant: member.startInstant, endExclusiveInstant: member.endExclusiveInstant };
+      monthMembers.set(`${revision.id}/${key}`, { monthId: member.monthId, periodId: member.periodId, title: topic.title,
+        label: member.label, ganZhi: member.ganZhi, yearGanZhi: year.ganZhi, yearSegmentId: segment.id });
       if (topic.origin !== "personal") monthHeadlines.set(`${revision.id}/${key}`, bindReadingMonthHeadline({ key, scope: monthScope, domain: topic.domain,
         title: topic.title, headline: topic.text, sourceSubjects: topic.sourceSubjects, producerVersion: report.plainReading!.outlook.version }));
       add(key, { label: `${member.label} · ${topic.title}`, text: unique([topic.text, topic.summary]).join("\n\n"),
@@ -232,20 +272,33 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
   // assessment's smaller source set. Carry only those actually referenced
   // catalog records; the original rule.sourceIds remain the precise binding.
   const requiredRuleSources = new Set(index.conclusions.flatMap(item => item.evidence.ruleApplications.flatMap(rule => rule.sourceIds)));
-  const supplemental = OUTLOOK_CLASSICAL_SOURCES.filter(source => requiredRuleSources.has(source.id) && !sources.has(source.id));
-  if (supplemental.length) {
+  for (const [catalog, catalogVersion] of [
+    [OUTLOOK_CLASSICAL_SOURCES, OUTLOOK_CLASSICAL_SOURCES_VERSION],
+    [ANNUAL_RELATIONSHIP_TIMING_SOURCES, ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION],
+  ] as const) {
+    const supplemental = catalog.filter(source => requiredRuleSources.has(source.id) && !sources.has(source.id));
+    if (!supplemental.length) continue;
+    for (const source of supplemental) sources.set(source.id, source);
     const addedIds = new Set(supplemental.map(source => source.id));
     index.sources.push(...supplemental.map(({ id, title, url, locator, excerpt, interpretation }) => ({ id, title, url, locator, excerpt, interpretation })));
-    index.sourceSnapshot.sourceVersions = unique([...index.sourceSnapshot.sourceVersions, OUTLOOK_CLASSICAL_SOURCES_VERSION]);
+    index.sourceSnapshot.sourceVersions = unique([...index.sourceSnapshot.sourceVersions, catalogVersion]);
     for (const conclusion of index.conclusions) if (conclusion.evidence.ruleApplications.some(rule => rule.sourceIds.some(id => addedIds.has(id)))) {
-      conclusion.sourceVersions = unique([...conclusion.sourceVersions, OUTLOOK_CLASSICAL_SOURCES_VERSION]);
+      conclusion.sourceVersions = unique([...conclusion.sourceVersions, catalogVersion]);
     }
+  }
+  if (index.conclusions.some(conclusion => conclusion.evidence.annualWords)) {
+    index.sourceSnapshot.wordPillars = natalWordPillars(revision, index.sourceSnapshot.includeHour);
   }
   const validated = validateReadingExplanationIndex(index);
   for (const conclusion of validated.conclusions) {
+    const annualHeading = annualHeadings.get(conclusion.stableId);
+    if (annualHeading) liveAnnualHeadings.set(conclusion, { heading: annualHeading, binding: annualHeadingBinding(conclusion) });
     const headline = monthHeadlines.get(conclusion.stableId);
     if (headline) attachReadingMonthHeadline(conclusion, headline);
+    const member = monthMembers.get(conclusion.stableId);
+    if (member) bindReadingMonthMember(conclusion, member);
   }
+  bindNatalPortrait(validated, revision);
   return validated;
 }
 
@@ -263,6 +316,9 @@ export function validateReadingExplanationIndex(raw: unknown): ReadingExplanatio
   for (const binding of value.citationBindings) if (!ids.has(binding.conclusionId) || !value.sources.some(source => source.id === binding.sourceId)) throw new Error("引文关联没有对应的结论或来源。");
   for (const conclusion of value.conclusions) {
     if (!conclusion.stableId.startsWith(`${value.sourceSnapshot.revisionId}/`)) throw new Error("结论不属于保存修订。");
+    if (conclusion.evidence.annualExplanation !== undefined && (conclusion.scope.level !== "year" || conclusion.origin === "personal"
+      || !["career", "wealth", "relationship"].includes(conclusion.domain))) throw new Error("年度讲解与结论范围不符。");
+    if (!validAnnualWords(value.sourceSnapshot, conclusion)) throw new Error("年度讲解的词与当时的柱位或区间不符。");
     const linked = unique(value.citationBindings.filter(item => item.conclusionId === conclusion.stableId).map(item => item.sourceId)).sort();
     if (!same([...conclusion.evidence.citations].sort(), linked)) throw new Error("引文真实存在也不能支持未关联的结论。");
     if (conclusion.scope.level !== "natal" && (conclusion.scope.year === null || !conclusion.scope.branchId
@@ -456,7 +512,7 @@ export function queryReadingExplanation(index: ReadingExplanationIndex, query: R
   }
   if (topic === "month") {
     if (!query.monthId && !year) return answer("needs_selection", "请选择年份和关键月份，再看该月对应领域的原判断与依据。", []);
-    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份报告有两套结果，请在“先分别查看”中选择一套来阅读月份；选择仅用于查看，不代表确认哪套正确。", []);
+    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份资料有两套可能的月份解读。可以先补充资料，或展开专业查看来比较。", []);
     const selected = index.conclusions.filter(item => item.scope.level === "month" && inBranch(item)
       && (!year || item.scope.year === year) && (!query.monthId || item.stableId === query.monthId || item.stableId.includes(`:${query.monthId}:`)));
     const monthHint = query.question && /(?:^|[^0-9])(?:1[0-2]|[1-9])月/u.test(query.question) && !query.monthId
@@ -466,7 +522,7 @@ export function queryReadingExplanation(index: ReadingExplanationIndex, query: R
   if (topic === "year_comparison") {
     const previousYear = query.comparisonYear ?? detectedYears[1] ?? (!query.topic && year ? year - 1 : undefined);
     if (!year || !previousYear || year === previousYear) return answer("needs_selection", "请选择两个不同年份作对照。", []);
-    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "请在“先分别查看”中选择一套结果，再比较这套结果中的两个年份。", []);
+    if (branchIds.length > 1 && !query.branchId) return answer("needs_selection", "请先补充资料以确定阶段顺序。也可以展开专业查看，在同一假设下比较两个年份。", []);
     const left = index.conclusions.filter(item => item.scope.level === "year" && item.scope.year === previousYear && inBranch(item));
     const right = index.conclusions.filter(item => item.scope.level === "year" && item.scope.year === year && inBranch(item));
     if (!left.length || !right.length) return answer("unavailable", "至少一个年份不在已计算范围内，不能用邻年代替。", []);
@@ -475,7 +531,7 @@ export function queryReadingExplanation(index: ReadingExplanationIndex, query: R
   }
   if (topic === "summary") return answer("answered", "先看格局、喜用和三个生活领域的重点，完整原文与限制可逐项展开。",
     index.conclusions.filter(item => item.scope.level === "natal"), contextualNote);
-  if (year && branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份报告有两套结果，请在“先分别查看”中选择一套来阅读这一年；选择仅用于查看，不代表确认哪套正确。", []);
+  if (year && branchIds.length > 1 && !query.branchId) return answer("needs_selection", "这份资料有两套可能的年度解读。可以先补充资料，或展开专业查看来比较。", []);
   const selected = index.conclusions.filter(item => item.domain === topic && (year ? item.scope.level === "year" && item.scope.year === year && inBranch(item) : item.scope.level === "natal"));
   return answer(selected.length ? "answered" : "unavailable", selected.length ? "以下来自这份报告的同一领域，不借其他领域的有利作用作结论。" : "当前范围没有这一领域的已计算结论。", selected, contextualNote);
 }

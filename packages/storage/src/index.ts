@@ -778,7 +778,8 @@ function validateResearchSubjectPageCursor(
 
 function normalizeResearchSubjectPageOptions(
   options: ListResearchSubjectPageOptions,
-  query?: { terms: readonly string[]; includeArchivedNotes: boolean }
+  query?: { terms: readonly string[]; includeArchivedNotes: boolean },
+  aliasFilter?: string
 ): NormalizedResearchSubjectPageOptions {
   const kind = validateResearchSubjectKind(options.kind);
   const lifecycle = validateResearchSubjectLifecycle(options.lifecycle);
@@ -791,7 +792,8 @@ function normalizeResearchSubjectPageOptions(
     kind,
     lifecycle,
     favoritesOnly,
-    ...(query ? { terms: query.terms, includeArchivedNotes: query.includeArchivedNotes } : {})
+    ...(query ? { terms: query.terms, includeArchivedNotes: query.includeArchivedNotes } :
+      aliasFilter ? { terms: [aliasFilter] } : {})
   });
   return {
     kind,
@@ -4532,9 +4534,10 @@ export class CaseRepository {
    * only after they enter the returned page.
    */
   async listResearchSubjectsPage(
-    options: ListResearchSubjectPageOptions = {}
+    options: ListResearchSubjectPageOptions & { aliasContains?: string } = {}
   ): Promise<ResearchSubjectPage> {
-    const normalized = normalizeResearchSubjectPageOptions(options);
+    const aliasFilter = options.aliasContains?.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
+    const normalized = normalizeResearchSubjectPageOptions(options, undefined, aliasFilter);
     return this.database.transaction(
       "r",
       [this.database.cases, this.database.candidateSets],
@@ -4560,9 +4563,9 @@ export class CaseRepository {
           };
         };
 
-        // Favorite-only pages cannot use an existing index, so retain the
+        // Favorite-only and name-filtered pages cannot use an existing index, so retain the
         // bounded scan fallback instead of materializing every matching row.
-        if (normalized.favoritesOnly) {
+        if (normalized.favoritesOnly || aliasFilter) {
           const retained: PageableResearchSubject[] = [];
           let total = 0;
           const inspect = (
@@ -4571,6 +4574,7 @@ export class CaseRepository {
           ): void => {
             const candidate = assertPageableResearchSubject(rawRecord, kind);
             if (!matchesResearchSubjectOptions(candidate.record, normalized)) return;
+            if (aliasFilter && !candidate.record.alias.normalize("NFKC").toLocaleLowerCase("zh-CN").includes(aliasFilter)) return;
             total += 1;
             if (!isResearchSubjectAfterCursor(candidate, normalized.cursor)) return;
             insertBoundedResearchSubject(retained, candidate, normalized.limit + 1);
@@ -4837,7 +4841,9 @@ export class CaseRepository {
     });
   }
 
-  async addRevision(caseId: string, calculatedInput: CalculatedChart): Promise<CaseBundle> {
+  async addRevision(caseId: string, calculatedInput: CalculatedChart,
+    edit?: { alias: string; expectedAlias: string; expectedLatestRevisionId: string }
+  ): Promise<CaseBundle> {
     const calculated = await verifyCalculatedChartIntegrity(calculatedInput);
     const persist = async (): Promise<CaseBundle> => {
       const caseRecord = await this.database.cases.get(caseId);
@@ -4846,6 +4852,30 @@ export class CaseRepository {
       }
       if (caseRecord.deletedAt !== null) {
         throw new ResearchSubjectLifecycleError("SUBJECT_IN_TRASH", "Restore the case before adding a revision.");
+      }
+      if (edit && (caseRecord.alias !== edit.expectedAlias || caseRecord.latestRevisionId !== edit.expectedLatestRevisionId)) {
+        throw new Error("这份资料刚刚有了变化，请重新打开档案后再修改。");
+      }
+      // Only a reader's explicit profile edit may reuse identical birth data.
+      // Historical replay and research callers still append as before.
+      if (edit) {
+        const latest = await this.database.revisions.get(caseRecord.latestRevisionId);
+        if (latest?.caseId !== caseId || latest.revisionNumber !== caseRecord.revisionCount) {
+          throw new Error("暂时无法核对最近的出生记录，请重新打开档案。");
+        }
+        if (latest.manifest.resultHash === calculated.manifest.resultHash
+          && latest.manifest.ruleProfileDigest === calculated.manifest.ruleProfileDigest
+          && JSON.stringify(latest.input) === JSON.stringify(calculated.input)
+          && JSON.stringify(latest.rulePackBinding) === JSON.stringify(calculated.rulePackBinding)
+          && JSON.stringify(latest.luckCycleRuleSnapshot) === JSON.stringify(calculated.luckCycleRuleSnapshot)) {
+          const records = await this.database.revisions.where("caseId").equals(caseId).sortBy("revisionNumber");
+          const revisions = await Dexie.waitFor(Promise.all(records.map(record => verifyRevisionRecordIntegrity(record))));
+          const updated = caseRecordSchema.parse(edit.alias === caseRecord.alias ? caseRecord : {
+            ...caseRecord, alias: edit.alias, updatedAt: new Date().toISOString()
+          });
+          if (edit.alias !== caseRecord.alias) await this.database.cases.put(updated);
+          return { caseRecord: updated, revisions };
+        }
       }
       const revisionId = crypto.randomUUID();
       const now = new Date().toISOString();
@@ -4865,6 +4895,7 @@ export class CaseRepository {
       });
       const updatedCase = caseRecordSchema.parse({
         ...caseRecord,
+        ...(edit ? { alias: edit.alias } : {}),
         updatedAt: now,
         latestRevisionId: revisionId,
         revisionCount: revision.revisionNumber
@@ -7015,7 +7046,10 @@ export class ResearchRepository {
     }
   }
 
-  async createResearchNote(input: CreateResearchNoteInput): Promise<ResearchNoteRecord> {
+  async createResearchNote(
+    input: CreateResearchNoteInput,
+    stillCurrent?: (notes: readonly ResearchNoteRecord[], createdAt: string) => boolean
+  ): Promise<ResearchNoteRecord> {
     const timestamp = this.now();
     const record = researchNoteRecordSchema.parse({
       schemaVersion: SCHEMA_VERSION,
@@ -7033,6 +7067,14 @@ export class ResearchRepository {
     });
     await this.database.transaction("rw", this.database.cases, this.database.revisions, this.database.candidateSets, this.database.researchNotes, async () => {
       await this.assertAnchor(record.caseId, record.anchor);
+      // Compare the exact inputs to a prepared append inside the same IndexedDB
+      // write transaction. The predicate is synchronous (no crypto or network).
+      if (stillCurrent) {
+        const notes = await this.listResearchNotesByCase(record.caseId, { includeArchived: true });
+        if (stillCurrent(notes, record.createdAt) !== true) {
+          throw new ResearchRepositoryError("EDIT_VERSION_CONFLICT", "原记录已变化，本次未写入。");
+        }
+      }
       await this.database.researchNotes.add(record);
     });
     return record;

@@ -1,6 +1,9 @@
 import type { BaziPreliminaryAssessment } from "../../../../packages/bazi-interpretation/src/preliminary-assessment";
 import type { BriefReadingReport, BriefReadingYearDomain, BriefReadingPersonalText } from "./brief-reading-report";
 import type { LocalAnnualOutlook } from "./local-annual-outlook";
+import { annualReadingBasis } from "./annual-reading-basis";
+import { explainAnnualReading } from "./annual-reading-explanation";
+import type { AnnualWords } from "./annual-word-evidence";
 import type { LocalReadingSnapshotExtras } from "./local-reading-record";
 import { createOutlookRescueVerifier, type OutlookEffect } from "./local-outlook-judgment";
 import type { KeyMonthEventTendency } from "./key-month-event-tendencies";
@@ -15,6 +18,10 @@ import { buildLocalReadingAgeContext, type LocalReadingAgeContext } from "./loca
 import { readingContextDraftSchema, READING_CONTEXT_FORMAT, type ReadingContextWork, type ReadingContextRelationship } from "./local-reading-context";
 import { CONTEXTUAL_READING_VERSION } from "./local-contextual-reading";
 import { createAnnualRelationshipTimingBuilder } from "./annual-relationship-timing";
+import { attachAnnualMoneyHeading, insufficientMoney, readAnnualMoneyHeading } from "./annual-money-display";
+import { attachAnnualRelationshipHeading, readAnnualRelationshipHeading } from "./annual-relationship-display";
+import { annualWorkHeading } from "./annual-work-display";
+import { peachComparison } from "./period-peach";
 import { CONDITIONAL_CONTENT_RULES_VERSION, type ConditionalContentAssessment } from "./conditional-content-rules";
 
 export const PLAIN_TEN_YEAR_READING_VERSION = "hakimi.plain-ten-year-reading/0.4.1" as const;
@@ -46,7 +53,7 @@ export interface PlainTenYearSegment {
   id: string; branchId: string; startInstant: string; endExclusiveInstant: string; ageLabel: string;
   headline: string; judgmentText: string; origin: "calculated" | "contextual" | "personal";
   domains: BriefReadingYearDomain[]; events: PlainTenYearEvent[]; monthWindows: PlainTenYearMonthWindow[];
-  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment}[];mechanisms:ConcreteLifeSentence[];
+  domainEvidence:{domain:"career"|"wealth"|"relationship";sentences:ConcreteLifeSentence[];contentRules?:ConditionalContentAssessment;basis?:string[];explanation?:string;annualWords?:AnnualWords}[];mechanisms:ConcreteLifeSentence[];
   monthCoverageText: string; sourceSubjects: string[]; personalTextIds: string[];
 }
 export interface PlainTenYearReading {
@@ -118,7 +125,19 @@ function windowTopics(window: PlainTenYearMonthWindow): string {
     return [topic?`${label}：${topic.shortText??topic.text}。`:"",opportunity?`${label}机会：${opportunity.shortText??opportunity.text}。`:"",caution?`${label}阻力：${caution.shortText??caution.text}。`:""].filter(Boolean);
   });
   const notes=window.eventNotes.map(note=>`${title(["romance","commitment","separation"].includes(note.category)?"relationship":["money_inflow","money_loss"].includes(note.category)?"wealth":"career")}：${note.text}`);
-  return [...prose,...notes,...unique(window.members.map(member=>member.directionNote).filter(Boolean)),...unique(window.members.map(member=>member.annualContrast).filter(Boolean)),...adopted].filter(Boolean).join(" ");
+  return [...prose,...unique(notes),...unique(window.members.map(member=>member.directionNote).filter(Boolean)),...unique(window.members.map(member=>member.annualContrast).filter(Boolean)),...adopted].filter(Boolean).join(" ");
+}
+
+// A selected month may support several relationship categories. Print the
+// month's joint reading once, keeping every original event and source link.
+function monthEventText(event: KeyMonthEventTendency, windows: PlainTenYearMonthWindow[]) {
+  if (event.domain !== "relationship" || event.origin === "personal") return concreteEventText(event);
+  const member = windows.find(window => window.periodIds.includes(event.scope.segmentId))
+    ?.members.find(part => part.periodId === event.scope.segmentId);
+  const topic = member?.topics.find(item => item.domain === "relationship");
+  if (!topic || topic.origin === "personal" || !topic.sentences.some(sentence =>
+    sentence.sources.some(source => source.kind === "event" && source.id === event.id))) return "";
+  return topic.text + topic.summary;
 }
 
 function concreteEventText(event:Pick<KeyMonthEventTendency,"category"|"origin"|"text"|"level"|"direction"|"workState"|"relationshipState"|"counterEvidenceIds">):string {
@@ -227,6 +246,7 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
   const personalMessage = (ids: readonly string[]) => `已采用个人修订，按个人原文阅读（${ids.map(id => personalTexts.find(text => text.id === id)?.title ?? fail("个人原文引用失配。")).join("、")}）。`;
   const gaps: string[] = [...report.coverage.gaps];
   const scopeNotes=new Set<string>();
+  const peachTargets = peachComparison(revision)?.targets ?? [];
   const branches: PlainTenYearReading["branches"] = [];
   for (const yearRow of report.years) {
     const year = annual!.years.find(item => item.year === yearRow.year)!;
@@ -266,8 +286,21 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
           else {
             const prose = buildConcretePeriodProse({judgment:actual.judgment,domain:domain.domain,age,work,verdict:domain.verdict,task:extras.comprehensive?.patternDiagnosis?.wealthResourceTask,lifeSignals});
             domain.headline=prose.headline;domain.text=prose.text;
+            if (domain.domain === "relationship" && prose.contentRules) {
+              attachAnnualRelationshipHeading(domain, year, lifeSignals.relationshipTiming, lifeSignals.events, prose.contentRules);
+            }
             annualFacts.push(...prose.facts);
-            domainEvidence.push({domain:domain.domain,sentences:prose.sentences??[],contentRules:prose.contentRules});
+            const sentences = prose.sentences ?? [];
+            const input = { day: revision.facts.pillars.day, timing: lifeSignals.relationshipTiming, verdict: domain.verdict, work,
+              judgment: actual.judgment, events: lifeSignals.events, rescues: rescueTrace, domain: domain.domain, sentences };
+            const explanation = explainAnnualReading(input, revision, age.stage, extras.comprehensive?.relationshipFoundation);
+            if (prose.annualMoneyHeading) {
+              const heading = prose.annualMoneyHeading === insufficientMoney && explanation && "moneyQuestion" in explanation
+                && typeof explanation.moneyQuestion === "string" ? explanation.moneyQuestion : prose.annualMoneyHeading;
+              attachAnnualMoneyHeading(domain, { year: year.year, branchId: row.branchId, startInstant: row.startInstant, endExclusiveInstant: row.endExclusiveInstant }, heading);
+            }
+            domainEvidence.push({ domain: domain.domain, sentences, contentRules: prose.contentRules, basis: annualReadingBasis(input),
+              explanation: explanation?.text, ...(explanation?.words ? { annualWords: explanation.words } : {}) });
           }
           domain.showInBrief=true;
         }
@@ -293,7 +326,11 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
             const monthRelationship=monthAge.stage === "adult"&&contextDraft&&contextDraft.fromYear<=year.year&&year.year<=contextDraft.toYear?contextDraft.relationship:undefined;
             const monthTitles=periodTitles(monthAge,monthWork,monthRelationship);
             const prose=buildConcretePeriodProse({judgment:original.judgment,domain:domain.id,age:monthAge,work:monthWork,task:extras.comprehensive?.patternDiagnosis?.wealthResourceTask,
-              lifeSignals:{events:period.events,monthlyEvidence:prepared!.reading.evidence,horizon:"month"}});
+              lifeSignals:{events:period.events,monthlyEvidence:prepared!.reading.evidence,horizon:"month",
+                monthChart: domain.id === "relationship" && !ids.length ? {
+                  month: month.ganZhi, monthGod: month.stemTenGod, day: revision.facts.pillars.day.ganZhi,
+                  peach: peachTargets.includes(month.ganZhi[1]!), year: lifeSignals.relationshipTiming
+                } : undefined}});
             return { domain: domain.id, title: monthTitles[domain.id], text: ids.length ? personalMessage(ids) : prose.headline,
               summary: ids.length ? personalMessage(ids) : prose.text,
               origin: ids.length ? "personal" : prepared!.reading.contextRef ? "contextual" : "calculated", sourceSubjects, personalTextIds: ids,
@@ -345,11 +382,11 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
             const period = monthBranch?.periods.find(item => item.id === selection.scope.segmentId) ?? fail("关键月份引用了另一分支。");
             const adoptedIds = personalFor(selection.sourceSubjects);
             return { label: `${period.monthLabel}（${range(selection.scope.startInstant, selection.scope.endExclusiveInstant)}）`,
-              text: adoptedIds.length ? personalMessage(adoptedIds) : concreteEventText(selection),
+              text: adoptedIds.length ? personalMessage(adoptedIds) : monthEventText(selection,monthWindows),
               levelLabel: adoptedIds.length ? "已采用个人修订" : selection.levelLabel,
               origin: adoptedIds.length ? "personal" as const : selection.origin, sourceSubjects: [...selection.sourceSubjects], personalTextIds: adoptedIds,
               original: structuredClone(selection) };
-          });
+          }).filter(month => month.text.length > 0);
           events.push({ id: event.id, category: event.category, title: ids.length ? event.original.label : event.headline,
             levelLabel: ids.length ? "已采用个人修订" : event.levelLabel, text: ids.length ? personalMessage(ids) : concreteEventText({...event.original,origin:event.origin}),
             showInMain:ids.length>0||!domainEvidence.some(domain=>domain.sentences.some(sentence=>sentence.sources.some(source=>source.kind === "event"&&source.id===event.original.id))),
@@ -378,7 +415,9 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
             const window=monthWindows.find(item=>item.periodIds.includes(candidate.scope.segmentId))??fail("独立月事件缺少同段窗口。");
             if(window.members.some(member=>member.recurringEventIds.includes(candidate.id)))continue;
             const ids=personalFor(candidate.sourceSubjects),hasScene=window.members.flatMap(member=>member.topics.flatMap(topic=>topic.facts)).some(fact=>fact.eventId===candidate.id);
-            if(ids.length||!hasScene)window.eventNotes.push({id:candidate.id,category,text:ids.length?personalMessage(ids):`本月单独出现的${candidate.title}线索：${concreteEventText(candidate)}`,
+            const words = ids.length ? personalMessage(ids) : monthEventText(candidate,monthWindows);
+            if (!words) continue;
+            if(ids.length||!hasScene)window.eventNotes.push({id:candidate.id,category,text:ids.length||candidate.domain==="relationship"?words:`本月单独出现的${candidate.title}线索：${words}`,
               sourceSubjects:[...candidate.sourceSubjects],personalTextIds:ids});
             window.featured=true;window.selectionReasons.push(`独立月触发：${category}/${candidate.level}`);
           }
@@ -421,13 +460,31 @@ export function buildPlainTenYearReading(input: BuildPlainTenYearReadingInput): 
     if (branches.length > 1) out.push(`### ${branch.label}`);
     for (const year of branch.years) {
       out.push(`### ${year.year}年${year.ganZhi ? ` · ${year.ganZhi}` : ""}`);
+      const previous = new Map<string, string>();
       for (const segment of year.segments) {
         out.push(`#### ${range(segment.startInstant, segment.endExclusiveInstant)}`, segment.ageLabel, segment.judgmentText);
+        const explainedEvents = new Set<string>();
         for (const domain of segment.domains) {
+          const source = segment.domainEvidence.find(entry => entry.domain === domain.domain);
+          const scope = { ...segment, year: year.year };
+          const heading = annualWorkHeading(domain, source?.annualWords) ?? readAnnualRelationshipHeading(domain, scope) ?? readAnnualMoneyHeading(domain, scope);
+          if (domain.origin !== "personal" && heading && source?.explanation) {
+            // Keep the original event records and both intervals. In the reader
+            // copy only, do not repeat the same paragraph at a luck change.
+            const wording = heading + "\n" + source.explanation;
+            const label = domain.title === "财运" ? "收入" : domain.title === "事业" ? "工作" : domain.title;
+            if (previous.get(domain.domain) === wording) out.push(`**${label}**　和上一段一样。`);
+            else out.push(`**${label}**`, heading, source.explanation);
+            previous.set(domain.domain, wording);
+            for (const sentence of source.sentences) for (const ref of sentence.sources) if (ref.kind === "event") explainedEvents.add(ref.id);
+            continue;
+          }
+          previous.delete(domain.domain);
           const title = domain.headline.startsWith(domain.title) ? domain.headline : `${domain.title}：${domain.headline}`;
-          out.push(`**${title}**`, domain.text);
+          const explanation = source?.explanation;
+          out.push(`**${title}**`, ...(explanation && explanation !== domain.text ? [explanation] : []), domain.text);
         }
-        for (const event of segment.events.filter(event=>event.showInMain&&(!event.months.length||event.origin === "personal"))) out.push(`- ${event.title} · ${event.levelLabel}：${event.text}`);
+        for (const event of segment.events.filter(event=>event.showInMain&&(event.origin === "personal" || !event.months.length && !explainedEvents.has(event.id)))) out.push(`- ${event.title} · ${event.levelLabel}：${event.text}`);
         out.push("**这一年的月份节奏**", segment.monthCoverageText);
         for (const window of segment.monthWindows.filter(window=>window.featured)) out.push(`- ${range(window.startInstant, window.endExclusiveInstant)}：${window.label}。`, window.text);
       }

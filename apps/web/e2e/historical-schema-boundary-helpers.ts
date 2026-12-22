@@ -33,7 +33,7 @@ export function defineHistoricalSchemaBoundaryTests(
   // The shared full-backup helper belongs to the frozen same-schema harness.
   // This scenario uses absolute navigation without changing that harness identity.
   async function seedHistoricalRulePack(page: Page): Promise<void> {
-    await page.goto(`${server.origin}/settings`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${server.origin}/settings/diagnostics`, { waitUntil: "domcontentloaded" });
     await waitForAppReady(page);
     await expect(page.getByRole("heading", { name: "规则包仓库与激活" })).toBeVisible();
     const canonicalJson = await serializeRulePackEnvelope(

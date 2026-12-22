@@ -1,0 +1,12 @@
+.classical-cases { max-width: 41rem; }
+.classical-cases h4 { margin: 6px 0 0; font: 600 1.15rem/1.6 var(--reading-serif); color: var(--reading-ink); }
+.classical-cases table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.classical-cases :is(td, th) { padding: .4em .25em; border-bottom: 1px solid var(--reading-line); text-align: left; }
+.classical-cases thead th { font-size: .9rem; color: var(--reading-muted); }
+.classical-cases tbody th { font-weight: 500; }
+.classical-cases__same td { font-weight: 600; color: var(--reading-jade, #216b61); }
+.classical-cases .classical-cases__source, .classical-cases .classical-cases__limit { margin: 4px 0; color: var(--reading-muted); font-size: .93rem; }
+.classical-cases a { color: var(--reading-jade, #216b61); text-underline-offset: 3px; }
+.classical-cases details { border-top: 1px solid var(--reading-line); margin-top: 10px; }
+.classical-cases summary { min-height: 44px; padding-block: 9px; color: var(--reading-jade, #216b61); cursor: pointer; }
+.classical-cases .classical-cases__limit { margin-top: 12px; }

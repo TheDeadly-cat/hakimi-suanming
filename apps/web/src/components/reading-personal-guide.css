@@ -1,0 +1,52 @@
+.reading-personal-guide {
+  color: var(--ink-750);
+  font: 400 .95rem/1.7 var(--font-body, sans-serif);
+  overflow-wrap: anywhere;
+}
+.reading-personal-guide dl, .reading-personal-guide dd { margin: 0; }
+.reading-personal-guide dl > div + div { margin-top: .65rem; }
+.reading-personal-guide dt {
+  color: var(--jade-750);
+  font-weight: 600;
+}
+.reading-personal-guide dl > div:last-child dt { color: #8b4d2d; }
+.reading-personal-guide summary, .reading-guide-saved > summary {
+  width: fit-content;
+  color: var(--jade-750);
+  font-size: .92rem;
+  padding-block: .4rem;
+  cursor: pointer;
+}
+.reading-personal-guide ul { margin: 0; padding-left: 1.2em; }
+.reading-guide-saved > p { color: var(--ink-650); font-size: .9rem; }
+:is(.reading-guide-saved, article) > .reading-personal-guide {
+  margin-block: .8rem;
+  padding: .9rem 1.15rem .6rem;
+  border-inline-start: 3px solid var(--jade-700);
+  background: #edf5f1;
+}
+@media screen and (min-width: 800px) {
+  :is(.reading-guide-saved, article) > .reading-personal-guide dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(12.5rem, 100%), 1fr));
+    gap: 1.1rem;
+  }
+  :is(.reading-guide-saved, article) > .reading-personal-guide dl > div { margin: 0; }
+}
+@media print {
+  .reading-guide-saved, .reading-personal-guide { display: none; }
+}
+.reading-annual-support > .reading-year-difference {
+  color: var(--jade-750);
+  font-size: .93rem;
+  line-height: 1.65;
+  margin: .18rem 0 .4rem;
+  padding-inline-start: .65rem;
+  border-inline-start: 2px solid var(--reading-line);
+  overflow-wrap: anywhere;
+}
+.year-desk-topics { flex-wrap: wrap; }
+.year-desk-topics > button { overflow-wrap: anywhere; }
+.year-birth-habit { margin-block: .2rem; color: var(--ink-750); font-size: .92rem; }
+.year-birth-habit summary { width: fit-content; color: var(--jade-750); cursor: pointer; }
+.year-birth-habit p { margin: .25rem 0; line-height: 1.65; }

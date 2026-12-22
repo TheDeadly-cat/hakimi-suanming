@@ -1,17 +1,18 @@
+import { personalPageTitles } from "../lib/personal-page-titles";
 import {
   BookOpenText,
   CircleHelp,
   Columns3,
   Database,
-  FileText,
   HardDrive,
   LayoutDashboard,
   Plus,
   Settings,
   WifiOff
 } from "lucide-react";
-import { memo, type ReactNode, useEffect, useMemo, useRef } from "react";
-import { CANDIDATE_SET_ROUTE, CASE_PROFILE_ROUTE, CASE_REVISE_ROUTE, CASE_REVISION_ROUTE } from "../lib/app-route-patterns";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ReadingSectionLinks, ReadingSiteContext, type ReadingDestination } from "./reading-site-navigation";
+import { CANDIDATE_SET_ROUTE, CASE_PROFILE_ROUTE, CASE_REVISE_ROUTE, CASE_REVISION_ROUTE, isCandidateReading } from "../lib/app-route-patterns";
 import { CURRENT_RELEASE_ENGINEERING_IDENTITY } from "../lib/current-release";
 import { useLocalAppSettings } from "../lib/local-app-settings";
 import { AppLink } from "../lib/router";
@@ -19,9 +20,9 @@ import { useOnlineStatus } from "../lib/use-online-status";
 import { PwaInstallBanner } from "./pwa-install-banner";
 import { AppFeedbackDetails } from "./app-feedback-details";
 import { parseChartRoute } from "../lib/transit-route";
-import readingMountainsUrl from "../assets/reading-mountains-v1.png";
 import "./app-shell-polish.css";
 import "./app-shell-reading.css";
+import "./reading-landscape.css";
 import "./app-shell-mobile-navigation.css";
 
 type NavItem = {
@@ -120,7 +121,7 @@ const mobileNavItems: NavItem[] = [
     ...navItems[0]!,
     label: "首页",
     shortLabel: "首页",
-    match: (pathname) => pathname === "/" || pathname === "/new"
+    match: (pathname) => pathname === "/" || pathname === "/new" || pathname === "/example"
   },
   {
     ...navItems[1]!,
@@ -135,7 +136,7 @@ const mobileNavItems: NavItem[] = [
     label: "我的",
     shortLabel: "我的",
     icon: Settings,
-    match: (pathname) => isSettingsPath(pathname) || pathname === "/help"
+    match: (pathname) => isSettingsPath(pathname) || pathname === "/help" || pathname === "/help/reference"
   }
 ];
 
@@ -146,14 +147,15 @@ type RouteContext = {
 
 function routeContextForLocation(pathname: string, search: string): RouteContext {
   const view = new URLSearchParams(search).get("view");
-  if (pathname === "/") return { group: "研究工作流", label: "工作台" };
-  if (pathname === "/new") return { group: "排盘工作流", label: "新建排盘" };
+  if (pathname === "/") return { group: "首页", label: "我的命盘" };
+  if (pathname === "/new") return { group: "首页", label: "填写出生资料" };
+  if (pathname === "/example") return { group: "首页", label: "示例解读" };
   if (pathname === "/cases/research") return { group: "案例工作流", label: "专业研究检索" };
   if (pathname === "/cases") return { group: "案例工作流", label: "案例库" };
   if (CASE_PROFILE_ROUTE.test(pathname)) return { group: "个人档案", label: "资料与保存报告" };
   if (pathname === "/reports") return { group: "命盘解读", label: "我的报告" };
-  if (CANDIDATE_SET_ROUTE.test(pathname)) return { group: "案例工作流", label: "未知时辰候选组" };
-  if (CASE_REVISE_ROUTE.test(pathname)) return { group: "案例工作流", label: "由历史修订派生新版" };
+  if (CANDIDATE_SET_ROUTE.test(pathname)) return isCandidateReading(search) ? { group: "档案", label: "出生时段资料" } : { group: "案例工作流", label: "未知时辰候选组" };
+  if (CASE_REVISE_ROUTE.test(pathname)) return { group: "案例工作流", label: "修改出生资料" };
   if (CASE_REVISION_ROUTE.test(pathname)) {
     if (parseChartRoute(search).view === "reading") return { group: "命盘解读", label: "本盘判断" };
     if (view === "overview") return { group: "案例工作流", label: "命盘概览" };
@@ -169,18 +171,28 @@ function routeContextForLocation(pathname: string, search: string): RouteContext
     if (view === "coverage") return { group: "知识工作流", label: "依据覆盖审计" };
     return { group: "知识工作流", label: "个人典籍与引用" };
   }
-  if (pathname === "/help") return { group: "支持", label: "帮助与安全边界" };
+  if (personalPageTitles[pathname]) return { group: "个人", label: personalPageTitles[pathname]! };
+  if (pathname === "/help/reference") return { group: "支持", label: "帮助与安全边界" };
   if (pathname === "/settings/data") return { group: "支持", label: "数据管理与完整备份" };
   if (pathname === "/settings/calendar-divergence-audit") return { group: "支持", label: "连续历法差异审计" };
   if (pathname === "/settings/transit-review-inbox") return { group: "支持", label: "未核验审核收件箱" };
-  if (pathname === "/settings") return { group: "支持", label: "设置与诊断" };
+  if (pathname === "/settings/diagnostics") return { group: "支持", label: "设置与诊断" };
   return { group: "路径恢复", label: "页面未找到" };
+}
+
+function ReadingMark() {
+  return <svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+    <path fill="#20605d" d="M20 1a19 19 0 0 1 18 25L27 14l-5 6-7-9L2 25A19 19 0 0 1 20 1Z"/>
+    <circle cx="24" cy="10" r="3.6" fill="#fff9e8"/>
+    <path fill="#20605d" d="M2 28 15 15l12 15-12-8-9 11ZM24 22l3-4 10 10-3 5Z"/>
+    <path fill="#a54835" d="M8 34q13-6 24 0-13 10-24 0Z"/>
+  </svg>;
 }
 
 function Brand({ reading = false }: { reading?: boolean }) {
   return (
     <AppLink href="/" className="brand" aria-label={reading ? "哈基米八字首页" : "哈基米八字研究台首页"}>
-      <img src="/brand-mark.svg" alt="" width="40" height="40" />
+      {reading ? <ReadingMark /> : <img src="/brand-mark.svg" alt="" width="40" height="40" />}
       <span>
         <strong>哈基米</strong>
         <small>{reading ? "八字" : "八字研究台"}</small>
@@ -189,27 +201,26 @@ function Brand({ reading = false }: { reading?: boolean }) {
   );
 }
 
-function ReadingSidebar({ pathname }: { pathname: string }) {
-  const chartPath = CASE_REVISION_ROUTE.test(pathname);
-  return <aside className="reading-sidebar" aria-label="命盘侧栏">
-    <AppLink href="/" className="brand" aria-label="哈基米八字首页">
-      <img src="/brand-mark.svg" alt="" width="44" height="44" /><span><strong>哈基米</strong><small>八字</small></span>
-    </AppLink>
-    <nav aria-label="主导航">
-      <AppLink href="/new" className={pathname === "/new" ? "is-active" : undefined} aria-current={pathname === "/new" ? "page" : undefined}><Plus aria-hidden="true" />新建排盘</AppLink>
-      <AppLink href="/cases" className={chartPath || pathname === "/cases" ? "is-active" : undefined} aria-current={pathname === "/cases" ? "page" : undefined}><Database aria-hidden="true" />我的命盘</AppLink>
-      <AppLink href="/reports" className={pathname === "/reports" ? "is-active" : undefined} aria-current={pathname === "/reports" ? "page" : undefined}><FileText aria-hidden="true" />我的报告</AppLink>
-    </nav>
-    <div className="reading-sidebar-bottom"><img src={readingMountainsUrl} alt="" aria-hidden="true" />
-      <p>知命而行<br />自在生活</p>
-      <AppLink href="/settings"><Settings aria-hidden="true" />设置</AppLink>
+function ReadingHeader({ pathname, readingHref, person }: { pathname: string; readingHref?: string; person?: string }) {
+  return <header className="reading-site-header" aria-label="哈基米八字">
+    <div className="reading-site-header__inner">
+      <AppLink href="/" className="reading-site-brand" aria-label="哈基米八字首页">
+        <ReadingMark /><span>哈基米八字</span>
+      </AppLink>
+      {person && <span className="reading-site-person" title={person}>{person}</span>}
+      <nav aria-label="主导航">
+        <AppLink href="/" aria-current={pathname === "/" ? "page" : undefined}>首页</AppLink>
+        {readingHref ? <ReadingSectionLinks key={readingHref} href={readingHref} here={CASE_REVISION_ROUTE.test(pathname)} />
+          : <AppLink href="/new" aria-current={pathname === "/new" ? "page" : undefined}>填出生资料</AppLink>}
+        <AppLink href="/reports" aria-current={pathname === "/reports" ? "page" : undefined}>我的报告</AppLink>
+      </nav>
     </div>
-  </aside>;
+  </header>;
 }
 
 function DesktopSidebar({ pathname, context }: { pathname: string; context: RouteContext }) {
   const settingsActive = isSettingsPath(pathname);
-  const helpActive = pathname === "/help";
+  const helpActive = pathname === "/help/reference";
   return (
     <aside className="desktop-sidebar" aria-label="研究台侧栏">
       <Brand />
@@ -255,7 +266,7 @@ function DesktopSidebar({ pathname, context }: { pathname: string; context: Rout
           <strong>未自动云同步</strong>
         </div>
         <AppLink
-          href="/help"
+          href="/help/reference"
           className={`nav-item ${helpActive ? "is-active" : ""}`}
           aria-label="帮助与安全边界"
           aria-current={helpActive ? "page" : undefined}
@@ -265,7 +276,7 @@ function DesktopSidebar({ pathname, context }: { pathname: string; context: Rout
           <span>帮助与安全边界</span>
         </AppLink>
         <AppLink
-          href="/settings"
+          href="/settings/diagnostics"
           className={`nav-item ${settingsActive ? "is-active" : ""}`}
           aria-label="设置与诊断"
           aria-current={settingsActive ? "page" : undefined}
@@ -281,7 +292,7 @@ function DesktopSidebar({ pathname, context }: { pathname: string; context: Rout
 
 function MobileTopBar({ pathname, context, readingMode = false }: { pathname: string; context: RouteContext; readingMode?: boolean }) {
   const settingsActive = isSettingsPath(pathname);
-  const helpActive = pathname === "/help";
+  const helpActive = pathname === (readingMode ? "/help" : "/help/reference");
   return (
     <header className="mobile-topbar">
       <Brand reading={readingMode} />
@@ -291,17 +302,17 @@ function MobileTopBar({ pathname, context, readingMode = false }: { pathname: st
       </div>
       <div className="mobile-topbar-actions">
         <AppLink
-          href="/help"
+          href={readingMode ? "/help" : "/help/reference"}
           className={`icon-button ${helpActive ? "is-active" : ""}`}
-          aria-label="帮助与安全边界"
+          aria-label={readingMode ? "使用帮助" : "帮助与安全边界"}
           aria-current={helpActive ? "page" : undefined}
         >
           <CircleHelp aria-hidden="true" />
         </AppLink>
         <AppLink
-          href="/settings"
+          href={readingMode ? "/settings" : "/settings/diagnostics"}
           className={`icon-button ${settingsActive ? "is-active" : ""}`}
-          aria-label="设置与诊断"
+          aria-label={readingMode ? "个人设置" : "设置与诊断"}
           aria-current={settingsActive ? "page" : undefined}
         >
           <Settings aria-hidden="true" />
@@ -388,7 +399,7 @@ function ResearchPreviewBoundary() {
         本地研究预览
       </span>
       <p>这里仅展示登记的工程身份与证据标识；本页不校验当前源码或构建是否仍与证据包一致，也不代表专家真值或公开发布授权。</p>
-      <AppLink href="/help" className="preview-banner__link">了解边界</AppLink>
+      <AppLink href="/help/reference" className="preview-banner__link">了解边界</AppLink>
       <details className="preview-banner__details">
         <summary>
           <span>登记工程身份</span>
@@ -429,12 +440,16 @@ type AppShellProps = {
 };
 
 export function AppShell({ pathname, search = "", children, onPreloadRoute }: AppShellProps) {
+  const [reading, register] = useState<ReadingDestination | null>(null);
+  const readingSite = useMemo(() => ({ pathname, search, register }), [pathname, search]);
+  const readingHref = reading?.owner === pathname + search ? reading.href : undefined;
   const releaseIdentity = CURRENT_RELEASE_ENGINEERING_IDENTITY;
   const online = useOnlineStatus();
   const { settings } = useLocalAppSettings();
   const routeContext = useMemo(() => routeContextForLocation(pathname, search), [pathname, search]);
-  const readingMode = pathname === "/" || pathname === "/new" || pathname === "/cases" || pathname === "/reports"
+  const readingMode = routeContext.group === "路径恢复" || Boolean(personalPageTitles[pathname]) || pathname === "/" || pathname === "/new" || pathname === "/example" || pathname === "/cases" || pathname === "/reports"
     || CASE_PROFILE_ROUTE.test(pathname)
+    || (CANDIDATE_SET_ROUTE.test(pathname) && isCandidateReading(search))
     || (pathname === "/knowledge" && (!search || search === "?"))
     || CASE_REVISE_ROUTE.test(pathname)
     || (CASE_REVISION_ROUTE.test(pathname) && parseChartRoute(search).view === "reading");
@@ -527,7 +542,7 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {online ? "浏览器报告当前在线。" : "浏览器报告当前离线；部分联网功能不可用。"}
       </span>
-      {readingMode ? <ReadingSidebar pathname={pathname} /> : <MemoizedDesktopSidebar pathname={pathname} context={routeContext} />}
+      {readingMode ? <ReadingHeader pathname={pathname} readingHref={readingHref} person={readingHref ? reading?.person : undefined} /> : <MemoizedDesktopSidebar pathname={pathname} context={routeContext} />}
       <MemoizedMobileTopBar pathname={pathname} context={routeContext} readingMode={readingMode} />
       <div className="app-column">
         {!online ? (
@@ -540,16 +555,22 @@ export function AppShell({ pathname, search = "", children, onPreloadRoute }: Ap
           </div>
         ) : null}
         {readingMode ? null : <><PwaInstallBanner /><MemoizedResearchPreviewBoundary /><MemoizedCompactRouteContext context={routeContext} /></>}
-        {pathname === "/cases" || pathname === "/reports" ? (
+        {pathname === "/cases" ? (
           <nav className="archive-section-nav" aria-label="档案内容">
-            <AppLink href="/cases" aria-current={pathname === "/cases" ? "page" : undefined}>命盘资料</AppLink>
-            <AppLink href="/reports" aria-current={pathname === "/reports" ? "page" : undefined}>已保存报告</AppLink>
+            <AppLink href="/cases" aria-current="page">命盘资料</AppLink>
+            <AppLink href="/reports">已保存报告</AppLink>
           </nav>
         ) : null}
         <main ref={mainRef} className="app-main" id="main-content" tabIndex={-1} aria-label={`${routeContext.label}主要内容`}>
-          {children}
+          <ReadingSiteContext.Provider value={readingMode ? readingSite : null}>{children}</ReadingSiteContext.Provider>
         </main>
-        <AppFeedbackDetails pathname={pathname} search={search} />
+        {readingMode ? <footer className="reading-site-footer">
+          <nav aria-label="其他页面">
+            <AppLink href="/knowledge" aria-current={pathname === "/knowledge" ? "page" : undefined}>学习</AppLink>
+            <AppLink href="/settings" aria-current={pathname === "/settings" ? "page" : undefined}>我的</AppLink>
+          </nav>
+          <AppFeedbackDetails pathname={pathname} search={search} />
+        </footer> : <AppFeedbackDetails pathname={pathname} search={search} />}
       </div>
       <MemoizedMobileBottomNav pathname={pathname} />
     </div>

@@ -23,7 +23,8 @@ import { buildAnnualMonthStory } from "./local-annual-month-story";
 import { buildLocalReadingSnapshot, type LocalReadingSnapshotExtras } from "./local-reading-record";
 // Existing full-detail assertions remain intact against the same complete
 // renderer. brief-reading-report.test separately verifies the public wrapper.
-import { buildDetailedReadingReport as buildLocalReadingReport, groupEditionConditions, LOCAL_READING_EDITION_VERSION } from "./local-reading-edition";
+import { buildDetailedReadingReport as buildLocalReadingReport, buildLocalReadingReport as buildCompleteReport, groupEditionConditions, LOCAL_READING_EDITION_VERSION } from "./local-reading-edition";
+import { periodPeachSource, readPeriodPeach } from "./period-peach";
 import { buildLocalPersonalReading } from "./local-personal-reading";
 import { buildStructuredReadingFeedback, buildReadingFeedbackReview, readingFeedbackSource, type ReadingFeedbackChoice } from "./local-reading-feedback";
 import { monthlyDomainFeedbackText } from "./local-monthly-domain-record";
@@ -67,6 +68,26 @@ async function adopted(f:Fixture,choices:ReadingFeedbackChoice[],texts:string[])
 }
 
 describe("same-source complete reading edition",()=>{
+  it("keeps the peach lookup with each matching relationship period across the December handover", async () => {
+    const data = await fixture("male", { date: "1995-08-18", time: "08:26" });
+    const report = buildCompleteReport(data.assessment, data.annual, data.extras);
+    const snow = report.reading.split("\n#### 大雪月 · 甲子\n")[1]!.split("\n#### ")[0]!;
+    const lookups = snow.split("\n###### ").filter(section => section.includes("**这个月的桃花怎么查**"));
+    expect(lookups).toHaveLength(2);
+    for (const [i, luck] of ["辛巳", "庚辰"].entries()) {
+      const peach = readPeriodPeach(data.revision, "戊申", "甲子", luck)!;
+      expect(lookups[i]).toContain(`${luck}大运、戊申流年、甲子流月`);
+      expect(lookups[i]).toContain(peach.summary);
+      expect(lookups[i]).toContain(peach.explanation);
+      expect(lookups[i]).toContain(peach.timing);
+      expect(lookups[i]).toContain(periodPeachSource.url);
+    }
+    const next = report.reading.split("\n#### 小寒月 · 乙丑\n")[1]!.split("\n#### ")[0]!;
+    expect(next).not.toContain("**这个月的桃花怎么查**");
+    expect(() => buildLocalReadingReport(data.assessment, data.annual, { ...data.extras, sourceRevision: b.revision })).toThrow();
+    expect(buildLocalReadingReport(data.assessment, null).reading).not.toContain("**这个月的桃花怎么查**");
+  }, 60000);
+
   it("puts the natal role decision in the opening, preserves exact adopted stems and saves its complete source metadata",async()=>{
     const detail=b.extras.synthesis.sections.find(section=>section.id.startsWith("natal-detail-"))!;
     expect(detail).toBeDefined();

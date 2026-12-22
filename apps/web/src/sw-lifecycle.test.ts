@@ -14,6 +14,7 @@ import {
 const ORIGIN = "https://hakimi.test";
 const CURRENT_VERSION = "current-build";
 const CURRENT_CACHE = `hakimi-shell-${CURRENT_VERSION}`;
+const STAGED_CACHE = `hakimi-staged-shell-v1-${CURRENT_VERSION}`;
 const CACHE_META_URL = `${ORIGIN}/__hakimi_cache_meta__`;
 const CONTROLLER_TAKEOVER_HOLD_URL = `${ORIGIN}/__hakimi_controller_takeover_hold_v1__`;
 const BRIDGE_DESCRIPTOR = {
@@ -76,7 +77,8 @@ class FakeResponse {
 
   constructor(
     readonly body = "",
-    readonly init?: { status?: number; headers?: Record<string, string> }
+    readonly init?: { status?: number; headers?: Record<string, string> },
+    readonly url = ORIGIN + "/"
   ) {
     this.status = init?.status ?? 200;
   }
@@ -85,8 +87,12 @@ class FakeResponse {
     return JSON.parse(this.body) as unknown;
   }
 
+  async text() {
+    return this.body;
+  }
+
   clone() {
-    return new FakeResponse(this.body, this.init);
+    return new FakeResponse(this.body, this.init, this.url);
   }
 }
 
@@ -96,6 +102,7 @@ function requestKey(request: string | { url: string }) {
 }
 
 class FakeCache {
+  constructor(readonly shellVersion?: string, readonly onPrecache?: () => Promise<void>) {}
   readonly entries = new Map<string, FakeResponse>();
   addedRequests: string[] = [];
   failAddAll = false;
@@ -116,7 +123,12 @@ class FakeCache {
   async addAll(requests: string[]) {
     if (this.failAddAll) throw new Error("synthetic precache failure");
     this.addedRequests = [...requests];
-    for (const request of requests) this.entries.set(requestKey(request), new FakeResponse(request));
+    await this.onPrecache?.();
+    for (const request of requests) {
+      const body = request === "/" && this.shellVersion
+        ? `<meta name="hakimi-build-version" content="${this.shellVersion}" />` : request;
+      this.entries.set(requestKey(request), new FakeResponse(body, undefined, requestKey(request)));
+    }
   }
 
   async put(request: string | { url: string }, response: FakeResponse) {
@@ -207,6 +219,8 @@ async function createWorkerHarness(
     buildVersion?: string;
     cacheStore?: Map<string, FakeCache>;
     indexedDB?: IDBFactory;
+    deployedVersion?: string;
+    onPrecache?: () => Promise<void>;
   } = {}
 ) {
   const workerPath = path.resolve(import.meta.dirname, "../public/sw.js");
@@ -242,6 +256,7 @@ async function createWorkerHarness(
     throw new Error("offline");
   });
   const registration: {
+    installing?: FakeWorkerEndpoint | null;
     waiting: FakeWorkerEndpoint | null;
     active: FakeWorkerEndpoint | null;
   } = { waiting: null, active: null };
@@ -249,7 +264,7 @@ async function createWorkerHarness(
     async open(cacheName: string) {
       let cache = cacheStore.get(cacheName);
       if (!cache) {
-        cache = new FakeCache();
+        cache = new FakeCache(persistentState.deployedVersion, persistentState.onPrecache);
         cacheStore.set(cacheName, cache);
       }
       return cache;
@@ -280,6 +295,7 @@ async function createWorkerHarness(
 
   runInNewContext(workerSource, {
     URL,
+    AbortSignal,
     Response: FakeResponse,
     TextEncoder,
     MessageChannel: FakeMessageChannel,
@@ -380,6 +396,7 @@ async function createWorkerHarness(
 
   return {
     cacheStore,
+    registration,
     caches,
     claim,
     addWindowClient,
@@ -676,6 +693,304 @@ describe("Service Worker upgrade safety", () => {
     expect(await harness.cacheStore.get(CURRENT_CACHE)?.match(CACHE_META_URL).then((response) => response?.json())).toMatchObject({
       bootConfirmed: false
     });
+    expect(harness.deleteCache).not.toHaveBeenCalled();
+  });
+
+  const retryShell = `<meta name="hakimi-build-version" content="${CURRENT_VERSION}" />`;
+  const retryNavigation = {
+    request: { method: "GET", mode: "navigate", url: ORIGIN + "/reports/old-id" },
+    resultingClientId: "fallback-client"
+  };
+  const fallbackAck = {
+    data: { type: "BOOT_OK", buildVersion: "stable" },
+    source: { id: retryNavigation.resultingClientId }
+  };
+
+  const oldestCache = "hakimi-shell-oldest";
+  const stableCache = "hakimi-shell-stable";
+  async function twoConfirmedBuilds() {
+    const previous = await createWorkerHarness(BRIDGE_DESCRIPTOR, { buildVersion: "stable" });
+    await previous.setCommittedState(committedState(BRIDGE_DESCRIPTOR, "stable"));
+    await previous.seedGeneration(oldestCache, 100, true, BRIDGE_DESCRIPTOR);
+    await previous.seedGeneration(stableCache, 200, true, BRIDGE_DESCRIPTOR);
+    await previous.seedShell(oldestCache, "oldest-shell");
+    await previous.seedShell(stableCache, "stable-shell");
+    return previous;
+  }
+
+  it("v16 试启中断后同编号和新编号重发，旧页退出前正式缓存可核对每一代的完整迁移身份", async () => {
+    const source = await createWorkerHarness(BRIDGE_DESCRIPTOR, { buildVersion: "stable" });
+    await source.setCommittedState(committedState(BRIDGE_DESCRIPTOR, "stable"));
+    await source.seedGeneration(stableCache, 100, true, BRIDGE_DESCRIPTOR);
+    await source.seedShell(stableCache, "stable-shell");
+    const target = PRODUCTION_V13_TO_V16_RELEASE_DATABASE_DESCRIPTOR;
+    const migrationId = "v13-to-v16-mutation-state-v2-republish-e2e";
+    const republished = { ...target, migrationId, acceptedCommittedMigrationIds: [target.migrationId, migrationId] };
+    for (const [version, descriptor] of [
+      ["first-v16", target], ["same-id-v16", target], ["new-id-v16", republished]
+    ] as const) {
+      const candidate = await createWorkerHarness(descriptor, {
+        ...source, buildVersion: version, deployedVersion: version
+      });
+      await candidate.dispatch("install");
+      // The migration controller requires this exact receipt while its source
+      // page is still open. Waiting for activate here would deadlock retirement.
+      const cacheName = "hakimi-shell-" + version;
+      const installed = candidate.cacheStore.get(cacheName);
+      expect(await (await installed?.match(CACHE_META_URL))?.json()).toMatchObject({
+        cacheName, bootAttempted: false, bootConfirmed: false, ...descriptor
+      });
+      expect(await installed?.match("/")).toMatchObject({ body: expect.stringContaining(version) });
+      expect(await candidate.caches.keys()).not.toContain("hakimi-staged-shell-v1-" + version);
+      await candidate.dispatch("activate");
+      expect(await candidate.dispatch("fetch", retryNavigation)).toMatchObject({ body: expect.stringContaining(version) });
+      if (descriptor === target) {
+        expect(await candidate.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+        await candidate.dispatch("message", fallbackAck);
+        expect(await (await installed?.match(CACHE_META_URL))?.json()).toMatchObject({
+          bootAttempted: true, bootConfirmed: false
+        });
+      } else {
+        await candidate.setCommittedState(committedState(descriptor, version));
+        const postMessage = vi.fn();
+        await candidate.dispatch("message", { data: bootOkMessage(descriptor, version), ports: [{ postMessage }] });
+        expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ accepted: true, reason: "CONFIRMED" }));
+        expect(await candidate.caches.keys()).toEqual([stableCache, cacheName]);
+      }
+    }
+  });
+
+  it("混有跨库试启的缓存不按同结构连续升级处理", async () => {
+    const source = await twoConfirmedBuilds();
+    await source.seedGeneration(oldestCache, 100, false, PRODUCTION_V13_TO_V16_RELEASE_DATABASE_DESCRIPTOR);
+    const rollback = await createWorkerHarness(BRIDGE_DESCRIPTOR, { ...source, deployedVersion: CURRENT_VERSION });
+    await rollback.dispatch("install");
+    expect(await (await rollback.cacheStore.get(CURRENT_CACHE)?.match(CACHE_META_URL))?.json())
+      .toMatchObject({ ...BRIDGE_DESCRIPTOR, bootAttempted: false, bootConfirmed: false });
+    expect(rollback.cacheStore.has(STAGED_CACHE)).toBe(false);
+  });
+
+  it.each(["installing", "waiting"] as const)("旧页 BOOT_OK 在 %s 时不清理第三代，也不丢弃已确认的回退壳", async phase => {
+    const previous = await twoConfirmedBuilds();
+    previous.registration[phase] = {
+      state: phase === "waiting" ? "installed" : "installing", scriptURL: ORIGIN + "/sw.js", postMessage: vi.fn()
+    };
+    await previous.caches.open(CURRENT_CACHE);
+    if (phase === "waiting") await previous.seedGeneration(CURRENT_CACHE, 300, false, BRIDGE_DESCRIPTOR);
+    await previous.dispatch("message", fallbackAck);
+    expect(await previous.caches.keys()).toEqual([oldestCache, stableCache, CURRENT_CACHE]);
+    expect(previous.deleteCache).not.toHaveBeenCalled();
+  });
+
+  it("连续升级时即使未修复的旧页在预缓存及等待期间清理第三代，离线激活仍能完整试启并确认", async () => {
+    const previous = await twoConfirmedBuilds();
+    const legacyPrune = async () => {
+      // Shipped B only knows the two confirmed shells. Its BOOT_OK deletes
+      // all other hakimi-shell-* stores, including an in-flight installation.
+      for (const name of await previous.caches.keys()) {
+        if (name.startsWith("hakimi-shell-") && name !== oldestCache && name !== stableCache) {
+          await previous.caches.delete(name);
+        }
+      }
+    };
+    const incoming = await createWorkerHarness(BRIDGE_DESCRIPTOR, {
+      ...previous, deployedVersion: CURRENT_VERSION, onPrecache: legacyPrune
+    });
+    await incoming.dispatch("install");
+    await legacyPrune();
+    expect(await incoming.caches.keys()).toEqual([oldestCache, stableCache, STAGED_CACHE]);
+    const installed = incoming.cacheStore.get(STAGED_CACHE)!;
+    const metadata = await (await installed.match(CACHE_META_URL))!.json();
+    const restarted = await createWorkerHarness(BRIDGE_DESCRIPTOR, incoming);
+    await restarted.dispatch("activate");
+    expect(await restarted.caches.keys()).toEqual([oldestCache, stableCache, CURRENT_CACHE]);
+    const published = restarted.cacheStore.get(CURRENT_CACHE)!;
+    for (const path of installed.addedRequests) {
+      expect(await published.match(path)).toEqual(await installed.match(path));
+    }
+    expect(await (await published.match(CACHE_META_URL))!.json()).toEqual(metadata);
+    expect(await restarted.dispatch("fetch", retryNavigation)).toMatchObject({ body: retryShell });
+    expect(await (await published.match(CACHE_META_URL))!.json()).toMatchObject({
+      bootAttempted: true, bootConfirmed: false
+    });
+    await restarted.setCommittedState(committedState(BRIDGE_DESCRIPTOR, CURRENT_VERSION));
+    await restarted.dispatch("message", { data: { type: "BOOT_OK", buildVersion: CURRENT_VERSION } });
+    expect(await restarted.caches.keys()).toEqual([stableCache, CURRENT_CACHE]);
+    expect(await restarted.dispatch("fetch", retryNavigation)).toMatchObject({ body: retryShell });
+    expect(restarted.fetchRequest).not.toHaveBeenCalled();
+  });
+
+  it("待安装包首页已切换至另一构建时拒绝安装，保留两代及其启动回执", async () => {
+    const previous = await twoConfirmedBuilds();
+    const incoming = await createWorkerHarness(BRIDGE_DESCRIPTOR, { ...previous, deployedVersion: "another-build" });
+    await expect(incoming.dispatch("install")).rejects.toThrow("does not match");
+    expect(await previous.caches.keys()).toEqual([oldestCache, stableCache]);
+    expect(await previous.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+  });
+
+  it("旧窗口长期不关闭且连续更换等待版本，只清理已知无人使用的暂存包", async () => {
+    const previous = await twoConfirmedBuilds();
+    const activeStage = "hakimi-staged-shell-v1-stable";
+    const waitingStage = "hakimi-staged-shell-v1-waiting";
+    const abandoned = "hakimi-staged-shell-v1-replaced";
+    for (const name of [activeStage, waitingStage, abandoned, "other-cache"]) await previous.caches.open(name);
+    const identity = (state: string, buildVersion: string) => ({
+      state, scriptURL: ORIGIN + "/sw.js",
+      postMessage(message: Record<string, unknown>, ports?: FakeMessagePort[]) {
+        if (message.type === "GET_BUILD_VERSION") ports?.[0]?.postMessage({ type: "BUILD_VERSION", buildVersion });
+      }
+    });
+    const incoming = await createWorkerHarness(BRIDGE_DESCRIPTOR, { ...previous, deployedVersion: CURRENT_VERSION });
+    incoming.setActiveWorker(identity("activated", "stable"));
+    incoming.setWaitingWorker(identity("installed", "waiting"));
+    await incoming.dispatch("install");
+    expect(await incoming.caches.keys()).toEqual([
+      oldestCache, stableCache, activeStage, waitingStage, "other-cache", STAGED_CACHE
+    ]);
+    incoming.setWaitingWorker(null);
+    await incoming.dispatch("activate");
+    await incoming.dispatch("fetch", retryNavigation);
+    await incoming.setCommittedState(committedState(BRIDGE_DESCRIPTOR, CURRENT_VERSION));
+    await incoming.dispatch("message", { data: { type: "BOOT_OK", buildVersion: CURRENT_VERSION } });
+    expect(await incoming.caches.keys()).toEqual([stableCache, "other-cache", CURRENT_CACHE]);
+  });
+
+  it("无法确认旧端身份时暂不回收，不妨碍新版完成安装", async () => {
+    const previous = await twoConfirmedBuilds();
+    const unknownStage = "hakimi-staged-shell-v1-unknown";
+    await previous.caches.open(unknownStage);
+    const incoming = await createWorkerHarness(BRIDGE_DESCRIPTOR, { ...previous, deployedVersion: CURRENT_VERSION });
+    incoming.setActiveWorker({
+      state: "activated", scriptURL: ORIGIN + "/sw.js", postMessage() { throw new Error("retiring"); }
+    });
+    await incoming.dispatch("install");
+    expect(await incoming.caches.keys()).toEqual([oldestCache, stableCache, unknownStage, STAGED_CACHE]);
+  });
+
+  it.each(["missing", "redirected", "quota", "deleted"] as const)(
+    "第三代激活时复制不完整（%s），不发布半份应用，冷启动可从安装包继续", async cause => {
+      const previous = await twoConfirmedBuilds();
+      const candidate = await createWorkerHarness(BRIDGE_DESCRIPTOR, { ...previous, deployedVersion: CURRENT_VERSION });
+      await candidate.dispatch("install");
+      const stage = candidate.cacheStore.get(STAGED_CACHE)!;
+      const icon = requestKey("/icons/icon-512.png");
+      const resource = stage.entries.get(icon)!;
+      const destination = await candidate.caches.open(CURRENT_CACHE);
+      if (cause === "missing") stage.entries.delete(icon);
+      if (cause === "redirected") stage.entries.set(icon, new FakeResponse("another resource"));
+      if (cause === "quota") destination.putEffect = () => { throw new Error("quota"); };
+      if (cause === "deleted") destination.putEffect = async (key, _response, commit) => {
+        if (key === icon) await candidate.caches.delete(CURRENT_CACHE);
+        commit();
+      };
+      await candidate.dispatch("activate");
+      expect(await candidate.cacheStore.get(CURRENT_CACHE)?.match(CACHE_META_URL)).toBeUndefined();
+      expect(candidate.cacheStore.has(STAGED_CACHE)).toBe(true);
+      if (cause !== "deleted") {
+        expect(await candidate.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+        expect(candidate.fetchRequest).not.toHaveBeenCalled();
+      }
+      stage.entries.set(icon, resource);
+      destination.putEffect = null;
+      const next = await createWorkerHarness(BRIDGE_DESCRIPTOR, candidate);
+      expect(await next.dispatch("fetch", retryNavigation)).toMatchObject({ body: retryShell });
+      expect(await next.cacheStore.get(CURRENT_CACHE)?.match(icon)).toEqual(resource);
+      expect(next.cacheStore.has(STAGED_CACHE)).toBe(false);
+      expect(next.fetchRequest).not.toHaveBeenCalled();
+    }
+  );
+
+  it("暂存副本清理失败也不重置试启次数，仍须旧页成功确认后核对同包才可重试", async () => {
+    const previous = await twoConfirmedBuilds();
+    const candidate = await createWorkerHarness(BRIDGE_DESCRIPTOR, { ...previous, deployedVersion: CURRENT_VERSION });
+    await candidate.dispatch("install");
+    candidate.deleteCache.mockRejectedValue(new Error("busy"));
+    await candidate.dispatch("activate");
+    expect(await candidate.dispatch("fetch", retryNavigation)).toMatchObject({ body: retryShell });
+    expect(await candidate.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    await candidate.dispatch("message", fallbackAck);
+    candidate.fetchRequest.mockResolvedValue(new FakeResponse(retryShell));
+    expect(await candidate.dispatch("fetch", retryNavigation)).toMatchObject({ body: retryShell });
+    expect(await candidate.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    expect(candidate.fetchRequest).toHaveBeenCalledOnce();
+  });
+
+  async function interruptedBoot(descriptor: ReleaseDescriptor = BRIDGE_DESCRIPTOR) {
+    const harness = await createWorkerHarness(descriptor);
+    await harness.setCommittedState(committedState(BRIDGE_DESCRIPTOR, "stable"));
+    await harness.seedGeneration("hakimi-shell-stable", 100, true, BRIDGE_DESCRIPTOR);
+    await harness.seedShell("hakimi-shell-stable", "stable-shell");
+    await harness.seedGeneration(CURRENT_CACHE, 200, false, descriptor);
+    await harness.seedShell(CURRENT_CACHE, retryShell);
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: retryShell });
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    return harness;
+  }
+
+  it("中断先回退，旧代确认后重开同一新版，只有正常 BOOT_OK 才能确认", async () => {
+    const first = await interruptedBoot();
+    await first.dispatch("message", { ...fallbackAck, source: { id: "unbound" } });
+    expect(await first.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    expect(first.fetchRequest).not.toHaveBeenCalled();
+    await first.dispatch("message", fallbackAck);
+    const next = await createWorkerHarness(BRIDGE_DESCRIPTOR, first);
+    const navigate = () => next.dispatch("fetch", retryNavigation);
+    expect(await navigate()).toMatchObject({ body: "stable-shell" }); // offline
+    next.fetchRequest.mockResolvedValueOnce(new FakeResponse(retryShell + "changed"))
+      .mockResolvedValueOnce(new FakeResponse(retryShell, { status: 503 }))
+      .mockResolvedValue(new FakeResponse(retryShell));
+    expect(await navigate()).toMatchObject({ body: "stable-shell" });
+    expect(await navigate()).toMatchObject({ body: "stable-shell" });
+    expect(await navigate()).toMatchObject({ body: retryShell });
+    expect(next.fetchRequest).toHaveBeenLastCalledWith(ORIGIN + "/", expect.objectContaining({
+      cache: "no-store", redirect: "error", mode: "same-origin", referrerPolicy: "no-referrer"
+    }));
+    const metadata = async () => (await next.cacheStore.get(CURRENT_CACHE)?.match(CACHE_META_URL))?.json();
+    expect(await metadata()).toMatchObject({ bootAttempted: true, bootConfirmed: false });
+    await next.setCommittedState(committedState(BRIDGE_DESCRIPTOR, CURRENT_VERSION));
+    await next.dispatch("message", { data: { type: "BOOT_OK", buildVersion: CURRENT_VERSION } });
+    expect(await metadata()).toMatchObject({ bootConfirmed: true });
+    expect(await navigate()).toMatchObject({ body: retryShell });
+    expect(await next.caches.keys()).toEqual(["hakimi-shell-stable", CURRENT_CACHE]);
+  });
+
+  it("并发重开只重试一次，再次中断后旧代确认及 worker 重启都不重复试启", async () => {
+    const harness = await interruptedBoot();
+    await harness.dispatch("message", fallbackAck);
+    harness.fetchRequest.mockResolvedValue(new FakeResponse(retryShell));
+    const pair = await Promise.all(["one", "two"].map((resultingClientId) =>
+      harness.dispatch("fetch", { ...retryNavigation, resultingClientId })
+    )) as FakeResponse[];
+    expect(pair.map((item) => item.body).sort()).toEqual([retryShell, "stable-shell"]);
+    expect(harness.fetchRequest).toHaveBeenCalledOnce();
+    await harness.dispatch("message", fallbackAck);
+    const next = await createWorkerHarness(BRIDGE_DESCRIPTOR, harness);
+    next.fetchRequest.mockResolvedValue(new FakeResponse(retryShell));
+    expect(await next.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    expect(next.fetchRequest).not.toHaveBeenCalled();
+  });
+
+  it("跨库升级不能通过中断重试再启动迁移目标", async () => {
+    const harness = await interruptedBoot(TARGET_DESCRIPTOR);
+    await harness.dispatch("message", fallbackAck);
+    harness.fetchRequest.mockResolvedValue(new FakeResponse(retryShell));
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    expect(harness.fetchRequest).not.toHaveBeenCalled();
+  });
+
+  it("无法记录重试或在线核对期间提交指针改变，保持已确认旧版", async () => {
+    const harness = await interruptedBoot();
+    await harness.dispatch("message", fallbackAck);
+    harness.fetchRequest.mockImplementationOnce(async () => {
+      await harness.setCommittedState(committedState(BRIDGE_DESCRIPTOR, "other-build"));
+      return new FakeResponse(retryShell);
+    }).mockResolvedValue(new FakeResponse(retryShell));
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    await harness.setCommittedState(committedState(BRIDGE_DESCRIPTOR, "stable"));
+    const cache = harness.cacheStore.get(CURRENT_CACHE)!;
+    cache.putEffect = () => { throw new Error("quota"); };
+    expect(await harness.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+    expect(harness.fetchRequest).toHaveBeenCalledTimes(2);
     expect(harness.deleteCache).not.toHaveBeenCalled();
   });
 

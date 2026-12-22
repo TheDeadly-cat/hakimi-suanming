@@ -18,7 +18,7 @@ async function auditCurrentPage(page: Page, label: string) {
     targets: violation.nodes.flatMap((node) => node.target).slice(0, 8),
     summary: violation.nodes[0]?.failureSummary ?? ""
   }));
-  expect(violations, `${label} 存在 WCAG A/AA 自动审计错误`).toEqual([]);
+  expect.soft(violations, `${label} 存在 WCAG A/AA 自动审计错误`).toEqual([]);
 }
 
 async function openPage(page: Page, path: string, heading: string | RegExp) {
@@ -43,7 +43,7 @@ async function focusByKeyboard(page: Page, target: Locator) {
 }
 
 async function verifyMobileHelpChrome(page: Page) {
-  const mobileHelp = page.locator(".mobile-topbar").getByRole("link", { name: "帮助与安全边界" });
+  const mobileHelp = page.locator(".mobile-topbar").getByRole("link", { name: /帮助/ });
   await expect(mobileHelp).toBeVisible();
   await expect(mobileHelp).toHaveAttribute("aria-current", "page");
   const helpBox = await mobileHelp.boundingBox();
@@ -61,64 +61,115 @@ async function verifyMobileHelpChrome(page: Page) {
   await expect(mobileHelp).toBeFocused();
 }
 
+// The form enables its primary action after reading local defaults. Sample that
+// exact style transition by time, even on machines that paint only its last frame.
+async function expectGenerateButtonContrastDuringEnable(page: Page) {
+  const action = page.getByRole("button", { name: "核对出生资料", exact: true });
+  await expect(action).toBeEnabled();
+  const minimum = await action.evaluate(element => {
+    const button = element as HTMLButtonElement;
+    const luminance = (rgb: string) => {
+      const channels = rgb.match(/[\d.]+/gu)?.slice(0, 3).map(Number);
+      if (channels?.length !== 3) throw new Error(`Unexpected button color: ${rgb}`);
+      const [r, g, b] = channels.map(value => {
+        const c = value / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const finishTransitions = () => {
+      for (const motion of button.getAnimations()) {
+        if (motion instanceof CSSTransition) motion.finish();
+      }
+    };
+    try {
+      button.disabled = true;
+      getComputedStyle(button).color;
+      finishTransitions();
+      getComputedStyle(button).color;
+      button.disabled = false;
+      getComputedStyle(button).color;
+      const transitions = button.getAnimations().filter(motion => motion instanceof CSSTransition);
+      for (const transition of transitions) transition.pause();
+      let minimum = Infinity;
+      for (let step = 0; step <= 20; step++) {
+        for (const transition of transitions) {
+          transition.currentTime = Number(transition.effect!.getComputedTiming().duration) * step / 20;
+        }
+        const style = getComputedStyle(button);
+        const text = luminance(style.color);
+        const surface = luminance(style.backgroundColor);
+        minimum = Math.min(minimum, (Math.max(text, surface) + 0.05) / (Math.min(text, surface) + 0.05));
+      }
+      return minimum;
+    } finally {
+      button.disabled = false;
+      finishTransitions();
+    }
+  });
+  expect(minimum, "可用主按钮在启用过程中每一帧的对比度").toBeGreaterThanOrEqual(4.5);
+}
+
 async function createDemoCase(page: Page): Promise<string> {
   await openPage(page, "/new?demo=1", "新建排盘");
-  for (let step = 0; step < 3; step += 1) {
-    await page.getByRole("button", { name: "下一步", exact: true }).click();
-  }
-  await expect(page.getByRole("heading", { name: "检查、生成并保存" })).toBeVisible();
-  await page.getByRole("button", { name: "生成命盘", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "四柱候选结果" })).toBeVisible();
-  await page.getByRole("button", { name: "保存并打开", exact: true }).click();
+  await page.getByRole("button", { name: "核对出生资料", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "命盘已生成" })).toBeVisible();
+  await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   await page.waitForURL(/\/cases\/[0-9a-f-]+\/revisions\/[0-9a-f-]+$/i);
-  await expect(page.getByRole("heading", { name: "演示案例 · 辰时研究" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "当前人物的综合阅读" }).getByRole("heading", { name: /演示案例 · 辰时研究的\d{4}年/ })).toBeVisible();
   return new URL(page.url()).pathname;
 }
 
 test("桌面与安卓宽度的核心研究闭环满足 WCAG A/AA 自动门并保留键盘焦点", async ({ page }) => {
   const consoleProblems: string[] = [];
   page.on("console", (message) => {
+    if (message.text() === "The Content Security Policy directive 'upgrade-insecure-requests' is ignored when delivered in a report-only policy.") return;
     if (message.type() === "error" || message.type() === "warning") {
       consoleProblems.push(`${message.type()}: ${message.text()}`);
     }
   });
   page.on("pageerror", (error) => consoleProblems.push(`pageerror: ${error.message}`));
 
-  await openPage(page, "/", /今天从哪一张盘继续/);
+  await openPage(page, "/", /读一读你的八字/);
   await page.keyboard.press("Tab");
   const skipLink = page.getByRole("link", { name: "跳到主要内容" });
   await expect(skipLink).toBeFocused();
   await skipLink.press("Enter");
   await expect(page.locator("#main-content")).toBeFocused();
-  await auditCurrentPage(page, "桌面工作台");
+  await auditCurrentPage(page, "电脑首页");
 
-  const desktopNavigation = page.getByRole("navigation", { name: "主导航" });
-  await desktopNavigation.getByRole("link", { name: "典籍与术语" }).click();
+  const desktopNavigation = page.getByRole("navigation", { name: "其他页面" });
+  await desktopNavigation.getByRole("link", { name: "学习", exact: true }).click();
+  await expect(page).toHaveURL(/\/knowledge/);
+  await auditCurrentPage(page, "桌面学习入口");
+  await page.getByRole("link", { name: "资料管理与导入" }).click();
   await expect(page.getByRole("heading", { name: "个人典籍与引用" })).toBeVisible();
-  await expect(page.locator("#main-content")).toBeFocused();
+  await expect(page.getByRole("heading", { name: "个人典籍与引用", exact: true })).toBeFocused();
   await auditCurrentPage(page, "桌面知识库");
 
-  await openPage(page, "/cases", "案例库");
+  await openPage(page, "/cases", "我的命盘");
   await auditCurrentPage(page, "桌面案例库");
   await openPage(page, "/compare", "正式命盘对照台");
   await auditCurrentPage(page, "桌面对照台空状态");
-  await openPage(page, "/compare/pair", "双案例结构研究 · 事实层");
+  await openPage(page, "/compare/pair", "双案例结构研究 · 工程事实层");
   await auditCurrentPage(page, "桌面双案例结构研究空状态");
-  await openPage(page, "/settings", "设置与诊断");
+  await openPage(page, "/settings", "我的");
+  await auditCurrentPage(page, "桌面我的");
+  await openPage(page, "/settings/diagnostics", "设置与诊断");
   await auditCurrentPage(page, "桌面设置页");
   await openPage(page, "/settings/data", "数据管理与完整备份");
   await auditCurrentPage(page, "桌面数据管理页");
   await openPage(page, "/settings/transit-review-inbox", "未核验审核收件箱");
   await auditCurrentPage(page, "桌面未核验审核收件箱");
-  await openPage(page, "/help", "帮助与安全边界");
+  await openPage(page, "/help", "使用帮助");
   await expectNoHorizontalOverflow(page);
   await auditCurrentPage(page, "桌面帮助与安全边界");
-  const firstHelpTopic = page.getByRole("navigation", { name: "帮助主题" }).getByRole("link", { name: "本地数据", exact: true });
+  const firstHelpTopic = page.getByRole("link", { name: "备份与恢复", exact: true });
   await focusByKeyboard(page, firstHelpTopic);
   await expect(firstHelpTopic).toBeFocused();
   await firstHelpTopic.press("Enter");
-  await expect(page).toHaveURL(/\/help#local-data$/);
-  await expect(page.getByRole("heading", { name: "本地数据与备份" })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/backup$/);
+  await expect(page.getByRole("heading", { name: "备份与恢复" })).toBeVisible();
   await openPage(page, "/new?demo=1", "新建排盘");
   await auditCurrentPage(page, "桌面新建排盘");
 
@@ -146,10 +197,10 @@ test("桌面与安卓宽度的核心研究闭环满足 WCAG A/AA 自动门并保
   await expect(yearButtons.last()).toHaveAttribute("tabindex", "0");
 
   await page.goto(`${chartPath}?view=research`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "导出确切单盘研究报告" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "按当前修订准备工程研究报告" })).toBeVisible();
   await auditCurrentPage(page, "桌面研读页");
 
-  const previewButton = page.getByRole("button", { name: "预览 PNG / PDF", exact: true });
+  const previewButton = page.getByRole("button", { name: /^预览当前修订报告/ });
   await previewButton.focus();
   await previewButton.click();
   const reportDialog = page.getByRole("dialog", { name: /单盘报告预览/ });
@@ -163,15 +214,16 @@ test("桌面与安卓宽度的核心研究闭环满足 WCAG A/AA 自动门并保
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await openPage(page, "/", /今天从哪一张盘继续/);
+  await openPage(page, "/", "演示案例 · 辰时研究");
   await auditCurrentPage(page, "安卓宽度工作台");
   await openPage(page, "/new?demo=1", "新建排盘");
+  await expectGenerateButtonContrastDuringEnable(page);
   await auditCurrentPage(page, "安卓宽度新建排盘");
   await openPage(page, "/settings/data", "数据管理与完整备份");
   await auditCurrentPage(page, "安卓宽度数据管理页");
   await openPage(page, "/settings/transit-review-inbox", "未核验审核收件箱");
   await auditCurrentPage(page, "安卓宽度未核验审核收件箱");
-  await openPage(page, "/help", "帮助与安全边界");
+  await openPage(page, "/help", "使用帮助");
   await verifyMobileHelpChrome(page);
   await auditCurrentPage(page, "安卓宽度帮助与安全边界");
 

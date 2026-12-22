@@ -506,13 +506,10 @@ async function openStableA(context: BrowserContext) {
 async function createDemoCaseAtOrigin(page: Page) {
   await page.goto(`${switchServer.origin}/new?demo=1`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "新建排盘" })).toBeVisible();
-  for (let step = 0; step < 3; step += 1) {
-    await page.getByRole("button", { name: "下一步", exact: true }).click();
-  }
-  await expect(page.getByRole("heading", { name: "检查、生成并保存" })).toBeVisible();
-  await page.getByRole("button", { name: "生成命盘", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "四柱候选结果" })).toBeVisible();
-  await page.getByRole("button", { name: "保存并打开", exact: true }).click();
+  await page.getByRole("button", { name: "核对出生资料", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "核对出生资料", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "命盘已生成", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "保存出生资料，看解读", exact: true }).click();
   await page.waitForURL(/\/cases\/[0-9a-f-]+\/revisions\/[0-9a-f-]+$/i);
   await waitForAppReady(page);
 }
@@ -534,7 +531,7 @@ async function openNaturalNavigation(context: BrowserContext, fixture: Generatio
   const response = await page.goto(`${switchServer.origin}/settings`, { waitUntil: "domcontentloaded" });
   expect(response?.fromServiceWorker()).toBe(true);
   await waitForAppReady(page);
-  await expect(page.getByRole("heading", { name: "设置与诊断" })).toBeVisible();
+  await expect(page.locator("#main-content h1")).toHaveText("我的");
   await expectPageGeneration(page, fixture);
   return { page, problems };
 }
@@ -547,15 +544,20 @@ async function deployCandidateAndOpenNaturalNavigation(
 ) {
   // Establish the Given state before any asynchronous page creation: candidate
   // HTML is deployed while the current worker still serves its confirmed shell.
-  // Only the candidate /sw.js response waits; HTML, assets and protocol messages
-  // continue normally. All original current-shell assertions run before release.
+  // Check A's rendered route and build while the candidate script is held.
+  // A navigation can itself trigger the update check. Waiting for the UI to
+  // leave its inert boot state before releasing that check would deadlock.
   const releaseWorkerScript = switchServer.holdWorkerScript(candidate);
+  let natural;
   try {
     switchServer.setGeneration(candidate, failPaths);
-    return await openNaturalNavigation(context, fixture);
+    natural = await openNaturalNavigation(context, fixture);
   } finally {
     releaseWorkerScript();
   }
+  await expect(natural.page.getByRole("heading", { name: "我的", exact: true })).toBeVisible();
+  await expectPageGeneration(natural.page, fixture);
+  return natural;
 }
 
 test.beforeAll(async () => {
@@ -772,6 +774,25 @@ test("B 已安装但研究路由启动失败时，第二次断网冷启动使用
     await expectConfirmed(recoveredPage, stableA);
     await expect.poll(() => cacheGenerations(recoveredPage).then((items) => items.length)).toBe(2);
     await recoveredPage.screenshot({ path: testInfo.outputPath("broken-b-old-shell-cache-fallback-390.png"), fullPage: false });
+    expect(recoveredProblems).toEqual([]);
+
+    // A real route failure, unlike a closed tab, will fail the online retry
+    // too. Neither boot may confirm B or strand the reader in a reload loop.
+    await expect(recoveredPage.locator("html")).toHaveAttribute("data-sw-boot-ack", "true");
+    await context.setOffline(false);
+    const retry = await context.newPage();
+    await retry.goto(`${switchServer.origin}/cases/research`, { waitUntil: "domcontentloaded" });
+    await expect(retry.getByRole("alert").filter({ hasText: "启动完整性检查未通过" })).toBeVisible();
+    await expect.poll(() => pageGeneration(retry)).toMatchObject({ version: brokenB.version, bootReady: "false" });
+    await retry.close();
+    for (let visit = 0; visit < 2; visit++) {
+      await recoveredPage.goto(`${switchServer.origin}/cases/research`, { waitUntil: "domcontentloaded" });
+      await expectPageGeneration(recoveredPage, stableA);
+      await expect(recoveredPage.locator("html")).toHaveAttribute("data-sw-boot-ack", "true");
+      await expect(recoveredPage.getByRole("heading", { name: "专业研究检索" })).toBeVisible();
+      await expect.poll(() => cacheGeneration(recoveredPage, brokenB)).toMatchObject({ bootConfirmed: false });
+    }
+    await expectConfirmed(recoveredPage, stableA);
     expect(recoveredProblems).toEqual([]);
     expect(externalRequests).toEqual([]);
   } finally {

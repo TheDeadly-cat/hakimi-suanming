@@ -3,14 +3,16 @@ import { researchNoteRecordSchema, type ResearchNoteRecord } from "@hakimi/contr
 import { sha256BytesHex } from "@hakimi/integrity";
 import { isPackedReadingSnapshot, unpackReadingSnapshot } from "./local-reading-snapshot-codec";
 import { readScopedReadingRecord } from "./scoped-reading-record";
+import { readMainRouteReadingRecord } from "./main-route-reading-record";
+import { MAIN_ROUTE_READING_REPORT_TAG } from "./main-route-reading-report";
 import { SCOPED_READING_REPORT_TAG } from "./scoped-reading-report";
 import { decodeReadingReportBundle } from "./local-reading-report-bundle";
-import { LOCAL_READING_SNAPSHOT_TAG } from "./local-reading-record";
+import { LOCAL_READING_CASE_REVIEW_TAG, LOCAL_READING_SNAPSHOT_TAG } from "./local-reading-record";
 import { parseReadingFeedback } from "./local-reading-feedback";
 import { readReadingExplanationIndex, type ReadingExplanationIndex, type ReadingConclusion } from "./reading-explanation-index";
 
 export const READING_CASE_REVIEW_FORMAT = "hakimi.reading-case-review/1" as const;
-export const LOCAL_READING_CASE_REVIEW_TAG = "具体结论复盘";
+export { LOCAL_READING_CASE_REVIEW_TAG };
 export const CASE_REVIEW_EVALUATIONS = {
   not_evaluated: "暂未评价",
   wording_unclear: "文字难懂",
@@ -48,6 +50,8 @@ export interface ReadingCaseReviewDocument {
   author: "user_case_review";
   target: ReadingCaseReviewTarget;
   previous: CaseReviewReference | null;
+  /** All verified tips acknowledged by the reader when continuing an older fork. */
+  parallelPrevious?: CaseReviewReference[];
   correctionOf: CaseReviewReference | null;
   correctionReason: string;
   fact: { description: string; occurredAt: string };
@@ -57,6 +61,7 @@ export interface ReadingCaseReviewDocument {
 export interface ReadingCaseReviewEntry { record: ResearchNoteRecord; value: ReadingCaseReviewDocument; ref: CaseReviewReference }
 export interface ReadingCaseReviewThread {
   entries: ReadingCaseReviewEntry[];
+  parallel?: CaseReviewReference[];
   latest: ReadingCaseReviewEntry | null;
   issues: string[];
   canAppend: boolean;
@@ -78,7 +83,8 @@ const targetSchema = z.strictObject({ reportRef: refSchema, reportVersion: nonbl
 const factSchema = z.strictObject({ description: z.string().max(8000), occurredAt: z.string().max(300) });
 const evaluationSchema = z.strictObject({ category: z.enum(["not_evaluated","wording_unclear","background_not_applicable","evidence_insufficient","contradicted_by_facts","consistent_with_facts","not_yet_due"]), notes: z.string().max(8000) });
 const documentSchema = z.strictObject({ format: z.literal(READING_CASE_REVIEW_FORMAT), kind: z.literal("entry"), author: z.literal("user_case_review"),
-  target: targetSchema, previous: refSchema.nullable(), correctionOf: refSchema.nullable(), correctionReason: z.string().max(2000),
+  target: targetSchema, previous: refSchema.nullable(), parallelPrevious: z.array(refSchema).min(2).optional(),
+  correctionOf: refSchema.nullable(), correctionReason: z.string().max(2000),
   fact: factSchema, evaluation: evaluationSchema, relatedFeedback: z.array(z.strictObject({ ref: refSchema, body: z.string().max(100000) })).max(3) });
 const stable = (value: unknown): string => JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
   ? Object.fromEntries(Object.entries(item).sort(([a],[b]) => a.localeCompare(b))) : item);
@@ -106,6 +112,7 @@ function render(value: ReadingCaseReviewDocument): string {
     `报告版本：${value.target.reportVersion}`, `原解释生成时间：${value.target.generatedAt}`, `报告保存时间：${value.target.reportSavedAt}`,
     `结论标识：${value.target.conclusion.stableId}`, `原报告记录：${value.target.reportRef.noteId}`,
     "当时输入、规则、现实背景及未确定信息随本条结构化快照保留；不使用后来填写的信息倒改原解释。",
+    ...(value.parallelPrevious ? ["## 已核对的并行记录", ...value.parallelPrevious.map(ref => ref.noteId)] : []),
     "## 后续事实", `事情发生时间：${value.fact.occurredAt || "未填写发生时间"}`, value.fact.description || "尚未记录后续事实。",
     "记录时间以本条研究日志的创建时间为准，和事情发生时间分开保留。",
     "## 用户评价", CASE_REVIEW_EVALUATIONS[value.evaluation.category], value.evaluation.notes || "未补充评价说明。",
@@ -134,12 +141,13 @@ export function parseReadingCaseReview(body: string): ParsedReadingCaseReview {
 export async function loadReadingCaseReviewTargets(record: ResearchNoteRecord): Promise<ReadingCaseReviewTarget[]> {
   researchNoteRecordSchema.parse(record);
   if (!record.tags.includes(LOCAL_READING_SNAPSHOT_TAG) || record.anchor.kind !== "revision") return [];
-  const scoped = record.tags.includes(SCOPED_READING_REPORT_TAG) ? await readScopedReadingRecord(record) : null;
-  const raw = scoped ? "" : isPackedReadingSnapshot(record.body) ? await unpackReadingSnapshot(record.body) : record.body;
-  const bundle = scoped ? null : await decodeReadingReportBundle(raw);
-  if (!bundle && !scoped) return [];
-  const reportVersion = scoped?.source.reportVersion ?? bundle!.version;
-  const index = scoped?.index ?? readReadingExplanationIndex(bundle!.archive);
+  const saved = record.tags.includes(MAIN_ROUTE_READING_REPORT_TAG) ? await readMainRouteReadingRecord(record)
+    : record.tags.includes(SCOPED_READING_REPORT_TAG) ? await readScopedReadingRecord(record) : null;
+  const bundle = saved ? null : await decodeReadingReportBundle(
+    isPackedReadingSnapshot(record.body) ? await unpackReadingSnapshot(record.body) : record.body);
+  if (!bundle && !saved) return [];
+  const reportVersion = saved?.source.reportVersion ?? bundle!.version;
+  const index = saved?.index ?? readReadingExplanationIndex(bundle!.archive);
   if (!index) return [];
   if (index.sourceSnapshot.caseId !== record.caseId || index.sourceSnapshot.revisionId !== record.anchor.revisionId)
     throw new Error("报告中的命盘与保存位置不一致，不能建立复盘。");
@@ -151,7 +159,7 @@ export async function loadReadingCaseReviewTargets(record: ResearchNoteRecord): 
     indexVersion: index.version, generatedAt: index.generatedAt, sourceSnapshot: index.sourceSnapshot,
     uncertainty:index.uncertainty,indexLimitations:index.limitations,conclusion,
     evidenceSources:index.sources.filter(source=>conclusion.evidence.citations.includes(source.id)
-      || Boolean(scoped && conclusion.evidence.ruleApplications.some(rule=>rule.sourceIds.includes(source.id)))),
+      || Boolean(saved && conclusion.evidence.ruleApplications.some(rule=>rule.sourceIds.includes(source.id)))),
     citationBindings:index.citationBindings.filter(binding=>binding.conclusionId===conclusion.stableId) }) as unknown as ReadingCaseReviewTarget);
 }
 export async function resolveReadingCaseReviewTarget(record: ResearchNoteRecord, conclusionId: string): Promise<ReadingCaseReviewTarget> {
@@ -176,23 +184,67 @@ export async function readReadingCaseReviewThread(target: ReadingCaseReviewTarge
     }
     linked.push({record,value:parsed.value,ref:await caseReviewNoteReference(record)});
   }
-  const ordered:ReadingCaseReviewEntry[]=[],seen=new Set<string>();let previous:CaseReviewReference|null=null;
-  while(ordered.length<=linked.length){
-    const next=linked.filter(item=>!seen.has(item.record.id)&&sameCaseReviewReference(item.value.previous,previous));
-    if(!next.length)break;
-    if(next.length!==1){issues.push("同一位置有并行复盘，保留全部记录，未自动选择最新的一条。");break;}
-    const item=next[0]!;
-    if(item.value.correctionOf&&!ordered.some(old=>sameCaseReviewReference(old.ref,item.value.correctionOf))){issues.push("更正指向的此前记录缺失或原文已变化。");break;}
-    if(previous&&item.record.createdAt<ordered.at(-1)!.record.createdAt){issues.push("追加记录时间早于前序记录，需核对。");break;}
-    ordered.push(item);seen.add(item.record.id);previous=item.ref;
+  // Old concurrent writers could both append to the same predecessor. Traverse
+  // every verified path, never select a winner by timestamp. Only a new entry
+  // explicitly referencing every tip can join them. Old bodies stay byte-identical.
+  const ordered: ReadingCaseReviewEntry[] = [];
+  const seen = new Map<string, ReadingCaseReviewEntry>();
+  const tips = new Map<string, CaseReviewReference>();
+  const parents = (item: ReadingCaseReviewEntry) =>
+    item.value.parallelPrevious ?? (item.value.previous ? [item.value.previous] : []);
+  function isAncestor(ref: CaseReviewReference, ancestors: CaseReviewReference[]) {
+    const pending = [...ancestors], visited = new Set<string>();
+    while (pending.length) {
+      const current = pending.pop()!;
+      if (sameCaseReviewReference(current, ref)) return true;
+      if (visited.has(current.noteId)) continue;
+      visited.add(current.noteId);
+      pending.push(...parents(seen.get(current.noteId)!));
+    }
+    return false;
   }
-  if(ordered.length!==linked.length&&!issues.length)issues.push("复盘链条缺少前序记录或原文已变化，未把缺失当作没有反馈。");
+  linked.sort((a, b) => a.record.createdAt.localeCompare(b.record.createdAt) || a.record.id.localeCompare(b.record.id));
+  while (ordered.length < linked.length) {
+    const before = ordered.length;
+    for (const entry of linked) {
+      const { record, value } = entry;
+      if (seen.has(record.id)) continue;
+      const refs = parents(entry);
+      if (refs.some(ref => !seen.has(ref.noteId) || !sameCaseReviewReference(seen.get(ref.noteId)!.ref, ref))) continue;
+      if (value.parallelPrevious && (value.previous || refs.some((ref, i) =>
+        isAncestor(ref, refs.filter((_, n) => i !== n))))) {
+        issues.push("并行记录的关联无法核对，请查看原记录。");
+        continue;
+      }
+      if (value.correctionOf && !isAncestor(value.correctionOf, refs)) {
+        issues.push("更正指向的此前记录缺失或原文已变化。");
+        continue;
+      }
+      if (refs.some(ref => seen.get(ref.noteId)!.record.createdAt > record.createdAt)) {
+        issues.push("追加记录时间早于前序记录，需核对。");
+        continue;
+      }
+      ordered.push(entry);
+      seen.set(record.id, entry);
+      for (const ref of refs) tips.delete(ref.noteId);
+      tips.set(record.id, entry.ref);
+    }
+    if (before === ordered.length) {
+      issues.push("复盘链条缺少前序记录或原文已变化，未把缺失当作没有反馈。");
+      break;
+    }
+  }
   if(ordered.some(item=>item.record.lifecycle!=="active"))issues.push("复盘链中存在已归档记录，原文保留；恢复核对前暂不接续。");
-  return {entries:ordered,latest:issues.length?null:ordered.at(-1)??null,issues:[...new Set(issues)],canAppend:issues.length===0};
+  const parallel = !issues.length && tips.size > 1
+    ? [...tips.values()].sort((a,b) => a.noteId.localeCompare(b.noteId)) : undefined;
+  if (parallel) issues.push("同一位置有并行复盘。请逐条核对，原记录都会保留。");
+  return {entries:ordered, latest:issues.length?null:ordered.at(-1)??null, issues:[...new Set(issues)], canAppend:!issues.length,
+    ...(parallel ? {parallel} : {})};
 }
 export async function buildReadingCaseReviewEntry(target: ReadingCaseReviewTarget, thread: ReadingCaseReviewThread,
-  draft: ReadingCaseReviewDraft, records: readonly ResearchNoteRecord[]): Promise<string> {
-  if(!thread.canAppend)throw new Error("当前复盘关联尚未核对，不能继续追加。");
+  draft: ReadingCaseReviewDraft, records: readonly ResearchNoteRecord[], confirmedParallel?: CaseReviewReference[]): Promise<string> {
+  if((!thread.canAppend && !thread.parallel) || stable(confirmedParallel ?? null) !== stable(thread.parallel ?? null))
+    throw new Error("当前复盘关联尚未核对，不能继续追加。");
   assertDraft(draft);
   if(draft.correctionOf&&!thread.entries.some(entry=>sameCaseReviewReference(entry.ref,draft.correctionOf)))throw new Error("只能追加更正这条结论的已有记录。");
   const ids=[...new Set(draft.relatedFeedbackIds)];
@@ -208,7 +260,8 @@ export async function buildReadingCaseReviewEntry(target: ReadingCaseReviewTarge
     relatedFeedback.push({ref:await caseReviewNoteReference(record),body:record.body});
   }
   const document:ReadingCaseReviewDocument={format:READING_CASE_REVIEW_FORMAT,kind:"entry",author:"user_case_review",target:structuredClone(target),
-    previous:thread.latest?.ref??null,correctionOf:draft.correctionOf,correctionReason:draft.correctionReason,
+    previous:thread.latest?.ref??null,...(thread.parallel ? {parallelPrevious: thread.parallel} : {}),
+    correctionOf:draft.correctionOf,correctionReason:draft.correctionReason,
     fact:{...draft.fact},evaluation:{...draft.evaluation},relatedFeedback};
   const canonical = documentSchema.parse(document) as unknown as ReadingCaseReviewDocument;
   const body=encode(canonical);researchNoteRecordSchema.shape.body.parse(body);return body;

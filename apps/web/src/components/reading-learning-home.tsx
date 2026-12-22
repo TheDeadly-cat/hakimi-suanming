@@ -30,23 +30,20 @@ export function ReadingLearningHome() {
   const searched = Boolean(query.trim());
   return <section className="page reading-learning-home" aria-label="初学者学习">
     <header className="reading-learning-heading">
-      <p className="reading-learning-eyebrow">学习 · 从一个词开始</p>
       <h1>读懂报告里的词</h1>
-      <p>这里的 {LEARNING_ENTRIES.length} 个词条与报告中的就地说明相同。先看释义，再用一个短例子理解读法。</p>
       <nav className="reading-learning-actions" aria-label="学习页面去向">
         {returnState.status === "ready" ? <AppLink className="reading-learning-return" href={returnState.href}><ArrowLeft aria-hidden="true" />返回刚才报告</AppLink>
           : returnState.status === "checking" ? <span role="status">正在确认返回位置…</span>
             : <AppLink href="/reports">{returnState.status === "unavailable" ? "到档案重新选择报告" : "到档案看报告"}</AppLink>}
-        <AppLink href="/knowledge?view=library"><BookOpenText aria-hidden="true" />资料管理与导入</AppLink>
       </nav>
       {returnState.status === "unavailable" ? <p className="reading-learning-return-note" role="status">刚才的报告已不可用，或本机暂时无法核对。词条仍可继续阅读。</p> : null}
     </header>
     <div className="reading-learning-search">
-      <label htmlFor={searchId}>搜索术语</label>
-      <div><Search aria-hidden="true" /><input id={searchId} ref={searchRef} type="search" value={query} maxLength={80} placeholder="例如：偏弱、财、流年"
+      <label className="sr-only" htmlFor={searchId}>搜索术语</label>
+      <div><Search aria-hidden="true" /><input id={searchId} ref={searchRef} type="search" value={query} maxLength={80} placeholder="输入报告里看到的词，比如十神、正财、流年"
         onChange={event => setQuery(event.target.value)} aria-describedby={`${searchId}-help`} />
         {query ? <button type="button" onClick={() => { setQuery(""); searchRef.current?.focus(); }} aria-label="清除搜索"><X aria-hidden="true" /></button> : null}</div>
-      <p id={`${searchId}-help`}>可搜索词名、释义或例子；无需先导入资料。</p>
+      <p className="sr-only" id={`${searchId}-help`}>可搜索词名、释义或例子。</p>
     </div>
     <div className="reading-learning-filters" role="group" aria-label="按主题浏览词条">
       <button type="button" aria-pressed={group === "all"} onClick={() => setGroup("all")}>全部 {LEARNING_ENTRIES.length}</button>
@@ -58,6 +55,9 @@ export function ReadingLearningHome() {
       <div className="reading-learning-definition"><p>{entry.explanation}</p><p className="reading-learning-example"><strong>阅读例子</strong>{entry.example}</p></div>
     </details>)}</div> : <div className="reading-learning-empty"><h2>没有找到这个词</h2><p>可换一个短词，或查看全部现有词条。</p>
       <button type="button" onClick={() => { setQuery(""); setGroup("all"); searchRef.current?.focus(); }}>查看全部词条</button></div>}
-    <p className="reading-learning-boundary">例子帮助理解术语，不是在断言你的经历。本盘是否采用、为何采用，仍以报告中这条结论的条件与依据为准。</p>
+    <footer className="reading-learning-boundary">
+      <p>例子用来解释词义。想知道这个词和你有什么关系，可以回到报告，点原句里的词查看依据。</p>
+      <AppLink href="/knowledge?view=library"><BookOpenText aria-hidden="true" />资料管理与导入</AppLink>
+    </footer>
   </section>;
 }

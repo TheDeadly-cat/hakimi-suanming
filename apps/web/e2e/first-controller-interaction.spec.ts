@@ -113,7 +113,7 @@ test("first worker confirmation keeps input inert, then enables the new controll
     await expect(alias).toHaveValue("确认后输入的匿名研究案例");
     await expect(note).toHaveValue("合成核验资料；输入发生在首次接管完成之后。");
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(controlledDocument);
-    await expect(page).toHaveTitle("新建排盘 · 哈基米八字研究台");
+    await expect(page).toHaveTitle("填出生资料 · 哈基米八字");
     await capture(page, info, "first-claim-ready");
     expect(problems).toEqual([]);
   } finally { await proxy.close(); }

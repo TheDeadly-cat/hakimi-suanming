@@ -746,10 +746,10 @@ export async function waitForForegroundAppReady(page: Page): Promise<void> {
 export async function createDemoCase(page: Page, origin: string): Promise<string> {
   await page.goto(`${origin}/new?demo=1`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "新建排盘" })).toBeVisible();
-  await page.getByRole("button", { name: "生成我的命盘", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "确认出生资料与命盘", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "四柱候选结果" })).toBeVisible();
-  const save = page.getByRole("button", { name: "保存到本机并查看解读", exact: true });
+  await page.getByRole("button", { name: /^(核对出生资料|生成我的命盘)$/u }).click();
+  await expect(page.getByRole("heading", { name: /^(核对出生资料|确认出生资料与命盘)$/u })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^(命盘已生成|四柱候选结果)$/u })).toBeVisible();
+  const save = page.getByRole("button", { name: /^(保存出生资料，看解读|保存到本机并查看解读)$/u });
   await expect(save).toBeEnabled();
   await save.click();
   await page.waitForURL(/\/cases\/[0-9a-f-]+\/revisions\/[0-9a-f-]+$/iu);

@@ -10,11 +10,6 @@
   cursor: pointer;
 }
 
-.app-feedback-details > summary span {
-  margin-left: 12px;
-  color: var(--ink-500);
-}
-
 .app-feedback-details__body {
   display: grid;
   gap: 12px;

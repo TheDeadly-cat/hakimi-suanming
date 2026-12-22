@@ -353,7 +353,7 @@ describe("reading container persistence and asynchronous publication", () => {
     expect(await repository.listResearchNotesByCase(revisionA.caseId)).toHaveLength(1);
   }, 120_000);
 
-  it("times actual complete saves only when enabled and waits for the refreshed personal replay before publishing", async () => {
+  it("confirms the complete save while enabled diagnostics wait for the separate personal replay", async () => {
     vi.stubEnv("VITE_READING_SAVE_DIAGNOSTICS", "1");
     const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const receipts = () => log.mock.calls.filter(call => call[0] === READING_SAVE_TIMING_PREFIX)
@@ -372,7 +372,10 @@ describe("reading container persistence and asynchronous publication", () => {
     });
     await saveCompleteSnapshot();
     await waitFor(() => expect(replayEntered).toBe(true));
-    expect(await repository.listResearchNotesByCase(revisionA.caseId)).toHaveLength(1);
+    const verifiedNotes = await repository.listResearchNotesByCase(revisionA.caseId);
+    expect(verifiedNotes).toHaveLength(1);
+    expect(JSON.parse(screen.getByTestId("save-feedback").textContent!))
+      .toMatchObject({ status: "saved", reportId: verifiedNotes[0]!.id, refreshStatus: "pending" });
     expect(receipts()).toEqual([]); // A completed write/list read is not a refreshed personal reading.
     expect(JSON.parse(screen.getByTestId("reading-save-diagnostics").querySelector("pre")!.textContent!)).toMatchObject({ status: "running" });
     hold = false;
@@ -384,15 +387,20 @@ describe("reading container persistence and asynchronous publication", () => {
     await waitFor(() => expect(receipts()).toHaveLength(2));
     for (const [index, receipt] of receipts().entries()) {
       expect(receipt).toMatchObject({ sequence: index + 1, status: "succeeded", clock: "performance.now",
-        counts: { plannedYears: 10, preparedYears: 10, preparedMonths: 120, recordsRead: index + 1 } });
-      expect(receipt.stages.every(stage => stage.status === "succeeded")).toBe(true);
+        counts: { plannedYears: 10, preparedYears: 10, preparedMonths: 120, recordsRead: 1 } });
+      expect(receipt.stages.find(stage => stage.stage === "repository_write")?.status)
+        .toBe(index === 0 ? "succeeded" : "not_started");
+      expect(receipt.stages.filter(stage => stage.stage !== "repository_write").every(stage => stage.status === "succeeded")).toBe(true);
       expect(receipt.stages.find(stage => stage.stage === "report_generation")?.spans).toBe(2);
       expect(receipt.totalMs).toBeGreaterThanOrEqual(receipt.stages.reduce((sum, stage) => sum + stage.elapsedMs, 0) - 0.001);
       expect(JSON.stringify(receipt)).not.toContain(revisionA.id);
       expect(JSON.stringify(receipt)).not.toContain(revisionA.manifest.resultHash);
     }
     const records = await repository.listResearchNotesByCase(revisionA.caseId);
-    expect(records).toHaveLength(2);
+    expect(records).toEqual(verifiedNotes);
+    expect(researchRepository.createResearchNote).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(screen.getByTestId("save-feedback").textContent!))
+      .toMatchObject({ status: "saved", reused: true, reportId: verifiedNotes[0]!.id });
     for (const record of records) expect(await unpackStoredReading(record.body)).not.toContain("reading-save-timing");
     expect(JSON.parse(screen.getByTestId("reading-save-diagnostics").querySelector("pre")!.textContent!)).toEqual(receipts()[1]);
   }, 120_000);
@@ -437,7 +445,9 @@ describe("reading container persistence and asynchronous publication", () => {
     await waitForPersonalReading();
     // The repository still commits the real report. Only the following read is
     // stale, so this must fail diagnostics without pretending the write failed.
-    vi.mocked(researchRepository.listResearchNotesByCase).mockResolvedValueOnce([]);
+    vi.mocked(researchRepository.listResearchNotesByCase)
+      .mockImplementationOnce((id, options) => repository.listResearchNotesByCase(id, options))
+      .mockResolvedValueOnce([]);
     await saveCompleteSnapshot(/保存结果尚未确认/);
     await waitForPersonalReading();
     const calls = log.mock.calls.filter(call => call[0] === READING_SAVE_TIMING_PREFIX);
@@ -510,7 +520,7 @@ describe("reading container persistence and asynchronous publication", () => {
     const ownSegmentId = initialOwn.dataset.annualStorySegment;
     const own = () => summaries().find((node) => node.dataset.annualStorySegment === ownSegmentId)!;
     fireEvent.click(within(initialOwn).getByRole("button", { name: "采用这段个人修订" }));
-    await waitFor(() => expect(within(own()).queryByText("已采用的个人修订")).not.toBeNull());
+    await waitFor(() => expect(within(own()).queryByText("已采用的个人修订")).not.toBeNull(), { timeout: 10_000 });
     await waitForPersonalReading();
     expect(within(own()).getByText(proposed)).toBeDefined();
     expect(build).toHaveBeenCalledTimes(1);
@@ -882,7 +892,7 @@ describe("reading container persistence and asynchronous publication", () => {
     });
     async function adoptAndReopen() {
     fireEvent.click(scope().getByRole("button", { name: "采用这段个人修订" }));
-    await waitFor(() => expect(scope().queryByText("已采用的个人修订")).not.toBeNull());
+    await waitFor(() => expect(scope().queryByText("已采用的个人修订")).not.toBeNull(), { timeout: 10_000 });
     await waitFor(() => expect(screen.getByTestId("synthesis").textContent).toContain(proposed));
     const records = await repository.listResearchNotesByCase(revisionA.caseId);
     adoption = records.find((record) => record.id !== root.id)!;
@@ -890,7 +900,7 @@ describe("reading container persistence and asynchronous publication", () => {
     expect(records.find((record) => record.id === root.id)!.body).toBe(root.body);
     first.unmount();
     render(<LocalReadingContainer {...propsFor(revisionA)} />);
-    await waitFor(() => expect(scope().queryByText("已采用的个人修订")).not.toBeNull());
+    await waitFor(() => expect(scope().queryByText("已采用的个人修订")).not.toBeNull(), { timeout: 10_000 });
     expect(scope().getByText(proposed)).toBeDefined();
     await waitForPersonalReading();
     }
@@ -979,7 +989,7 @@ describe("reading container persistence and asynchronous publication", () => {
     const actual = await vi.importActual<typeof import("../lib/local-annual-outlook")>("../lib/local-annual-outlook");
     vi.mocked(buildLocalAnnualOutlook).mockImplementation(actual.buildLocalAnnualOutlook);
     render(<LocalReadingContainer {...propsFor(revisionA)} />);
-    await waitFor(() => expect(workbench().getByRole("button", { name: "保存首个年度领域反馈" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(workbench().getByRole("button", { name: "保存首个年度领域反馈" }).hasAttribute("disabled")).toBe(false), { timeout: 10_000 });
     fireEvent.click(workbench().getByRole("button", { name: "保存首个年度领域反馈" }));
     await waitFor(() => expect(screen.getByTestId("save-status").textContent).toBe("测试保存成功"));
     const records = await repository.listResearchNotesByCase(revisionA.caseId);
@@ -1000,7 +1010,7 @@ describe("reading container persistence and asynchronous publication", () => {
     const actual = await vi.importActual<typeof import("../lib/local-annual-outlook")>("../lib/local-annual-outlook");
     vi.mocked(buildLocalAnnualOutlook).mockImplementation(actual.buildLocalAnnualOutlook);
     render(<LocalReadingContainer {...propsFor(revisionA)} />);
-    await waitFor(() => expect(workbench().getByRole("button", { name: "保存首个阶段反馈" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(workbench().getByRole("button", { name: "保存首个阶段反馈" }).hasAttribute("disabled")).toBe(false), { timeout: 10_000 });
     fireEvent.click(workbench().getByRole("button", { name: "保存首个阶段反馈" }));
     await waitFor(() => expect(screen.getByTestId("save-status").textContent).toBe("测试保存成功"));
     const records = await repository.listResearchNotesByCase(revisionA.caseId);

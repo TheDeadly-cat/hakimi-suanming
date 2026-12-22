@@ -8,6 +8,8 @@ import type { AnnualEventTendency } from "./annual-event-tendencies";
 import type { KeyMonthEventTendency, KeyMonthEventEvidence } from "./key-month-event-tendencies";
 import type { AnnualRelationshipTiming } from "./annual-relationship-timing";
 import type { OutlookRescueTraceBundle } from "./outlook-rescue-trace";
+import { annualMoneyHeading } from "./annual-money-display";
+import { monthRelationshipProse, type MonthRelationshipChart } from "./month-relationship-prose";
 
 export const CONCRETE_PERIOD_PROSE_VERSION = "hakimi.concrete-period-prose/0.4.2" as const;
 export interface ConcreteLifeSentence {
@@ -30,6 +32,7 @@ export interface ConcretePeriodFact {
 }
 export interface ConcretePeriodProse {
   headline: string; text: string; facts: ConcretePeriodFact[]; signature: string;
+  annualMoneyHeading?: string;
   sentences?:ConcreteLifeSentence[];
   contentRules?:ConditionalContentAssessment;
 }
@@ -38,7 +41,7 @@ export interface ConcretePeriodInput {
   age: LocalReadingAgeContext; work?: ReadingContextWork;
   task?: NatalWealthResourceTask | null; verdict?: BriefAnnualDomainVerdict;
   lifeSignals?:{events:readonly (AnnualEventTendency|KeyMonthEventTendency)[];monthlyEvidence?:readonly KeyMonthEventEvidence[];
-    relationshipTiming?:AnnualRelationshipTiming;rescueTrace?:OutlookRescueTraceBundle;horizon:"year"|"month"};
+    monthChart?:MonthRelationshipChart;relationshipTiming?:AnnualRelationshipTiming;rescueTrace?:OutlookRescueTraceBundle;horizon:"year"|"month"};
 }
 type Scene = { work: string; result: string; guidance: string; purchases: string; resourceReuseSaving?: string; standard: string; shared: string; money: boolean };
 function scene(age: LocalReadingAgeContext, role: ReadingContextWork = "unspecified"): Scene {
@@ -117,6 +120,16 @@ function words(action: OutlookStemAction, domain: "career" | "wealth", s: Scene,
     劫财:{help:`有人加入协作或接走一部分任务，原先忙不过来的环节较能补上`,pressure:`参与的人变多，意见和责任却未统一，可能抢着决定又互相等`,topic:`可能增加协作人员，任务由谁完成需要重新说明`},
   };
   let value: Words = { ...(table[action.tenGod] ?? {help:"已开始的事情有继续推进的条件",pressure:"已开始的事情仍有受阻环节",topic:"现有事项的下一步需要确认"}), mechanism:`role:${action.tenGod}` };
+  if (!s.money && action.tenGod === "伤官") {
+    value = money ? { ...value,
+      help: `改做法时，可以先用手边的${s.purchases}，减少重复添置`,
+      pressure: `几次重做${s.result}，可能需要额外的时间和用品`,
+      topic: `例如想换一种做法完成${s.result}，可以先试一小部分，再决定要补哪些材料` }
+      : { ...value,
+        help: `展示${s.result}时，新的做法比较有机会被接受`,
+        pressure: `新做法可能不符合${s.standard}，先看清要求再动手`,
+        topic: `例如在${s.work}中，试着用不同的方法完成同一件事，再讲讲各自的好处` };
+  }
   // A wealth actor may reduce excessive preparation or remove essential help.
   // Its name alone must never turn either operation into a claim of income.
   if (policy ? policy.mechanism === "trim_redundant_preparation" : financial && (role === "wealth_first" || axis.pathId === "resource-wealth")) value = {mechanism:"trim_redundant_preparation",
@@ -170,6 +183,9 @@ function concreteHeadline(actor:OutlookStemAction|undefined,domain:"career"|"wea
   if(detail.mechanism.startsWith("needed_support")||detail.mechanism.startsWith("protect_needed_support")||detail.mechanism.startsWith("fund_execution_support"))return domain === "career"?"必要指导和协助能否跟上任务是关键":"必要工具、课程和协助的钱要留出来";
   const career:Record<string,string>={正印:pressure?"补资料或培训容易拖慢任务":"指导和学习能否用于实际任务是重点",偏印:pressure?"换工具、换办法容易返工":"新工具、新办法值得小范围试用",食神:help?"熟悉的任务和作品更容易做成":"原有任务能否持续做完是重点",伤官:help?"方案或改法有被试用的机会":pressure?"方案容易遇到标准或修改上的分歧":"方案表达与改法试用是重点",正财:"交付、验收和收尾是重点",偏财:s.money?"新合作和临时项目是重点":"新活动和临时任务是重点",正官:"职责、审核和完成期限是重点",七杀:"急任务、集中要求与赶工是重点",比肩:"独立负责与合作交接需要说清楚",劫财:"协作参与和任务分工可能调整"};
   const wealth:Record<string,string>={正印:`${s.purchases}的花费要看实际用途`,偏印:pressure?"换工具或补课程，容易产生两套费用":"专项工具与课程的用途是重点",食神:s.money?"已有服务的延续和维护费用是重点":"旧用品的沿用和维护是重点",伤官:"试做、改版和追加材料的花费是重点",正财:s.money?(help?"原约定款项有确认、结算机会":pressure?"已有款项容易卡在确认和到账":"已有约定的钱要核对清楚"):"费用分摊和用品归还是重点",偏财:s.money?(help?"额外合作有机会，先谈清报酬":pressure?"临时垫付与追加预算要留意":"新合作的费用与分配是重点"):"新活动的费用和用品要先安排",正官:"履行约定所需的费用不能漏算",七杀:"几项急用费用可能集中出现",比肩:"各自出多少、分多少需要说清楚",劫财:"追加出资和费用分担需要说清楚"};
+  if (!s.money && actor.tenGod === "伤官") return domain === "career"
+    ? `${s.work}中，尝试新做法时要兼顾原有要求`
+    : `调整${s.result}前，先看手边的用品是否够用`;
   if(domain === "wealth"&&!s.money&&["比肩","劫财"].includes(actor.tenGod))return "用品使用、活动时间和共同分担要说清楚";
   return (domain === "career"?career:wealth)[actor.tenGod]??"现有事项需要确认具体安排";
 }
@@ -263,7 +279,20 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
       .flatMap(item=>actions[item.actionIndex!]?[{index:item.actionIndex!,action:actions[item.actionIndex!]}]:[]);
   };
   let headline="";
+  let moneyHeading: string | undefined;
   if(input.domain === "relationship"){
+    if (signals.horizon === "month" && signals.monthChart && signals.monthlyEvidence) {
+      const selected = events.filter((event): event is KeyMonthEventTendency => !("evidence" in event));
+      const words = monthRelationshipProse(signals.monthChart, selected, signals.monthlyEvidence);
+      if (words) {
+        const sources = selected.flatMap(eventSources);
+        if (!sources.length) sources.push({ kind: "scope", id: "scope", detail: "no independent monthly contact" });
+        const kind = selected.length === 0 || selected.some(event => event.direction === "mixed")
+          ? "topic" : selected.every(event => event.category === "separation") ? "caution" : "opportunity";
+        add(words.text, kind, sources);
+        return { ...words, facts, sentences, signature: JSON.stringify([words.headline, words.text, sources.map(source => source.id)]) };
+      }
+    }
     const romance=events.find(event=>event.category === "romance"),commitment=events.find(event=>event.category === "commitment"),separation=events.find(event=>event.category === "separation");
     headline=romance?.relationshipState === "separated"?"联系与关系发展有线索"
       :!romance&&!commitment&&separation?.relationshipState === "separated"?separation.level === "weak"?"旧事交接或联系边界可能调整，线索较弱":"旧事交接或联系边界有调整线索"
@@ -291,6 +320,11 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
     const special=axis&&(["resource-wealth","official-resource","killings-resource","food-killings"].includes(axis.pathId)||input.task?.preferredPathId===axis.pathId&&["wealth_first","resource_first","official_joint"].includes(input.task?.task??""));
     const financialActor=actions.find(action=>action.visibility === "visible"&&["正财","偏财"].includes(action.tenGod))??actions.find(action=>["正财","偏财"].includes(action.tenGod));
     const specialProse=special&&financialActor?supportAllocationProse(financialActor,"wealth"):null;
+    const lossActors = loss ? actorRefs(loss) : [];
+    if (signals.horizon === "year") {
+      moneyHeading = annualMoneyHeading({ inflow, incomeActor: leadingInflow?.action, loss, verdict: input.verdict,
+        lossActors: lossActors.map(item => item.action), supportOnly: Boolean(special), allocationActor: financialActor });
+    }
     headline=inflow?hiddenOnly?"收入有辅助性线索，先看已有实际安排":direct?"已有报酬与回款的兑现更突出":extra?"新增合作与额外收入机会更突出":"有款项确认或进账线索"
       :specialProse&&(!loss||["obstructs","mixed"].includes(financialActor!.effect))?specialProse.headline:loss?loss.level === "weak"?actorRefs(loss).length?"额外承担有较弱线索，先看实际收支":"旧有开支与负担仍影响结余":"财运更看能留下多少，支出压力较突出":"现有收支安排是重点，增收线索不突出";
     if(inflow){
@@ -301,7 +335,7 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
       add(text+auxiliary+(inflow.level === "weak"&&!hiddenOnly?"目前只是较弱线索。":""),"opportunity",eventSources(inflow),inflow,leadingInflow?.index);
     }
     if(loss){
-      const used=actorRefs(loss),peer=used.filter(item=>["比肩","劫财"].includes(item.action.tenGod)),financial=used.filter(item=>["正财","偏财"].includes(item.action.tenGod)),resource=used.filter(item=>["正印","偏印"].includes(item.action.tenGod)),output=used.filter(item=>["食神","伤官"].includes(item.action.tenGod));
+      const used=lossActors,peer=used.filter(item=>["比肩","劫财"].includes(item.action.tenGod)),financial=used.filter(item=>["正财","偏财"].includes(item.action.tenGod)),resource=used.filter(item=>["正印","偏印"].includes(item.action.tenGod)),output=used.filter(item=>["食神","伤官"].includes(item.action.tenGod));
       const text=peer.length?"同业或合作中的竞争、利益分配更要留意；可能自己承担较多，最终分到的报酬却未同步，重点是收益份额。"
         :financial.length&&!special?"原约定款项的兑现容易拖延，临时周转或合作支出又可能增加；这是回款与现金安排的压力，不直接等于收入来源消失。"
           :resource.length?"付出的时间、支持成本与最终回报不容易接上，可能先承担职业、经营或家庭方面的必要费用，收益却还未落实；重点是结余被消耗。"
@@ -374,7 +408,7 @@ function differentiatedLifeProse(input:ConcretePeriodInput,contentRules:Conditio
     }
   }
   if(!headline)headline="按已有领域条件推进";
-  return {headline,text:sentences.map(sentence=>sentence.text).join(""),facts,sentences,signature:JSON.stringify([input.domain,headline,sentences.map(sentence=>[sentence.text,sentence.sources.map(source=>source.id)])])};
+  return {headline,...(moneyHeading ? {annualMoneyHeading:moneyHeading} : {}),text:sentences.map(sentence=>sentence.text).join(""),facts,sentences,signature:JSON.stringify([input.domain,headline,sentences.map(sentence=>[sentence.text,sentence.sources.map(source=>source.id)])])};
 }
 
 /** Exact task and rescue operations explain why two superficially similar

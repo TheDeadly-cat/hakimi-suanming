@@ -1,7 +1,12 @@
 const CACHE_PREFIX = "hakimi-shell-";
 const CACHE_VERSION = "__CACHE_VERSION__";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
+// Older controllers prune every third hakimi-shell-* cache on BOOT_OK, even
+// while its owner is installing. Keep the incoming package out of that set.
+const STAGING_PREFIX = "hakimi-staged-shell-v1-";
+const STAGING_NAME = `${STAGING_PREFIX}${CACHE_VERSION}`;
 const CACHE_META_URL = new URL("/__hakimi_cache_meta__", self.location.origin).toString();
+const BOOT_RETRY_URL = new URL("/__hakimi_boot_retry_v1__", self.location.origin).toString();
 const CONTROLLER_TAKEOVER_HOLD_URL = new URL(
   "/__hakimi_controller_takeover_hold_v1__",
   self.location.origin
@@ -305,15 +310,58 @@ function isLegacyBridgeDescriptor(descriptor) {
   return descriptorsEqual(descriptor, LEGACY_BRIDGE_DATABASE);
 }
 
+// A migration (including a republish after a failed trial) must expose its
+// actual, unconfirmed cache receipt BEFORE the source pages retire. Only a
+// run of same-descriptor desktop v13 upgrades may defer publication.
+const BRIDGE_INSTALLATION = isLegacyBridgeDescriptor(CURRENT_RELEASE_DATABASE);
+
+// Several updates can replace one another before an old window closes. Never
+// infer ownership from timestamps: a worker may still need its offline copy.
+function stagedNameForWorker(worker) {
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    function finish(name) {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(name);
+    }
+    const timer = setTimeout(() => finish(null), 1000);
+    channel.port1.onmessage = ({ data }) => finish(
+      data?.type === "BUILD_VERSION" && isNonEmptyString(data.buildVersion)
+        ? STAGING_PREFIX + data.buildVersion : null
+    );
+    try { worker.postMessage({ type: "GET_BUILD_VERSION" }, [channel.port2]); }
+    catch { finish(null); }
+  });
+}
+
+async function reclaimSupersededStages(names) {
+  const older = names.filter(name => name.startsWith(STAGING_PREFIX) && name !== STAGING_NAME);
+  if (!older.length) return;
+  const { active, waiting } = self.registration;
+  const keep = await Promise.all([active, waiting].filter(Boolean).map(stagedNameForWorker));
+  if (keep.includes(null) || self.registration.active !== active || self.registration.waiting !== waiting) return;
+  await Promise.allSettled(older.filter(name => !keep.includes(name)).map(name => caches.delete(name)));
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      const cache = await caches.open(CACHE_NAME);
+      const names = BRIDGE_INSTALLATION ? await caches.keys() : [];
+      await reclaimSupersededStages(names);
+      const previous = names.filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME);
+      const stage = previous.length >= MAX_CACHE_GENERATIONS &&
+        (await readShellGenerations(previous)).every(shell => shell.valid && isLegacyBridgeDescriptor(shell));
+      if (names.includes(STAGING_NAME)) await caches.delete(STAGING_NAME);
+      const installation = stage ? STAGING_NAME : CACHE_NAME;
+      const cache = await caches.open(installation);
       try {
         // An exact A build may be installed again during an authorized B -> A
         // rollback. Never inherit its earlier A -> B uncertainty marker.
         await cache.delete(CONTROLLER_TAKEOVER_HOLD_URL);
+        await cache.delete(BOOT_RETRY_URL);
         await cache.addAll(APP_SHELL);
+        if (stage) await checkStagedDocument(cache);
         await cache.put(
           CACHE_META_URL,
           new Response(
@@ -329,16 +377,85 @@ self.addEventListener("install", (event) => {
         );
       } catch (error) {
         // A partially populated generation must never become a rollback candidate.
-        await caches.delete(CACHE_NAME);
+        await caches.delete(installation);
         throw error;
       }
     })()
   );
 });
 
+async function checkStagedDocument(cache) {
+  const root = await cache.match("/", { ignoreVary: true });
+  if (root?.status !== 200 || root.url !== new URL("/", self.location.origin).href ||
+      !(await root.text()).includes(`<meta name="hakimi-build-version" content="${CACHE_VERSION}"`)) {
+    throw new Error("Staged application shell does not match the installing worker");
+  }
+}
+
+// CacheStorage has no rename. Publish the exact installed responses, never a
+// fresh download from a possibly different deployment. Only the final metadata
+// write makes the copy eligible for the normal one-shot trial and BOOT_OK.
+async function publishStagedShell() {
+  const staged = await caches.open(STAGING_NAME);
+  const receipt = await staged.match(CACHE_META_URL);
+  if (!receipt) return;
+  const generation = normalizeCacheGeneration(await receipt.clone().json(), CACHE_NAME, 0);
+  if (!generation.valid || generation.legacyBridge || generation.bootAttempted ||
+      !descriptorsEqual(generation, CURRENT_RELEASE_DATABASE)) return;
+  await checkStagedDocument(staged);
+  const destination = await caches.open(CACHE_NAME);
+  const existing = await destination.match(CACHE_META_URL);
+  if (existing) {
+    // A delayed cleanup must never reset bootAttempted or the retry budget.
+    const current = normalizeCacheGeneration(await existing.json(), CACHE_NAME, 0);
+    if (current.valid && current.installedAt === generation.installedAt &&
+        descriptorsEqual(current, generation)) {
+      await caches.delete(STAGING_NAME);
+      return;
+    }
+    await destination.delete(CACHE_META_URL);
+  }
+  await destination.delete(BOOT_RETRY_URL);
+  for (let index = 0; index < APP_SHELL.length; index += 8) {
+    const batch = await Promise.allSettled(APP_SHELL.slice(index, index + 8).map(async path => {
+      const response = await staged.match(path, { ignoreVary: true });
+      if (response?.status !== 200 || response.url !== new URL(path, self.location.origin).href) {
+        throw new Error("Incomplete staged application shell");
+      }
+      await destination.put(path, response);
+    }));
+    if (batch.some(result => result.status === "rejected")) return;
+  }
+  // Use the same Cache handle: an older worker deleting it mid-copy must
+  // never leave a fresh, metadata-only generation eligible for a trial.
+  await destination.put(CACHE_META_URL, receipt);
+  const published = await readCacheGeneration(CACHE_NAME, 0);
+  if (published.valid && published.installedAt === generation.installedAt &&
+      descriptorsEqual(published, generation)) await caches.delete(STAGING_NAME);
+}
+
+let publishingShell;
+async function resumeShellPublication() {
+  if (!publishingShell) {
+    publishingShell = publishStagedShell().catch(() => {
+      // Quota or IO failure: the incomplete copy has no receipt. Navigation
+      // can still use a compatible confirmed shell, then retry from staging.
+    }).finally(() => { publishingShell = undefined; });
+  }
+  await publishingShell;
+}
+
 self.addEventListener("activate", (event) => {
   // Activation only grants control. A generation is stable after a matching BOOT_OK.
   event.waitUntil((async () => {
+    const installed = BRIDGE_INSTALLATION ? await caches.keys() : [];
+    if (installed.includes(STAGING_NAME)) {
+      if (installed.includes(CACHE_NAME)) {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.delete(CONTROLLER_TAKEOVER_HOLD_URL);
+      }
+      await resumeShellPublication();
+    }
     await self.clients.claim();
     const cacheNames = await caches.keys();
     await Promise.allSettled(cacheNames
@@ -628,8 +745,8 @@ async function confirmCurrentBoot() {
 }
 
 async function pruneShellGenerations() {
+  if (self.registration?.installing || self.registration?.waiting) return;
   const cacheNames = await caches.keys();
-  const shellCacheNames = cacheNames.filter((cacheName) => cacheName.startsWith(CACHE_PREFIX));
   const generations = await readShellGenerations(cacheNames);
   const previousGenerations = generations
     .filter((generation) => generation.cacheName !== CACHE_NAME)
@@ -645,9 +762,13 @@ async function pruneShellGenerations() {
       .map((generation) => generation.cacheName)
   ]);
 
+  // An install may have started while the metadata was being read. This old
+  // client acknowledgement must not reclaim any installing or waiting build.
+  if (self.registration?.installing || self.registration?.waiting) return;
   await Promise.all(
-    shellCacheNames
-      .filter((cacheName) => !retainedCacheNames.has(cacheName))
+    cacheNames
+      .filter(name => name.startsWith(STAGING_PREFIX) ||
+        (name.startsWith(CACHE_PREFIX) && !retainedCacheNames.has(name)))
       .map((cacheName) => caches.delete(cacheName))
   );
 }
@@ -763,6 +884,7 @@ async function bindConfirmedPreviousClient(event, message) {
     postBootAck(event, false, "GENERATION_NOT_COMPATIBLE", generation, message.buildVersion);
     return;
   }
+  await prepareBootRetry(generation, cacheNames);
   postBootAck(
     event,
     true,
@@ -2498,6 +2620,86 @@ async function matchRetainedGenerationResource(request, preferredCacheName) {
   return undefined;
 }
 
+// A failed first boot must fall back to a working shell before we can try
+// again. Keep this separate from the installation and BOOT_OK receipts.
+let bootRetryBusy = false;
+
+function canRetryBoot(current, previous) {
+  return current?.valid && current.bootAttempted && !current.bootConfirmed &&
+    isLegacyBridgeDescriptor(CURRENT_RELEASE_DATABASE) &&
+    descriptorsEqual(current, CURRENT_RELEASE_DATABASE) &&
+    descriptorsEqual(previous, CURRENT_RELEASE_DATABASE) &&
+    !activeClientFreezeSession && !activeControllerTakeoverSession;
+}
+
+function bootRetryReceipt(current, previous, spent) {
+  return new Response(JSON.stringify({
+    installedAt: current.installedAt,
+    fallback: previous.cacheName,
+    fallbackInstalledAt: previous.installedAt,
+    spent
+  }));
+}
+
+async function prepareBootRetry(previous, cacheNames) {
+  const order = cacheNames.indexOf(CACHE_NAME);
+  if (order < 0 || bootRetryBusy || !isLegacyBridgeDescriptor(previous)) return;
+  bootRetryBusy = true;
+  try {
+    const current = await readCacheGeneration(CACHE_NAME, order);
+    if (!canRetryBoot(current, previous)) return;
+    const cache = await caches.open(CACHE_NAME);
+    if (!await cache.match(BOOT_RETRY_URL)) {
+      await cache.put(BOOT_RETRY_URL, bootRetryReceipt(current, previous, false));
+    }
+  } catch {
+    // Storage failures must not prevent a confirmed fallback from starting.
+  } finally {
+    bootRetryBusy = false;
+  }
+}
+
+async function retryInterruptedBoot(current, previous) {
+  if (bootRetryBusy || !canRetryBoot(current, previous) || self.navigator?.onLine === false) return;
+  bootRetryBusy = true;
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const receipt = await (await cache.match(BOOT_RETRY_URL))?.json();
+    if (receipt?.spent !== false || receipt.installedAt !== current.installedAt ||
+        receipt.fallback !== previous.cacheName || receipt.fallbackInstalledAt !== previous.installedAt) return;
+
+    // Only probe the public root. Never send the deep link or serve network
+    // HTML. A newer deployment, a redirect or an offline start stays on A.
+    const shell = await matchCurrentCache("/");
+    if (!shell) return;
+    const html = await shell.clone().text();
+    if (!html.includes(`<meta name="hakimi-build-version" content="${CACHE_VERSION}"`)) return;
+    const root = new URL("/", self.location.origin).href;
+    const probe = await fetch(root, {
+      cache: "no-store", mode: "same-origin", redirect: "error", referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(2500)
+    });
+    if (probe.status !== 200 || probe.url !== root || await probe.text() !== html) return;
+
+    const latest = await readCacheGeneration(CACHE_NAME, current.fallbackOrder);
+    const committed = await readCommittedReleaseState();
+    if (latest.installedAt !== current.installedAt || !canRetryBoot(latest, previous) ||
+        !generationCompatibleWithCommittedState(latest, committed) ||
+        (committed.status === "ready" &&
+          ![previous.cacheName, CACHE_NAME].includes(cacheNameForVersion(committed.state.committedBuild))) ||
+        await controllerTakeoverNavigationMustHold()) return;
+
+    // Consume before responding, even if the tab closes again. Only the
+    // existing BOOT_OK protocol is allowed to confirm this generation.
+    await cache.put(BOOT_RETRY_URL, bootRetryReceipt(current, previous, true));
+    return shell;
+  } catch {
+    return undefined;
+  } finally {
+    bootRetryBusy = false;
+  }
+}
+
 async function routeUnconfirmedNavigation(generations, committed) {
   const currentGeneration = generations.find((generation) => generation.cacheName === CACHE_NAME);
   const currentCompatible = generationCompatibleWithCommittedState(currentGeneration, committed);
@@ -2515,6 +2717,10 @@ async function routeUnconfirmedNavigation(generations, committed) {
   if (rollbackGeneration) {
     const rollbackShell = await matchGenerationCache(rollbackGeneration.cacheName, "/");
     if (rollbackShell) {
+      if (currentCompatible) {
+        const retry = await retryInterruptedBoot(currentGeneration, rollbackGeneration);
+        if (retry) return { response: retry, cacheName: CACHE_NAME };
+      }
       return { response: rollbackShell, cacheName: rollbackGeneration.cacheName };
     }
   }
@@ -2651,7 +2857,11 @@ async function handleNavigation(event) {
   }
   const request = event.request;
   const clientId = eventClientId(event);
-  const cacheNames = await caches.keys();
+  let cacheNames = await caches.keys();
+  if (BRIDGE_INSTALLATION && cacheNames.includes(STAGING_NAME)) {
+    await resumeShellPublication();
+    cacheNames = await caches.keys();
+  }
   const generations = await readShellGenerations(cacheNames);
   const committed = await readCommittedReleaseState();
   const rollbackOrFirstBoot = await routeUnconfirmedNavigation(generations, committed);
@@ -2694,7 +2904,9 @@ async function handleNavigation(event) {
 
   // Existing shell caches with missing/corrupt/incompatible metadata fail closed;
   // fetching deployment HTML here would create an unverified mixed generation.
-  if (generations.length > 0) throw new Error("No compatible offline application shell");
+  if (generations.length > 0 || (BRIDGE_INSTALLATION && cacheNames.includes(STAGING_NAME))) {
+    throw new Error("No compatible offline application shell");
+  }
 
   const response = await fetch(request);
   return finalizeControllerTakeoverSafeNavigation(response, clientId, CACHE_NAME);

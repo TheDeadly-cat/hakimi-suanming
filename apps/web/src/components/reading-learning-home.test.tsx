@@ -4,6 +4,7 @@ import { KnowledgePage } from "../pages/knowledge-page";
 import { LEARNING_ENTRIES, readLearningReportLocator } from "../lib/reading-learning";
 import { READING_GLOSSARY } from "../lib/reading-plain-summary";
 import { READING_NAVIGATION_STORAGE_KEY } from "../lib/reading-navigation-context";
+import { LOCAL_READING_EDITION_VERSION } from "../lib/local-reading-version";
 
 const caseId = "11111111-1111-4111-8111-111111111111";
 const revisionId = "22222222-2222-4222-8222-222222222222";
@@ -12,7 +13,7 @@ const { getCase, listDocuments } = vi.hoisted(() => ({ getCase: vi.fn(), listDoc
 vi.mock("@hakimi/storage", () => ({ caseRepository: { getCase }, knowledgeRepository: { listDocuments } }));
 
 function currentNavigation(overrides: unknown[] = []) {
-  const identity = [caseId, revisionId, resultHash, ruleProfileDigest, "hakimi.local-reading-edition/0.22.3", "hakimi.reading-explanation-index/0.1.0", true];
+  const identity = [caseId, revisionId, resultHash, ruleProfileDigest, LOCAL_READING_EDITION_VERSION, "hakimi.reading-explanation-index/0.1.0", true];
   overrides.forEach((value, index) => { identity[index] = value as string; });
   return JSON.stringify({ version: 1, identity: JSON.stringify(identity), selection: { topic: "wealth", year: 2030 } });
 }
@@ -27,14 +28,19 @@ beforeEach(() => {
   listDocuments.mockReset();
 });
 
-it("opens the existing 31 glossary entries directly without requiring a document import", () => {
+it("opens the complete glossary with a group and example for each term without requiring an import", () => {
   const view = render(<KnowledgePage />);
   expect(screen.getByRole("heading", { level: 1, name: "读懂报告里的词" })).toBeTruthy();
-  expect(view.container.querySelectorAll("[data-learning-term]")).toHaveLength(31);
+  expect(new Set(READING_GLOSSARY.map(entry => entry.id)).size).toBe(41);
+  expect([...view.container.querySelectorAll<HTMLElement>("[data-learning-term]")].map(row => row.dataset.learningTerm))
+    .toEqual(READING_GLOSSARY.map(entry => entry.id));
   expect(LEARNING_ENTRIES.map(({ id, term, explanation }) => ({ id, term, explanation }))).toEqual(READING_GLOSSARY);
   expect(LEARNING_ENTRIES.every(entry => entry.group && entry.example.length > 10)).toBe(true);
   expect(screen.queryByRole("button", { name: "导入资料" })).toBeNull();
   expect(screen.getByRole("link", { name: "资料管理与导入" }).getAttribute("href")).toBe("/knowledge?view=library");
+  expect(within(screen.getByRole("navigation", { name: "学习页面去向" })).queryByRole("link", { name: "资料管理与导入" })).toBeNull();
+  expect(screen.getByRole("searchbox", { name: "搜索术语" }).compareDocumentPosition(
+    screen.getByRole("link", { name: "资料管理与导入" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole("link", { name: "到档案看报告" }).getAttribute("href")).toBe("/reports");
   expect(listDocuments).not.toHaveBeenCalled();
   expect(getCase).not.toHaveBeenCalled();
@@ -56,7 +62,7 @@ it("searches a novice term, automatically reveals its original explanation and r
   fireEvent.click(screen.getByRole("button", { name: "查看全部词条" }));
   expect(search).toHaveProperty("value", "");
   expect(document.activeElement).toBe(search);
-  expect(view.container.querySelectorAll("[data-learning-term]")).toHaveLength(31);
+  expect(view.container.querySelectorAll("[data-learning-term]")).toHaveLength(READING_GLOSSARY.length);
 });
 
 it("supports browsing time terms and searching the familiar word 流月 without making a separate glossary", () => {
@@ -68,6 +74,39 @@ it("supports browsing time terms and searching the familiar word 流月 without 
   expect(card.open).toBe(true);
   expect(card.textContent).toContain("节令月");
   expect(card.textContent).toContain("不是公历二月整月");
+});
+
+it("finds existing entries by the names used on the chart and in navigation, within the selected group", () => {
+  const view = render(<KnowledgePage />);
+  const search = screen.getByRole("searchbox", { name: "搜索术语" });
+  function results(value: string) {
+    fireEvent.change(search, { target: { value } });
+    return [...view.container.querySelectorAll<HTMLDetailsElement>("[data-learning-term][open]")].map(row => row.dataset.learningTerm);
+  }
+  for (const term of ["岁运", "大运流年", " 大运 与 流年 "]) expect(results(term)).toEqual(["decade", "year"]);
+  expect(results("日干")).toEqual(["day-stem", "day-master"]);
+  expect(results(" 日 干 ")).toEqual(["day-stem", "day-master"]);
+  expect(results("月支")).toEqual(["month-branch", "month-command"]);
+  expect(results("挤占学习时间")).toEqual(["wealth-controls-resource"]);
+  expect(results("日主强弱")).toEqual(["strength"]);
+  fireEvent.click(screen.getByRole("button", { name: "读图起点" }));
+  expect(results("岁运")).toEqual([]);
+  expect(results("月支")).toEqual(["month-branch", "month-command"]);
+  expect(results("财克印")).toEqual([]);
+  expect(results("constructor")).toEqual([]);
+});
+
+it("shows all eight pillar positions and 本气 in the basics, and 财克印 with the relations", () => {
+  const view = render(<KnowledgePage />);
+  fireEvent.click(screen.getByRole("button", { name: "读图起点" }));
+  for (const term of ["年干", "年支", "月干", "月支", "日干", "日支", "时干", "时支", "本气"]) {
+    const card = screen.getByText(term, { selector: "summary span" }).closest("details")!;
+    expect(card.querySelector(".reading-learning-example")?.textContent?.length).toBeGreaterThan(15);
+  }
+  fireEvent.click(screen.getByRole("button", { name: "关系名称" }));
+  const relation = view.container.querySelector('[data-learning-term="wealth-controls-resource"]')!;
+  expect(relation.querySelector(".reading-learning-example")?.textContent).toContain("交付挤占学习时间");
+  expect(view.container.querySelector('[data-learning-term="day-stem"]')).toBeNull();
 });
 
 it("returns only to the same available case and revision without persisting search or changing the reading context", async () => {
