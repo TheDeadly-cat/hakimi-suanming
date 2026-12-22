@@ -17,7 +17,8 @@ import { buildMainRouteReading, type MainRouteReading } from "../lib/main-route-
 import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import type { LocalReadingTimeline } from "../lib/local-reading-timeline";
 import { ReadingMainRouteCard } from "./reading-main-route-card";
-import { ReadingYearsReview, type ReviewSelection } from "./reading-years-review";
+import { ReadingYearsReview, reviewScope, type ReviewSelection } from "./reading-years-review";
+import type { PreviousYearReader } from "../lib/reading-previous-year";
 import { YearEventDrafts } from "./reading-year-event";
 import { ReadingAnnualBasis } from "./reading-annual-basis";
 import { ReadingYearPicker } from "./reading-year-picker";
@@ -47,6 +48,7 @@ interface Props {
   timeReadingSource?: ReadingTimeSource;
   onTimeUncertaintyChange?: (value: ReadingTimeUncertainty) => void;
   onRequestYear?: (year: number, span?: number) => void; monthsLoading?: boolean; loading?: boolean;
+  previousYearReader?: PreviousYearReader;
   onSelectionChange?: (selection: ReadingNavigationSelection) => void;
   onMainRouteSelectionChange?: (selection: MainRouteSaveSelection) => void;
   saveScopeAction?: ReactNode;
@@ -144,7 +146,7 @@ export function ReadingExplanationWorkbench(props: Props) {
   </YearEventDrafts>;
 }
 
-function ReadingExplanationContent({ index: liveIndex, revision, records, example = false, chartTopics, outlookChoice, timeReadingSource, onTimeUncertaintyChange, onRequestYear, onSelectionChange, onMainRouteSelectionChange, saveScopeAction, saveMainRouteAction, mainRouteSource, monthsLoading, loading = false }: Props) {
+function ReadingExplanationContent({ index: liveIndex, revision, records, example = false, chartTopics, outlookChoice, timeReadingSource, onTimeUncertaintyChange, onRequestYear, onSelectionChange, onMainRouteSelectionChange, saveScopeAction, saveMainRouteAction, mainRouteSource, monthsLoading, loading = false, previousYearReader }: Props) {
   const componentId = useId();
   const periodIdentity = periodHistoryIdentity(revision, example);
   const [step, setStep] = useState(() => timeReadingSource ? readPeriodStep(periodIdentity) : null);
@@ -323,6 +325,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     } catch (reason) { return { value: null, error: safeVisibleErrorMessage(reason, "当前人物与走势来源未能对应，请重新打开这份资料。") }; } },
   [revision, mainRouteSource?.annual, mainRouteSource?.timeline, mainRouteSource?.includeHour, index, query.year, query.branchId, overview.range, currentYear]);
   const mainRoute = mainRouteResult.value;
+  const reviewYear = mainRoute && reviewSelection?.scope === reviewScope(mainRoute, example) ? reviewSelection.year : undefined;
   useLayoutEffect(() => {
     // Invalidate a confirmation before the changed selection becomes interactive.
     onMainRouteSelectionChange?.({ model: mainVisible ? mainRoute : null,
@@ -468,7 +471,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     returnPoint.current = null; pendingFocus.current = "topic"; setSelectedId(null);
     setRouteDetail(null);
     if (topic === "summary") setOverview(previous => ({ ...previous, view: "natal" }));
-    const from = mainVisible && mainRoute?.primaryYear ? { ...query, year: year ?? validRouteDetail?.year ?? mainRoute.primaryYear,
+    const from = mainVisible && mainRoute?.primaryYear ? { ...query, year: year ?? validRouteDetail?.year ?? reviewYear ?? mainRoute.primaryYear,
       branchId: mainRoute.selectedBranchId ?? query.branchId } : query;
     const next = readingTopicSelection(index, from, topic);
     setQuery(next);
@@ -630,9 +633,10 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
         setOverview({view: "main", range: "three_years"});
         onRequestYear(year, 3);
       })}
+      reviewYear={validRouteDetail?.year ?? reviewYear}
       review={overview.range !== "year" && !validRouteDetail && mainRoute.status === "ready" &&
         <ReadingYearsReview model={mainRoute} index={index} example={example} canRecord={mainRouteSource!.canEdit}
-          monthsLoading={monthsLoading || loading} onRequestMonths={onRequestYear}
+          monthsLoading={monthsLoading || loading} onRequestMonths={onRequestYear} previousYearReader={previousYearReader}
           onBrowseYear={onRequestYear && (year => {
             pendingFocus.current = "review";
             setReviewSelection(undefined);

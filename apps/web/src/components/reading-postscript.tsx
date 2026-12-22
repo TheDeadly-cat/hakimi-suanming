@@ -119,6 +119,7 @@ function PostscriptEditor({ notes, conclusion, label }: { notes: Notes; conclusi
   const saving = useRef(false);
   const [open, setOpen] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [confirmed, setConfirmed] = useState<ReadingCaseReviewThread | null>(null);
   const [state, setState] = useState<{ target: ReadingCaseReviewTarget; thread: ReadingCaseReviewThread } | null>(null);
   const [fact, setFact] = useState<Fact>(() => drafts.get(conclusion) ?? { description: "", occurredAt: "" });
   const [error, setError] = useState("");
@@ -152,7 +153,8 @@ function PostscriptEditor({ notes, conclusion, label }: { notes: Notes; conclusi
     setMessage("");
   }
   async function save() {
-    if (!state?.thread.canAppend || notes.saving || saving.current || !safeVisibleText(fact.description, "")) return;
+    if (!state || (!state.thread.canAppend && !(state.thread.parallel && confirmed === state.thread))
+      || notes.saving || saving.current || !safeVisibleText(fact.description, "")) return;
     saving.current = true;
     notes.setSaving(true);
     setBusy(true);
@@ -160,6 +162,7 @@ function PostscriptEditor({ notes, conclusion, label }: { notes: Notes; conclusi
     setMessage("");
     try {
       await appendReadingCaseReview({ target: state.target, expectedLatest: state.thread.latest?.ref ?? null,
+        confirmedParallel: state.thread.parallel,
         draft: { ...emptyReadingCaseReviewDraft(), fact } });
       drafts.delete(conclusion);
       setFact({ occurredAt: "", description: "" });
@@ -204,17 +207,21 @@ function PostscriptEditor({ notes, conclusion, label }: { notes: Notes; conclusi
           ref={e.record.id === linked ? linkedEntry : undefined} tabIndex={e.record.id === linked ? -1 : undefined}
           aria-current={e.record.id === linked ? "true" : undefined}>
           {e.record.id === linked && visible.length > 1 && <small className="postscript-locator">从个人档案打开的这条后记</small>}
+          {thread.parallel?.some(ref => ref.noteId === e.record.id) && <strong>待核对的并行后记</strong>}
+          {e.value.parallelPrevious && <strong>已核对并接续此前的并行后记</strong>}
           <NoteText note={e.value} />
           <small>记于 {formatDateTime(e.record.createdAt)}</small>
         </section>)}
-        {thread.canAppend && <form className="reading-review-form" onSubmit={event => { event.preventDefault(); void save(); }}>
+        {thread.parallel && <label><input type="checkbox" disabled={busy} checked={confirmed === thread}
+          onChange={event => setConfirmed(event.target.checked ? thread : null)} /> 我已核对以上并行后记，全部保留并接着写</label>}
+        {(thread.canAppend || thread.parallel) && <form className="reading-review-form" onSubmit={event => { event.preventDefault(); void save(); }}>
           <label htmlFor={id + "-date"}>发生日期（选填）</label>
           <input id={id + "-date"} type="date" disabled={busy} value={fact.occurredAt}
             onChange={event => edit({ ...fact, occurredAt: event.target.value })} />
           <label htmlFor={id + "-text"}>后来发生了什么？</label>
           <textarea id={id + "-text"} rows={3} required maxLength={8000} disabled={busy} value={fact.description}
             onChange={event => edit({ ...fact, description: event.target.value })} />
-          <button type="submit" className="primary-action" disabled={notes.saving || !safeVisibleText(fact.description, "")}>{busy ? "保存中…" : "保存后记"}</button>
+          <button type="submit" className="primary-action" disabled={notes.saving || !safeVisibleText(fact.description, "") || (!thread.canAppend && confirmed !== thread)}>{busy ? "保存中…" : "保存后记"}</button>
         </form>}
       </>}
     </div>

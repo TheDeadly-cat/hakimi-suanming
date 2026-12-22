@@ -19,6 +19,7 @@ export type ReverseBirthCandidate = {
   branch: string;
   window: ReportedTimeWindow;
   partial: boolean;
+  matchingRanges: BirthClockSection[];
   pillars: string;
 };
 
@@ -33,17 +34,34 @@ export function parseFourPillars(text: string): string[] {
   return pillars;
 }
 
-type Span = { start: number; last: number };
+export type BirthClockSection = {
+  startInclusive: string; endExclusive: string;
+  choice: "unique" | "earlier" | "later";
+  pillars: string;
+};
+type Span = { start: number; last: number; offset: number; choice: BirthClockSection["choice"] };
 
-// The input has no minutes. Walk every valid civil second, keeping both
-// offsets on a clock overlap and none inside a gap, including historical
-// changes with offsets that are not whole minutes.
-async function clockSpans(
-  date: number, window: ReportedTimeWindow, timeZone: string,
-  resolver: BundledTimeZoneCalculationContext["resolver"], signal?: AbortSignal
+export function fourPillars(pillars: Record<"year" | "month" | "day" | "hour", { ganZhi: string }>) {
+  return [pillars.year, pillars.month, pillars.day, pillars.hour].map(p => p.ganZhi).join(" ");
+}
+
+export function clockText(seconds: number) {
+  return seconds === 86400 ? "24:00:00" : new Date(seconds * 1000).toISOString().slice(11, 19);
+}
+export function clockSeconds(text: string) {
+  const [hours = 0, minutes = 0, seconds = 0] = text.split(":").map(Number);
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
+// Walk valid local seconds in a single shichen. A repeated civil time belongs to
+// two distinct spans. A missing time belongs to neither, even in older zones
+// with offsets that do not align to whole minutes.
+export async function birthClockSections(
+  date: number, window: ReportedTimeWindow, timeZone: string, profile: RuleProfile,
+  resolver: BundledTimeZoneCalculationContext["resolver"], signal?: AbortSignal, minute?: string
 ) {
-  const start = date + Number(window.startInclusive.slice(0, 2)) * 3_600_000;
-  const end = date + Number(window.endExclusive.slice(0, 2)) * 3_600_000;
+  const start = date + clockSeconds(minute ?? window.startInclusive) * 1000;
+  const end = minute ? start + 60000 : date + clockSeconds(window.endExclusive) * 1000;
   const spans: Span[] = [];
   const latest = new Map<number, Span>();
   let hasGap = false;
@@ -54,20 +72,49 @@ async function clockSpans(
     }
     const resolution = resolver.resolveLocalEpochMilliseconds(wall, timeZone);
     if (resolution.kind === "gap") hasGap = true;
-    for (const candidate of resolution.candidates) {
+    for (const [index, candidate] of resolution.candidates.entries()) {
       if (!candidate.matchesRequestedLocalTime) continue;
-      const instant = candidate.epochMilliseconds;
-      const previous = latest.get(candidate.offsetSeconds);
-      if (previous && previous.last + 1000 === instant) {
-        previous.last = instant;
+      const offset = candidate.offsetSeconds * 1000;
+      const choice = resolution.kind === "unique" ? "unique" : index === 0 ? "earlier" : "later";
+      const previous = latest.get(offset);
+      if (previous && previous.last + 1000 === wall && previous.choice === choice) {
+        previous.last = wall;
       } else {
-        const span = { start: instant, last: instant };
+        const span: Span = { start: wall, last: wall, offset, choice };
         spans.push(span);
-        latest.set(candidate.offsetSeconds, span);
+        latest.set(offset, span);
       }
     }
   }
-  return { spans, hasGap };
+
+  const sections: BirthClockSection[] = [];
+  for (const span of spans) {
+    // Year/month use the actual instant. Day/hour use the local civil clock
+    // from the supplied resolver, including when reopening a retained snapshot.
+    const at = (wall: number) => {
+      const annual = calculateTransitPillarsAtInstant(new Date(wall - span.offset).toISOString(), "UTC", profile).pillars;
+      const local = calculateTransitPillarsAtInstant(new Date(wall).toISOString(), "UTC", profile).pillars;
+      return fourPillars({ year: annual.year, month: annual.month, day: local.day, hour: local.hour });
+    };
+    const first = at(span.start), last = at(span.last);
+    const add = (from: number, until: number, pillars: string) => sections.push({
+      startInclusive: clockText((from - date) / 1000), endExclusive: clockText((until - date) / 1000),
+      choice: span.choice, pillars
+    });
+    if (first === last) add(span.start, span.last + 1000, first);
+    else {
+      // A shichen can cross at most one solar term. Locate its first second.
+      let before = span.start, after = span.last;
+      while (after - before > 1000) {
+        const mid = before + Math.floor((after - before) / 2000) * 1000;
+        if (at(mid) === first) before = mid;
+        else after = mid;
+      }
+      add(span.start, after, first);
+      add(after, span.last + 1000, last);
+    }
+  }
+  return { sections, hasGap };
 }
 
 export async function findBirthDatesByPillars(options: {
@@ -91,11 +138,7 @@ export async function findBirthDatesByPillars(options: {
   const firstDate = Math.max(minDate, Date.UTC(fromYear, 0, 1));
   const lastDate = Math.min(maxDate, Date.UTC(toYear, 11, 31));
   const firstDayIndex = (referenceIndex + (firstDate - referenceDay) / dayMs) % 60;
-  const matchesAt = (instant: number) => {
-    const actual = calculateTransitPillarsAtInstant(new Date(instant).toISOString(), timeZone, profile).pillars;
-    return actual.year.ganZhi === pillars[0] && actual.month.ganZhi === pillars[1] &&
-      actual.day.ganZhi === pillars[2] && actual.hour.ganZhi === pillars[3];
-  };
+  const target = pillars.join(" ");
   for (const probe of hourProbes) {
     // Local days repeat every 60 dates. When the day starts at 23:00, the
     // late 子 segment belongs to the following day's pillar.
@@ -109,13 +152,12 @@ export async function findBirthDatesByPillars(options: {
       if ((year - 4) % 60 !== targetYear && (year - 5) % 60 !== targetYear) continue;
       const month = civil.getUTCMonth() + 1;
       if (month !== (monthBranch + 11) % 12 + 1 && month !== monthBranch % 12 + 1) continue;
-      const { spans, hasGap } = await clockSpans(date, probe.civilTimeRange, timeZone, resolver, signal);
-      // A shichen is at most two hours: at most one solar month boundary
-      // can split each continuous interval; the local day/hour are fixed.
-      const ends = spans.flatMap(span => [matchesAt(span.start), matchesAt(span.last)]);
-      if (ends.some(Boolean)) {
+      const { sections, hasGap } = await birthClockSections(date, probe.civilTimeRange, timeZone, profile, resolver, signal);
+      const matchingRanges = sections.filter(section => section.pillars === target);
+      if (matchingRanges.length) {
         matches.push({ date: civil.toISOString().slice(0, 10), branch: probe.branch,
-          window: probe.civilTimeRange, partial: hasGap || !ends.every(Boolean), pillars: pillars.join(" ") });
+          window: probe.civilTimeRange, partial: hasGap || matchingRanges.length !== sections.length,
+          pillars: target, matchingRanges });
       }
     }
   }

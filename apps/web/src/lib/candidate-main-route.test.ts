@@ -1,3 +1,6 @@
+import { birthReadingProbes } from "./birth-reading-probes";
+import { fourPillars } from "./reverse-birth-lookup";
+import { bindObservationNotes, createTimeObservation } from "./reported-time-window";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { calculateUnknownHourCandidates } from "@hakimi/bazi-core";
 import { candidateSetRecordSchema, type CandidateSetRecord } from "@hakimi/contracts";
@@ -19,6 +22,40 @@ beforeAll(async () => {
   record = await recordFor("1995-10-29", "America/New_York");
   actual = await prepareCandidateMainRoutes(record, range);
 }, 60_000);
+
+// The original observation format deliberately contains no precomputed subintervals.
+async function paperRecord(pillars: string) {
+  const zone = "Asia/Shanghai";
+  const input = { ...record.candidateSet.input, date: "2024-02-04", timeZone: zone };
+  const source = await createTimeObservation(input, "旧纸盘", { startInclusive: "15:00", endExclusive: "17:00" },
+    { pillars, partial: true, dayBoundary: WORKING_DEFAULT_RULE_PROFILE.calendar.dayBoundary as "zi_start_23" | "midnight" });
+  const candidateSet = await calculateUnknownHourCandidates(source.input, WORKING_DEFAULT_RULE_PROFILE);
+  const draft = { ...record, candidateSet, snapshotDigest: await sha256Hex(candidateSet) };
+  return { paper: { ...draft, notes: bindObservationNotes(draft, source.observation, "原备注") }, observation: source.observation };
+}
+
+it("旧纸盘反查按相符秒段解读，冻结档案仍保留原来不符的 15:30 样例", async () => {
+  const pillars = "甲辰 丙寅 戊戌 庚申";
+  const { paper, observation } = await paperRecord(pillars);
+  const original = structuredClone(paper);
+  const frozen = paper.candidateSet.candidates.find(p => p.representativeTime === "15:30")!;
+  expect(fourPillars(frozen.variants[0]!.chart.facts.pillars)).toBe("癸卯 乙丑 戊戌 庚申");
+  const probes = await birthReadingProbes(paper.candidateSet, observation);
+  expect(probes).toHaveLength(1);
+  expect(probes[0]!.civilTimeRange).toEqual({ startInclusive: "16:27:07", endExclusive: "17:00:00" });
+  const variant = probes[0]!.variants[0]!;
+  expect(fourPillars(variant.chart.facts.pillars)).toBe(pillars);
+  const result = await prepareCandidateMainRoutes(paper, range);
+  expect(result.checkedRouteCount).toBe(2);
+  expect(result.outcomes.map(o => o.source.chartResultHash)).toEqual([variant.chartResultHash, variant.chartResultHash]);
+  expect(paper).toEqual(original);
+}, 30_000);
+
+it("不相符的原纸盘不能借用其他例时解读", async () => {
+  const { paper } = await paperRecord("甲辰 丙寅 戊戌 辛酉");
+  await expect(prepareCandidateMainRoutes(paper, range)).rejects.toThrow("没有核对出");
+  expect(() => aggregateCandidateMainRoutes(paper, range, [])).toThrow("核对候选时段");
+});
 
 // Pure intersection scenarios start from the complete real producer result.
 // Their changed directions are synthetic and do not claim a real common fate.

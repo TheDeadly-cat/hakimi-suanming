@@ -35,7 +35,8 @@ import { useLocalAppSettings, type LocalAppSettings } from "../lib/local-app-set
 import { BirthCityPicker, regionalTimeZones, findStoredBirthCity } from "../components/birth-city-picker";
 import { BirthDaylightNote } from "../components/birth-daylight-note";
 import { ReverseBirthLookup } from "../components/reverse-birth-lookup";
-import type { ReverseBirthCandidate } from "../lib/reverse-birth-lookup";
+import { birthReadingProbes, crossedMinute, type BirthReadingProbe } from "../lib/birth-reading-probes";
+import { fourPillars, type ReverseBirthCandidate } from "../lib/reverse-birth-lookup";
 import { saveObservedTimeRange } from "../lib/save-observed-time-range";
 import { type PaperChartSource, type ReportedTimeWindow, createTimeObservation, candidatesInReportedWindow, formatReportedWindow, partialPaperChartMessage, timeWindowChoices } from "../lib/reported-time-window";
 import "./new-chart-page.css";
@@ -502,6 +503,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
   const [validationField, setValidationField] = useState<ValidationField | null>(null);
   const [calculated, setCalculated] = useState<CalculatedChart | null>(null);
   const [birthObservation, setBirthObservation] = useState<Awaited<ReturnType<typeof createTimeObservation>>["observation"] | null>(null);
+  const [matchedProbes, setMatchedProbes] = useState<BirthReadingProbe[] | null>(null);
   const [candidateResult, setCandidateResult] = useState<UnknownHourCandidateResult | null>(null);
   const [calculating, setCalculating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -670,6 +672,8 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     : useDemo
       ? "固定演示输入"
       : "新建本地案例";
+  const splitMinute = candidateResult && birthObservation?.minute;
+  const matched = candidateResult && matchedProbes;
   const candidateTime = form.timePrecision === "hour_range" || form.timePrecision === "unknown_hour";
   const displayName = form.alias.trim() || `我的命盘 · ${form.date}`;
   const rangeLabel = form.reportedTimeWindow ? formatReportedWindow(form.reportedTimeWindow) : "";
@@ -980,6 +984,10 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     }
     if (!beginWizardOperation("generate")) return;
     setError(null);
+    setCandidateResult(null);
+    setCalculated(null);
+    setBirthObservation(null);
+    setMatchedProbes(null);
     try {
       const resolvedRulePackContext = revisionMode
         ? null
@@ -1020,18 +1028,8 @@ export function NewChartPage(props: NewChartPageProps = {}) {
       if (calculationForm.paperChart && calculationForm.paperChart.dayBoundary !== calculationRule.calendar.dayBoundary) {
         throw new Error("换日规则已经变了。请返回出生资料，按现在的规则重新查找纸盘上的四柱。");
       }
-      if (input.timePrecision === "unknown_hour") {
-        if (revisionMode) throw new Error("正式案例修订不能生成未知时辰候选组。");
-        const reported = calculationForm.timePrecision === "hour_range" && calculationForm.reportedTimeWindow
-          ? await createTimeObservation(input, calculationForm.alias.trim() || `我的命盘 · ${input.date}`, calculationForm.reportedTimeWindow, calculationForm.paperChart) : null;
-        const nextCandidateResult = await calculateUnknownHourCandidates(reported?.input ?? input, calculationRule, {
-          rulePackBinding
-        });
-        assertCandidateResultIntegrity(nextCandidateResult, calculationRuleDigest);
-        setBirthObservation(reported?.observation ?? null);
-        setCandidateResult(nextCandidateResult);
-        setCalculated(null);
-      } else {
+      let boundary: ReturnType<typeof crossedMinute> = null;
+      if (input.timePrecision !== "unknown_hour") {
         const nextCalculated = await calculateChart(input, calculationRule, {
           rulePackBinding,
           dstResolutionOverride: effectiveDstPolicy === "earlier" || effectiveDstPolicy === "later"
@@ -1039,9 +1037,24 @@ export function NewChartPage(props: NewChartPageProps = {}) {
             : undefined
         });
         assertCalculatedChartIntegrity(nextCalculated, calculationRuleDigest);
-        setCalculated(nextCalculated);
-        setCandidateResult(null);
+        boundary = crossedMinute(nextCalculated);
+        if (!boundary) {
+          setCalculated(nextCalculated);
+          return;
+        }
       }
+      if (revisionMode && !boundary) throw new Error("正式案例修订不能生成未知时辰候选组。");
+      const base: BirthInput = boundary ? { ...input, time: null, timePrecision: "unknown_hour" } : input;
+      const range = boundary?.range ?? (calculationForm.timePrecision === "hour_range" ? calculationForm.reportedTimeWindow : undefined);
+      const reported = range ? await createTimeObservation(base, calculationForm.alias.trim() || `我的命盘 · ${input.date}`,
+        range, calculationForm.paperChart, boundary?.minute) : null;
+      const nextCandidateResult = await calculateUnknownHourCandidates(reported?.input ?? base, calculationRule, { rulePackBinding });
+      assertCandidateResultIntegrity(nextCandidateResult, calculationRuleDigest);
+      if (boundary || calculationForm.paperChart) {
+        setMatchedProbes(await birthReadingProbes(nextCandidateResult, reported?.observation));
+      }
+      setBirthObservation(reported?.observation ?? null);
+      setCandidateResult(nextCandidateResult);
     } catch (reason) {
       setError(safeVisibleErrorMessage(reason, "排盘计算失败。"));
     } finally {
@@ -1147,7 +1160,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
 
   const saveCandidateSet = async (): Promise<void> => {
     if (!candidateResult || commitReceiptIssue || writeCommittedRef.current) return;
-    if (revisionMode) {
+    if (revisionMode && !splitMinute) {
       setError("正式案例修订不能保存未知时辰候选组。");
       return;
     }
@@ -1235,7 +1248,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
     if (props.bootPending) return;
     if (operationInFlightRef.current || writeCommittedRef.current || commitReceiptIssue) return;
     if (step < steps.length - 1) nextStep();
-    else if (candidateTime) {
+    else if (candidateTime || splitMinute) {
       if (candidateResult) void saveCandidateSet();
       else void generate();
     }
@@ -1656,7 +1669,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
               <div className="section-intro">
                 {simple ? <><h1 ref={stageHeadingRef} id="wizard-stage-title" tabIndex={-1}>核对出生资料</h1>
                   <p className="birth-review-summary">{birthSummary}</p>
-                  {revisionSource && <p>保存后请在「我的报告」里找「{safeVisibleText(displayName, "我的命盘", 80)}」。原来的报告仍可查看。</p>}
+                  {revisionSource && !splitMinute && <p>保存后请在「我的报告」里找「{safeVisibleText(displayName, "我的命盘", 80)}」。原来的报告仍可查看。</p>}
                   {form.paperChart && <p>纸盘上的四柱为「{form.paperChart.pillars}」。{form.paperChart.partial && partialPaperChartMessage}</p>}
                   {form.manuallySelectedZone && form.locationLabel && <p>采用的当地时间：{timeZones.get(form.timeZone) || form.timeZone}。</p>}
                   {ambiguousClock && timePreview?.timeZoneResolution.selectedCandidate && <p>按你选定的当地时间 {timePreview.timeZoneResolution.selectedCandidate.resolvedWallTime.replace("T", " ")}（UTC{timePreview.utcOffset}）计算。</p>}
@@ -1665,7 +1678,35 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                     <p>{candidateTime ? (rangeLabel ? "按记得的时段分别查看可能的命盘。具体出生时刻仍待确认。" : "没有出生时间，可以先保存已知资料，再分别看不同时段的解读。") : "核对出生资料与四柱，点击保存后即可阅读命局和运势。"}</p></>}
               </div>
               {simple && calculated && <h2 className="birth-review-ready">命盘已生成</h2>}
-              {simple && candidateResult && <div className="birth-uncertainty-guide" role="status"><h2>出生时间还未确定</h2><p>保存后可以分别看{rangeLabel ? "这个时段" : "各个时段"}的解读，也可以稍后补上出生时间。</p></div>}
+              {matched && <section className="birth-uncertainty-guide birth-clock-sections" aria-label="核对出生时段">
+                <h2>{splitMinute ? "这一分钟内交节，有两种可能" : "与纸盘四柱相符的时段"}</h2>
+                <p>以下均为出生地钟表时间，含开始、不含结束。例时只用来分别解读。</p>
+                <dl>{matched.map(probe => probe.variants.map(variant => <div key={variant.variantId}>
+                  <dt>{probe.civilTimeRange.startInclusive}—{probe.civilTimeRange.endExclusive}
+                    {variant.choice === "earlier" ? "（较早时刻）" : variant.choice === "later" ? "（较晚时刻）" : ""}</dt>
+                  <dd>{fourPillars(variant.chart.facts.pillars)}</dd>
+                </div>))}</dl>
+                {splitMinute && <>
+                  <p>如果记录中没有秒数，保存两种可能，保留原填的 {splitMinute.time}。{revisionMode && "将另存到出生时段资料，原档案和报告不变。"}</p>
+                  <label className="field"><span>补填秒数（选填）</span>
+                    <select value="" onChange={event => {
+                      if (!event.target.value || operationInFlightRef.current) return;
+                      const time = splitMinute.time + ":" + event.target.value;
+                      setForm(current => ({ ...current, time, timePrecision: "exact_second" }));
+                      setCandidateResult(null);
+                      setBirthObservation(null);
+                      setMatchedProbes(null);
+                      setStep(1);
+                      scrollToWizardTop();
+                    }}>
+                      <option value="">不知道秒数，保留两种可能</option>
+                      {Array.from({ length: 60 }, (_, second) => String(second).padStart(2, "0")).map(value =>
+                        <option key={value} value={value}>{splitMinute.time}:{value}</option>)}
+                    </select>
+                  </label>
+                </>}
+              </section>}
+              {simple && candidateResult && !matched && <div className="birth-uncertainty-guide" role="status"><h2>出生时间还未确定</h2><p>保存后可以分别看{rangeLabel ? "这个时段" : "各个时段"}的解读，也可以稍后补上出生时间。</p></div>}
               <WizardOptions simple={simple} label="查看排盘细节">
               {simple ? <dl className="review-list">
                 <div><dt>以后按这个名字找</dt><dd>{safeVisibleText(form.alias.trim() || `我的命盘 · ${form.date}`, "我的命盘", 120)}</dd></div>
@@ -1673,7 +1714,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 <div><dt>出生时间</dt><dd>{candidateTime ? (rangeLabel ? rangeLabel + " · 按时段查看候选" : "不知道几点 · 可分别看不同时段") : form.time}</dd></div>
                 <div><dt>出生地时区</dt><dd>{COMMON_TIME_ZONES.find(([value]) => value === form.timeZone)?.[1] ?? form.timeZone}</dd></div>
                 <div><dt>出生城市</dt><dd>{safeVisibleText(form.locationLabel, "未填写", MAX_LOCATION_LABEL_CHARACTERS)}</dd></div>
-                <div><dt>实际采用的时间</dt><dd>{candidateTime ? "尚无唯一时间；各候选分别计算" : timePreview?.timeZoneResolution.selectedCandidate ? `${timePreview.timeZoneResolution.selectedCandidate.resolvedWallTime.replace("T", " ")}（公历，${timePreview.utcOffset}）` : "尚未确认唯一时间"}</dd></div>
+                <div><dt>实际采用的时间</dt><dd>{candidateTime || splitMinute ? "尚无唯一时间，各候选分别计算" : timePreview?.timeZoneResolution.selectedCandidate ? `${timePreview.timeZoneResolution.selectedCandidate.resolvedWallTime.replace("T", " ")}（公历，${timePreview.utcOffset}）` : "尚未确认唯一时间"}</dd></div>
                 {!candidateTime && timePreview?.timeZoneResolution.selectedCandidate?.matchesInputWallTime === false ? <div><dt>本次时间调整</dt><dd>原钟表时间处于夏令时空档；按你选定的方案调整为上面的时间，原始填写仍保留。</dd></div> : null}
                 <div><dt>出生性别</dt><dd>{form.sex === "male" ? "男" : form.sex === "female" ? "女" : "未填写"}</dd></div>
               </dl> : null}
@@ -1686,7 +1727,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 <div><dt>出生输入</dt><dd>{form.date} {form.lunarLeapMonth ? "闰月 · " : ""}{candidateTime ? "时辰未知" : form.time} · {form.calendarType === "lunar" ? "农历" : "公历"} · {safeVisibleText(form.timeZone, "时区不可显示", 120)}</dd></div>
                 <div><dt>地点证据</dt><dd>{form.locationLabel.trim() ? safeVisibleText(form.locationLabel, "地点不可显示", MAX_LOCATION_LABEL_CHARACTERS) : "未提供地点标签"} · {form.latitude.trim() && form.longitude.trim() ? safeVisibleText(`${form.latitude}, ${form.longitude}`, "坐标不可显示", 120) : "未提供成对坐标"}</dd></div>
                 <div><dt>历法解析</dt><dd>{calendarPreview ? `${calendarPreview.inputCalendarType === "lunar" ? "转换至" : "保持"}公历 ${calendarPreview.resolvedGregorianDate} · 往返校验通过` : "日期尚未通过校验"}</dd></div>
-                <div><dt>时间归一化</dt><dd>{candidateTime ? "13 个代表性探针各自解析；歧义保留待确认" : `${timePreview?.utcInstant ?? "尚未选择唯一瞬时点"} · ${timePreview?.utcOffset ?? "无偏移"}`}</dd></div>
+                <div><dt>时间归一化</dt><dd>{splitMinute ? "交节前后分别计算，保留原填分钟" : candidateTime ? "13 个代表性探针各自解析；歧义保留待确认" : `${timePreview?.utcInstant ?? "尚未选择唯一瞬时点"} · ${timePreview?.utcOffset ?? "无偏移"}`}</dd></div>
                 <div><dt>太阳时</dt><dd>{candidateTime ? "探针内可对照，仍不采用" : timePreview?.solarTimePreview ? `${timePreview.solarTimePreview} · 仅对照` : solarPreviewUnavailableMessage}</dd></div>
                 <div><dt>规则</dt><dd>{safeVisibleText(activeRule.label, "未命名规则", 160)} {safeVisibleText(activeRule.profileVersion, "版本不可显示", 80)} · {dayBoundaryLabel(form.dayBoundary)}{rulePackContext?.source === "installed" ? ` · 包 ${shortHash(rulePackContext.packDigest)}` : ""}</dd></div>
               </dl>
@@ -1696,11 +1737,11 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 <div data-contract-state={candidateResult || calculated ? "ready" : "pending"}>
                   <small>01 · 生成阶段</small>
                   <strong>{candidateResult || calculated ? "只读结果已生成" : "尚未生成结果"}</strong>
-                  <span>{candidateTime ? "生成 13 个探针，不选主盘" : "先计算候选四柱，不写仓储"}</span>
+                  <span>{matched ? "按符合条件的时间段分别计算" : candidateTime ? "生成 13 个探针，不选主盘" : "先计算候选四柱，不写仓储"}</span>
                 </div>
                 <div data-contract-state={candidateTime ? "guarded" : timePreview?.utcInstant ? "ready" : "pending"}>
                   <small>02 · 时间语义</small>
-                  <strong>{candidateTime ? rangeLabel || "unknown_hour 保持未知" : timePreview?.utcInstant ?? "唯一瞬时点未锁定"}</strong>
+                  <strong>{splitMinute ? "交节所在分钟 " + splitMinute.time : candidateTime ? rangeLabel || "unknown_hour 保持未知" : timePreview?.utcInstant ?? "唯一瞬时点未锁定"}</strong>
                   <span>{candidateTime ? "DST 歧义留在各探针" : `${safeVisibleText(form.timeZone, "时区不可显示", 120)} · ${form.timePrecision}`}</span>
                 </div>
                 <div data-contract-state={!revisionMode && rulePackLoading ? "pending" : "ready"}>
@@ -1710,13 +1751,13 @@ export function NewChartPage(props: NewChartPageProps = {}) {
                 </div>
                 <div data-contract-state={commitReceiptIssue || writeCommitted ? "locked" : saving ? "busy" : "ready"}>
                   <small>04 · 写入对象</small>
-                  <strong>{revisionMode ? "追加新 Revision" : candidateTime ? "新 CandidateSetRecord" : "新 Case + 初始 Revision"}</strong>
+                  <strong>{splitMinute ? "单独保留这一分钟的候选资料" : revisionMode ? "追加新 Revision" : candidateTime ? "新 CandidateSetRecord" : "新 Case + 初始 Revision"}</strong>
                   <span>{commitReceiptIssue ? "提交待核对 · 本页锁定" : writeCommitted ? "写入已返回 · 本页锁定" : saving ? "仓储调用执行中" : "仅在下一次显式点击时写入"}</span>
                 </div>
                 <p>生成阶段始终零写入；保存调用一旦结果不确定，本页不会把异常解释为“未写入”，也不会开放重复提交。</p>
               </div>
               </details>
-              {candidateResult ? (
+              {candidateResult && matched ? <p>按以上时段保存候选。完整排盘资料另保留 13 个常规例时供核对，不用于替代上述候选。</p> : candidateResult ? (
                 <div className="candidate-preview" aria-live="polite">
                   <section className="birth-uncertainty-guide" aria-label="未知时辰的资料与下一步">
                     {!simple && <h3>出生时间还未确定</h3>}
@@ -1791,7 +1832,7 @@ export function NewChartPage(props: NewChartPageProps = {}) {
           <div className="wizard-actions">
             {(!simple || step !== initialStep) && <button type="button" className="secondary-action" onClick={previousStep} disabled={step === initialStep || calculating || saving || writeCommitted || Boolean(commitReceiptIssue)}><ArrowLeft aria-hidden="true" />{simple ? "修改资料" : "上一步"}</button>}
             <button type="submit" className="primary-action" disabled={calculating || saving || writeCommitted || Boolean(commitReceiptIssue)} aria-busy={calculating || saving}>
-              {step < 3 ? <>{simple ? "核对出生资料" : "下一步"} <ArrowRight aria-hidden="true" /></> : candidateTime ? candidateResult ? <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {saving ? "正在保存候选组" : simple ? "保存资料，看可能的命盘" : "保存并打开候选组"}</> : <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在生成候选" : "生成 13 个候选"}</> : !calculated ? <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在计算" : "生成命盘"}</> : <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {revisionMode ? simple ? saving ? "正在保存修改…" : "保存修改" : saving ? "正在保存新修订" : "保存为新修订并打开" : saving ? "正在保存" : simple ? "保存出生资料，看解读" : "保存并打开"}</>}
+              {step < 3 ? <>{simple ? "核对出生资料" : "下一步"} <ArrowRight aria-hidden="true" /></> : splitMinute ? <>{saving ? "正在保存候选组" : "保存两种可能，看候选命盘"}</> : candidateTime ? candidateResult ? <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {saving ? "正在保存候选组" : simple ? "保存资料，看可能的命盘" : "保存并打开候选组"}</> : <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在生成候选" : "生成 13 个候选"}</> : !calculated ? <>{calculating ? <LoaderCircle className="spin" aria-hidden="true" /> : <Clock3 aria-hidden="true" />} {calculating ? "正在计算" : "生成命盘"}</> : <>{saving ? <LoaderCircle className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {revisionMode ? simple ? saving ? "正在保存修改…" : "保存修改" : saving ? "正在保存新修订" : "保存为新修订并打开" : saving ? "正在保存" : simple ? "保存出生资料，看解读" : "保存并打开"}</>}
             </button>
             {simple && step === 1 && !revisionMode && <ReverseBirthLookup timeZone={form.timeZone}
               zoneLabel={timeZones.get(form.timeZone) ?? form.timeZone} profile={activeRule}

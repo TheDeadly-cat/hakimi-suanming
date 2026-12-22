@@ -7046,7 +7046,10 @@ export class ResearchRepository {
     }
   }
 
-  async createResearchNote(input: CreateResearchNoteInput): Promise<ResearchNoteRecord> {
+  async createResearchNote(
+    input: CreateResearchNoteInput,
+    stillCurrent?: (notes: readonly ResearchNoteRecord[]) => boolean
+  ): Promise<ResearchNoteRecord> {
     const timestamp = this.now();
     const record = researchNoteRecordSchema.parse({
       schemaVersion: SCHEMA_VERSION,
@@ -7064,6 +7067,14 @@ export class ResearchRepository {
     });
     await this.database.transaction("rw", this.database.cases, this.database.revisions, this.database.candidateSets, this.database.researchNotes, async () => {
       await this.assertAnchor(record.caseId, record.anchor);
+      // Compare the exact inputs to a prepared append inside the same IndexedDB
+      // write transaction. The predicate is synchronous (no crypto or network).
+      if (stillCurrent) {
+        const notes = await this.listResearchNotesByCase(record.caseId, { includeArchived: true });
+        if (stillCurrent(notes) !== true) {
+          throw new ResearchRepositoryError("EDIT_VERSION_CONFLICT", "原记录已变化，本次未写入。");
+        }
+      }
       await this.database.researchNotes.add(record);
     });
     return record;

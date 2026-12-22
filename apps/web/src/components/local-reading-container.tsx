@@ -60,6 +60,7 @@ import { scopedReadingTitle, scopedReadingTitleRefs } from "../lib/scoped-readin
 import { ReadingMainRouteSave } from "./reading-main-route-save";
 import { ReadingCaseReviewPanel } from "./reading-case-review-panel";
 import { createReadingMonthPreparation } from "../lib/reading-month-preparation";
+import { readPreviousYear, type PreviousYearReader } from "../lib/reading-previous-year";
 import { createReadingSaveTiming, publishReadingSaveTiming, type ReadingSaveOverlapWork, type ReadingSaveTiming, type ReadingSaveTimingSnapshot } from "../lib/reading-save-timing";
 import { buildBriefReadingReport } from "../lib/brief-reading-report";
 import { prepareKeyMonthYear, type PreparedKeyMonthYear, type KeyMonthEventSources } from "../lib/key-month-event-source";
@@ -789,6 +790,14 @@ function LocalReadingContent(props: Props) {
     } catch (reason) { return { value: null, error: safeVisibleErrorMessage(reason, "主报告尚未整理完成，可展开查看现有解读。") }; }
   }, [reportLoading, assessment, synthesis, annual, life, annualEvents, annualLifeStories, personalReadingReady, revision, comprehensive,
     lifeStageStory, lifeStageYears, monthly, monthlyDomains, annualScenarios, timeline, annualDomains, annualMonthStory, personalReading, contextual, priorities]);
+  // Keep this projection separate from the active annual range, the complete
+  // report preparation and any saved snapshots. A changed source invalidates it.
+  const previousYearReader = useMemo<PreviousYearReader | undefined>(() => {
+    if (!assessment || !comprehensive || contextLoading || contextError) return undefined;
+    const feedback = records.filter(r => r.tags.includes(LOCAL_READING_FEEDBACK_TAG) || r.tags.includes(LOCAL_READING_REVIEW_TAG));
+    return (year, branch) => readPreviousYear({ revision, assessment, comprehensive, context: currentContext,
+      referenceYear: currentYear, records: feedback }, year, branch);
+  }, [revision, assessment, comprehensive, currentContext, currentYear, contextLoading, contextError, records]);
   // Reading requests one year; a complete save/export still prepares every year.
   const plannedKeyYears = [...new Set(baseBriefResult.value?.years.map(year => year.year) ?? [])].sort((a, b) => a - b);
   const plannedKeyYearsKey = JSON.stringify(plannedKeyYears);
@@ -1104,7 +1113,7 @@ function LocalReadingContent(props: Props) {
     if (!displayedExplanation) return <p role="status">正在打开示例解读…</p>;
     return <div className="chart-reading-workbench">
       {props.dayStarsExample ? chartTopics : null}
-      <ReadingExplanationWorkbench example index={displayedExplanation} revision={revision} timeReadingSource={timeReadingSource} chartTopics={props.dayStarsExample ? undefined : chartTopics}
+      <ReadingExplanationWorkbench example index={displayedExplanation} revision={revision} timeReadingSource={timeReadingSource} previousYearReader={previousYearReader} chartTopics={props.dayStarsExample ? undefined : chartTopics}
       mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour }}
       records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear}
       monthsLoading={keyMonthLoading} loading={!explanationResult.value || reportLoading} /></div>;
@@ -1146,7 +1155,7 @@ function LocalReadingContent(props: Props) {
     {displayedExplanation ? <CurrentReadingNavigation person={props.caseName} /> : <ReadingSectionNavigation canGiveFeedback={!props.readOnly} />}
     <ChartReadingWorkbench revision={revision} caseName={props.caseName} assessment={assessment}
       comprehensive={comprehensive} synthesis={synthesis} briefReport={briefResult.value} priorities={priorities} annualEvents={annualEvents}
-      explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision} timeReadingSource={timeReadingSource} chartTopics={chartTopics}
+      explanationPanel={displayedExplanation ? <ReadingExplanationWorkbench index={displayedExplanation} revision={revision} timeReadingSource={timeReadingSource} previousYearReader={previousYearReader} chartTopics={chartTopics}
         mainRouteSource={{ caseName: props.caseName, annual, timeline, includeHour: assessment.sourceBinding.includeHour, canEdit: !props.readOnly }}
         records={caseRecords} onTimeUncertaintyChange={setTimeUncertainty} onRequestYear={selectYear} monthsLoading={keyMonthLoading}
         onSelectionChange={setReadingSelection} outlookChoice={outlookChoice}

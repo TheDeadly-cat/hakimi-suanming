@@ -1,4 +1,5 @@
-import { candidatesInReportedWindow, formatReportedWindow, reportedWindowFromInput } from "../lib/reported-time-window";
+import type { BirthReadingProbe } from "../lib/birth-reading-probes";
+import { candidatesInReportedWindow, formatReportedWindow, observationRecordParts, reportedWindowFromInput } from "../lib/reported-time-window";
 import { useEffect, useRef, useState } from "react";
 import type { CandidateSetRecord } from "@hakimi/contracts";
 import { candidateRouteKey, prepareCandidateMainRoutes, type CandidateMainRoute, type CandidateMainRouteProgress, type CandidateMainRouteSource } from "../lib/candidate-main-route";
@@ -53,11 +54,14 @@ function IntervalComparison({ result, interval, record, reading }: {
   </details>;
 }
 
-type CandidatePanelProps = { record: CandidateSetRecord; reading?: boolean };
-export function CandidateMainRoutePanel({ record, reading }: CandidatePanelProps) {
-  return <CandidateMainRouteContent key={`${record.id}:${record.snapshotDigest}:${record.candidateSet.resultHash}`} record={record} reading={reading} />;
+type CandidatePanelProps = { record: CandidateSetRecord; reading?: boolean; probes?: BirthReadingProbe[] };
+export function CandidateMainRoutePanel({ record, reading, probes }: CandidatePanelProps) {
+  const observation = observationRecordParts(record)?.observation;
+  if ((observation?.paperChart || observation?.minute) && !probes?.length) return null;
+  return <CandidateMainRouteContent key={`${record.id}:${record.snapshotDigest}:${record.candidateSet.resultHash}`}
+    record={record} reading={reading} probes={probes ?? candidatesInReportedWindow(record.candidateSet)} />;
 }
-function CandidateMainRouteContent({ record, reading }: CandidatePanelProps) {
+function CandidateMainRouteContent({ record, reading, probes }: CandidatePanelProps & { probes: BirthReadingProbe[] }) {
   const [startYear, setStartYear] = useState(() => Math.max(1900, Math.min(new Date().getFullYear(), 2098)));
   const [years, setYears] = useState(3);
   const [status, setStatus] = useState<"idle" | "working" | "done" | "failed">("idle");
@@ -94,7 +98,6 @@ function CandidateMainRouteContent({ record, reading }: CandidatePanelProps) {
   };
   const picked = result?.outcomes.find(outcome => candidateRouteKey(outcome.source) === selectedRoute && outcome.status === "ready");
   const window = reportedWindowFromInput(record.candidateSet.input);
-  const probes = candidatesInReportedWindow(record.candidateSet);
   const singleExample = probes.length === 1 && probes[0]!.variants.length === 1;
   const oneRoute = singleExample && result?.status === "common" && result.expectedRouteCount === 1;
   const headline = reading && result?.status === "divergent" && result.firstDivergence

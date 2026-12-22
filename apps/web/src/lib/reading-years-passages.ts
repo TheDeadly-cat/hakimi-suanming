@@ -2,6 +2,7 @@ import type { MainRouteReading } from "./main-route-reading";
 import { readAnnualLifeHeading, type ReadingExplanationIndex } from "./reading-explanation-index";
 import type { YearDomain } from "./reading-year-comparison";
 import { buildReadingMonthPreview } from "./reading-month-preview";
+import { monthHasChange, overlapsMonth } from "./reading-years-calendar";
 
 export type { YearDomain } from "./reading-year-comparison";
 
@@ -22,6 +23,18 @@ type Route = Pick<MainRouteReading, "status" | "sourceBinding" | "sourceVersions
   | "stages" | "turningPoints" | "domainNotes" | "gaps">;
 
 const chronological = (a: { start: string }, b: { start: string }) => Date.parse(a.start) - Date.parse(b.start);
+
+// The month selector is civil, while each archived passage belongs to the
+// Lichun year that produced it. Keep original IDs and unclipped source dates.
+export function calendarPassages(row: YearPassage, previous: YearPassage | undefined, month: number, topic: YearDomain | "all") {
+  const sources = previous?.year === row.year - 1 && month <= 2 ? [previous, row] : [row];
+  const overlaps = (period: { start: string; end: string }) => overlapsMonth(period, row.year, month);
+  const turns = sources.flatMap(s => s.turns).filter(t => monthHasChange(t.at, row.year, month));
+  const segments = sources.flatMap(s => s.segments.filter(overlaps).map(segment => ({ ...segment, year: s.year })));
+  const months = sources.flatMap(s => s.months.filter(item => overlaps(item) && (topic === "all" || item.domain === topic))
+    .map(item => ({ ...item, year: s.year })));
+  return { turns, segments, months };
+}
 
 export function yearPassages(model: Route, index: ReadingExplanationIndex): YearPassage[] {
   const { sourceBinding: binding, selectedBranchId: branch, range } = model;

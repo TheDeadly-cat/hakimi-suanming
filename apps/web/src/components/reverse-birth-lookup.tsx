@@ -86,7 +86,8 @@ export function ReverseBirthLookup({ timeZone, zoneLabel, profile, onChoose }: P
           <button className="reverse-birth-result" type="button" onClick={() => { onChoose(match); close(); }}>
             <span><strong>{match.date}</strong>　{match.branch}时（{formatReportedWindow(match.window)}）</span><span>填入资料</span>
           </button>
-          {match.partial && <small>这天的时段内有交节或调钟，只有部分时刻符合。填入后保留整个时段。</small>}
+          {match.partial && <small>交节或调钟后，符合纸盘的时段为 {match.matchingRanges.map(range => range.startInclusive + "—" + range.endExclusive +
+            (range.choice === "unique" ? "" : range.choice === "earlier" ? "（较早）" : "（较晚）")).join("、")}，不含结束时刻。</small>}
         </li>)}</ul>}
       </div>}
     </div>}

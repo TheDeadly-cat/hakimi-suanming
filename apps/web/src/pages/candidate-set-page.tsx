@@ -1,4 +1,5 @@
-import { candidatesInReportedWindow, formatReportedWindow, verifyTimeObservation, observationRecordParts, partialPaperChartMessage } from "../lib/reported-time-window";
+import { birthReadingProbes, type BirthReadingProbe } from "../lib/birth-reading-probes";
+import { formatReportedWindow, verifyTimeObservation, observationRecordParts, partialPaperChartMessage } from "../lib/reported-time-window";
 import { ArrowLeft, ArrowRight, CheckCircle2, Download, Info, Microscope, RefreshCw, TriangleAlert } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -121,7 +122,7 @@ function parseCandidateSetEventSelection(search: string): { eventId: string | nu
 
 type CandidateSetPageState =
   | { requestId: string; status: "loading"; record: null; message: null }
-  | { requestId: string; status: "ready"; record: CandidateSetRecord; message: null }
+  | { requestId: string; status: "ready"; record: CandidateSetRecord; probes: BirthReadingProbe[]; message: null }
   | { requestId: string; status: "missing"; record: null; message: null }
   | { requestId: string; status: "error"; record: null; message: string };
 
@@ -770,9 +771,12 @@ export function CandidateSetPage({ candidateSetId, reading = false }: CandidateS
           setState({ requestId: candidateSetId, status: "error", record: null, message: integrityIssue });
           return;
         }
-        await verifyTimeObservation(loaded);
+        const source = await verifyTimeObservation(loaded);
         if (!active) return;
-        setState({ requestId: candidateSetId, status: "ready", record: loaded, message: null });
+        // An unavailable historical calculation must never hide the archived record.
+        const probes = await birthReadingProbes(loaded.candidateSet, source?.observation).catch(() => []);
+        if (!active) return;
+        setState({ requestId: candidateSetId, status: "ready", record: loaded, probes, message: null });
       } catch (reason: unknown) {
         if (!active) return;
         setState({
@@ -896,7 +900,11 @@ export function CandidateSetPage({ candidateSetId, reading = false }: CandidateS
   const { candidateSet } = record;
   const observed = observationRecordParts(record);
   const range = observed?.observation.range;
-  const applicableCandidates = candidatesInReportedWindow(candidateSet);
+  const applicableCandidates = state.probes;
+  const minute = observed?.observation.minute;
+  const constrained = Boolean(minute || observed?.observation.paperChart);
+  const knownTime = minute ? "只记到 " + minute.time + "，秒数待确认"
+    : range ? (observed?.observation.paperChart ? "纸盘时段为 " : "记得的时段为 ") + formatReportedWindow(range) : "出生时间保持未知";
   const isTrashed = record.deletedAt !== null;
   const receiptIndexMatchesRecord = receiptIndex.requestId === record.id;
   const receiptsLoading = !receiptIndexMatchesRecord || receiptIndex.status === "loading";
@@ -1082,12 +1090,12 @@ export function CandidateSetPage({ candidateSetId, reading = false }: CandidateS
       data-readonly={isTrashed ? "true" : "false"}
       data-result="null"
     >
-      {reading ? <CandidateBirthReading record={record} /> : <>
+      {reading ? <CandidateBirthReading record={record} probes={applicableCandidates} /> : <>
       <AppLink href={`/candidate-sets/${encodeURIComponent(record.id)}?view=reading`}>← 返回出生资料</AppLink>
       <PageHeading
         eyebrow="Unknown hour candidate set"
         title={safeVisibleText(record.alias, "未命名候选组", 160)}
-        description={range ? "记得的出生时段为 " + formatReportedWindow(range) + "。该范围内的候选可分别查看。" : "按同一出生日期的 13 个代表性时刻计算候选结果。它们彼此并列，不表示已经确定你的出生时间。"}
+        description={constrained ? knownTime + "。仅用与原始资料相符的时段解读。" : range ? "记得的出生时段为 " + formatReportedWindow(range) + "。该范围内的候选可分别查看。" : "按同一出生日期的 13 个代表性时刻计算候选结果。它们彼此并列，不表示已经确定你的出生时间。"}
         actions={(
           <>
             <AppLink href="/cases" className="secondary-action"><ArrowLeft aria-hidden="true" />返回案例库</AppLink>
@@ -1104,12 +1112,14 @@ export function CandidateSetPage({ candidateSetId, reading = false }: CandidateS
           {observed?.observation.paperChart && <p>纸盘上的四柱为「{observed.observation.paperChart.pillars}」。{observed.observation.paperChart.partial && partialPaperChartMessage}</p>}
           <p>尚未确定唯一命盘，暂未生成唯一的完整解读。下次从“档案”按名称重新打开这份资料。</p>
           <dl className="birth-uncertainty-guide">
-            <div><dt>已经知道</dt><dd>{candidateSet.input.calendarType === "lunar" ? "农历" : "公历"} {safeVisibleText(candidateSet.input.date, "未识别日期", 40)}，{range ? "记得的时段为 " + formatReportedWindow(range) : "出生时间保持未知"}。</dd></div>
-            <div><dt>尚未确定</dt><dd>唯一的时柱及依赖它的解释。13 个代表时刻是计算用的例子，不是真实出生时间。</dd></div>
+            <div><dt>已经知道</dt><dd>{candidateSet.input.calendarType === "lunar" ? "农历" : "公历"} {safeVisibleText(candidateSet.input.date, "未识别日期", 40)}，{knownTime}。</dd></div>
+            <div><dt>尚未确定</dt><dd>{constrained ? "具体出生时刻。下方完整的 13 个探针仅供核对原始档案，不代表符合输入条件的候选。" : "唯一的时柱及依赖它的解释。13 个代表时刻是计算用的例子，不是真实出生时间。"}</dd></div>
             <div><dt>下一步</dt><dd>可以先保留资料，之后补充时间；也可以展开候选了解不同时间下的结果，不需要挑选更好的一份。</dd></div>
           </dl>
-          {range ? <details><summary>查看这个时段的 {applicableCandidates.length} 个候选</summary><ul>
-            {applicableCandidates.map(probe => <li key={probe.candidateId}>{probe.civilTimeRange.startInclusive}—{probe.civilTimeRange.endExclusive} · {probe.branch}时
+          {constrained && !applicableCandidates.length ?
+            <p role="alert">未找到与原始资料相符的候选，已暂停解读。原始资料仍可查看和导出。</p> :
+          range ? <details open={constrained}><summary>查看这个时段的 {applicableCandidates.length} 个候选</summary><ul>
+            {applicableCandidates.map(probe => <li key={probe.variants[0]?.variantId ?? probe.candidateId}>{probe.civilTimeRange.startInclusive}—{probe.civilTimeRange.endExclusive} · {probe.branch}时
               <p>{probe.variants.length ? probe.variants.map(variant => (variant.choice === "earlier" ? "较早时刻 " : variant.choice === "later" ? "较晚时刻 " : "") +
                 Object.values(variant.chart.facts.pillars).map(pillar => pillar.ganZhi).join(" ")).join(" ／ ") : "此时段的代表时刻无法确定，仍需核实。"}</p>
             </li>)}
@@ -1120,7 +1130,7 @@ export function CandidateSetPage({ candidateSetId, reading = false }: CandidateS
       </aside> : null}
 
       {range ? <p>此时段资料与保存时的候选结果一起核对。更换时区规则时，请按原始资料另建一份。</p> : null}
-      {!isTrashed ? <CandidateMainRoutePanel record={record} /> : null}
+      {!isTrashed ? <CandidateMainRoutePanel record={record} probes={applicableCandidates} /> : null}
 
       <aside className="candidate-set-export-boundary" aria-label="候选组敏感文件交付边界">
         <Info aria-hidden="true" />

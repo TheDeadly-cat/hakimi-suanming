@@ -55,6 +55,8 @@ export function ReadingCaseReviewPanel({caseId,records,onReload,readOnly=false,i
   const currentTarget=useRef(targetKey);currentTarget.current=targetKey;
   const [threadResult,setThreadResult]=useState<{key:string;thread:ReadingCaseReviewThread;error:string}|null>(null);
   const thread=threadResult?.key===targetKey?threadResult.thread:null;
+  const [confirmed,setConfirmed]=useState<ReadingCaseReviewThread|null>(null);
+  const canContinue=thread?.canAppend || (thread?.parallel && confirmed===thread);
   const [draft,setDraft]=useState<ReadingCaseReviewDraft>(emptyReadingCaseReviewDraft);
   const [draftKey,setDraftKey]=useState("");
   const [pending,setPending]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState("");
@@ -90,11 +92,11 @@ export function ReadingCaseReviewPanel({caseId,records,onReload,readOnly=false,i
   }
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(!target||!thread?.canAppend||readOnly||staleDraft||busy.current||mutation.status!=="idle")return;
+    if(!target||!thread||!canContinue||readOnly||staleDraft||busy.current||mutation.status!=="idle")return;
     const actionKey=targetKey;
     busy.current=true;setPending(true);setError("");setMessage("");
     try{
-      const record=await onAppend({target,expectedLatest:thread.latest?.ref??null,draft:structuredClone(draft)});
+      const record=await onAppend({target,expectedLatest:thread.latest?.ref??null,confirmedParallel:thread.parallel,draft:structuredClone(draft)});
       if(active.current){
         setLocalRecords(previous=>[...previous.filter(item=>item.id!==record.id),record]);
         if(currentTarget.current===actionKey){setDraft(emptyReadingCaseReviewDraft());setDraftKey(actionKey);setMessage("复盘已追加保存。原解释和此前记录保持原样。");}
@@ -103,7 +105,7 @@ export function ReadingCaseReviewPanel({caseId,records,onReload,readOnly=false,i
     }catch(reason){if(active.current&&currentTarget.current===actionKey)setError(safeVisibleErrorMessage(reason,"保存未确认，草稿仍保留。"));}
     finally{busy.current=false;if(active.current)setPending(false);}
   }
-  const canSave=Boolean(target&&thread?.canAppend&&!readOnly&&!pending&&!staleDraft&&mutation.status==="idle"
+  const canSave=Boolean(target&&canContinue&&!readOnly&&!pending&&!staleDraft&&mutation.status==="idle"
     &&(draft.fact.description.trim()||draft.evaluation.category!=="not_evaluated"||draft.evaluation.notes.trim()||draft.correctionOf));
   const input=target?.sourceSnapshot.input;
   return <section className="reading-feedback-review" aria-label="具体结论案例复盘">
@@ -136,6 +138,8 @@ export function ReadingCaseReviewPanel({caseId,records,onReload,readOnly=false,i
         {thread&&!thread.entries.length?<p>尚无这条结论的后续事实或评价；未反馈不代表符合或不符合。</p>:null}
         {thread?.entries.length?<ol className="reading-review-history" aria-label="事实与评价追加历史">{thread.entries.map(entry=><li key={entry.record.id}>
           <h4>记录于 {formatDateTime(entry.record.createdAt)}</h4>
+          {thread.parallel?.some(ref=>ref.noteId===entry.record.id)&&<strong>待核对的并行记录</strong>}
+          {entry.value.parallelPrevious&&<strong>已核对并接续此前的并行记录</strong>}
           {entry.value.correctionOf?<p>这是对 {formatDateTime(thread.entries.find(item=>item.record.id===entry.value.correctionOf!.noteId)!.record.createdAt)} 记录的追加更正：{entry.value.correctionReason}</p>:null}
           <dl><dt>事情发生时间</dt><dd>{entry.value.fact.occurredAt||"未填写"}</dd><dt>后续事实</dt><dd>{entry.value.fact.description||"尚未记录事实"}</dd>
             <dt>用户评价</dt><dd>{CASE_REVIEW_EVALUATIONS[entry.value.evaluation.category]}</dd><dt>评价说明</dt><dd>{entry.value.evaluation.notes||"未补充"}</dd></dl>
@@ -144,6 +148,8 @@ export function ReadingCaseReviewPanel({caseId,records,onReload,readOnly=false,i
         {thread?<button type="button" className="text-button" onClick={()=>setArtifact({blob:new Blob([exportReadingCaseReviewThread(target,thread)],{type:"text/markdown;charset=utf-8"}),
           filename:`hakimi-case-review-${target.reportRef.noteId}.md`,title:"具体结论与复盘历史",description:"包含冻结的原解释、当时信息与逐条追加的事实和评价。",sharePolicy:"blocked_sensitive"})}>导出这条结论的复盘</button>:null}
         {readOnly?<p>当前为只读状态，可以查看和导出已有复盘。</p>:<form className="reading-review-form" onSubmit={event=>{void submit(event);}}>
+          {thread?.parallel&&<label><input type="checkbox" disabled={pending} checked={confirmed===thread}
+            onChange={event=>setConfirmed(event.target.checked?thread:null)}/> 我已核对以上并行记录，全部保留并接着写</label>}
           <h4>追加后续事实</h4><label htmlFor={id+"-occurred"}>事情发生时间（可填年份、月份或说明）</label>
           <input id={id+"-occurred"} value={draft.fact.occurredAt} maxLength={300} disabled={pending} onChange={event=>change(previous=>({...previous,fact:{...previous.fact,occurredAt:event.target.value}}))}/>
           <label htmlFor={id+"-fact"}>发生了什么（没有事实可以留空）</label><textarea id={id+"-fact"} value={draft.fact.description} maxLength={8000} rows={3} disabled={pending} onChange={event=>change(previous=>({...previous,fact:{...previous.fact,description:event.target.value}}))}/>

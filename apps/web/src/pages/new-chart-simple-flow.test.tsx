@@ -1,4 +1,6 @@
 import { validateScopedReadingBackup } from "../lib/scoped-reading-record";
+import { fourPillars } from "../lib/reverse-birth-lookup";
+import { birthReadingProbes } from "../lib/birth-reading-probes";
 import { verifyTimeObservation } from "../lib/reported-time-window";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -124,6 +126,59 @@ describe("新建命盘的简化主流程", () => {
     expect(saved.manifest.ruleProfileDigest).toBe(generated.manifest.ruleProfileDigest);
     expect(window.location.pathname).toBe(`/cases/${records[0]!.id}/revisions/${saved.id}`);
   });
+
+  it.each([["00", "癸卯 乙丑 戊戌 庚申"], ["06", "癸卯 乙丑 戊戌 庚申"], ["07", "甲辰 丙寅 戊戌 庚申"]])(
+    "记录的交节秒数 %s 决定四柱，只保存明确补充的秒数", async (second, expected) => {
+      await openSimple();
+      enterBirth("2024-02-04", "16:27");
+      fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
+      const seconds = await screen.findByLabelText("补填秒数（选填）", {}, { timeout: 8000 });
+      expect(screen.queryByText("命盘已生成")).toBeNull();
+      expect(screen.queryByRole("button", { name: "保存出生资料，看解读" })).toBeNull();
+      fireEvent.change(seconds, { target: { value: second } });
+      expect(screen.getByLabelText(/^出生时间/)).toHaveProperty("value", "16:27:" + second);
+      await generateExact();
+      fireEvent.click(screen.getByRole("button", { name: "保存出生资料，看解读" }));
+      await waitFor(() => expect(window.location.pathname).toContain("/revisions/"));
+      const revision = await caseRepository.getRevision(window.location.pathname.split("/").pop()!);
+      expect(revision!.input).toMatchObject({ time: "16:27:" + second, timePrecision: "exact_second" });
+      expect(fourPillars(revision!.facts.pillars)).toBe(expected);
+    }, 15_000);
+
+  it("交节分钟保留原始钟表分钟，重开及恢复后两段都有独立的示例和走势", async () => {
+    await openSimple();
+    enterBirth("2024-02-04", "16:27");
+    fireEvent.click(screen.getByRole("button", { name: "核对出生资料" }));
+    const review = await screen.findByRole("region", { name: "核对出生时段" }, { timeout: 8000 });
+    expect(review.textContent).toContain("16:27:00—16:27:07");
+    expect(review.textContent).toContain("16:27:07—16:28:00");
+    fireEvent.click(screen.getByRole("button", { name: "保存两种可能，看候选命盘" }));
+    await waitFor(() => expect(window.location.pathname).toContain("/candidate-sets/"), { timeout: 5000 });
+    const saved = await caseRepository.getCandidateSet(window.location.pathname.split("/").pop()!);
+    expect(saved!.candidateSet.input).toMatchObject({ time: null, timePrecision: "unknown_hour" });
+    expect(await caseRepository.listCases()).toHaveLength(0);
+    await expect(verifyTimeObservation({ ...saved!, notes: saved!.notes.replace("16:27", "16:28") })).rejects.toThrow();
+    const options = { appVersion: "0.1.0-minute-boundary" };
+    const backup = createFullBackupArchive(await createFullBackup(caseRepository, options));
+    const database = new ResearchDatabase("minute-restore-" + crypto.randomUUID(), { targetSchema: 13, releaseWritesLocked: false });
+    try {
+      const repo = new CaseRepository(database);
+      await applyPreparedFullBackup(repo, await prepareFullBackupFileImport(repo, backup, options));
+      const restored = (await repo.getCandidateSet(saved!.id))!;
+      expect(restored).toEqual(saved);
+      const bound = (await verifyTimeObservation(restored))!;
+      expect(bound.observation.minute).toEqual({ time: "16:27", choice: "unique" });
+      const probes = await birthReadingProbes(restored.candidateSet, bound.observation);
+      expect(probes.map(probe => fourPillars(probe.variants[0]!.chart.facts.pillars))).toEqual(["癸卯 乙丑 戊戌 庚申", "甲辰 丙寅 戊戌 庚申"]);
+      const routes = await prepareCandidateMainRoutes(restored, { startYear: 2030, endYear: 2032 });
+      expect(routes.checkedProbeCount).toBe(2);
+      expect(routes.checkedRouteCount).toBe(4);
+      expect(new Set(routes.outcomes.map(o => o.source.chartResultHash))).toEqual(new Set(probes.map(p => p.variants[0]!.chartResultHash)));
+      expect(restored).toEqual(saved);
+    } finally {
+      await database.delete();
+    }
+  }, 30_000);
 
   it("未知时辰直接生成并显式保存独立候选组，不虚填时间或建立主盘", async () => {
     const calculate = vi.spyOn(bazi, "calculateUnknownHourCandidates");

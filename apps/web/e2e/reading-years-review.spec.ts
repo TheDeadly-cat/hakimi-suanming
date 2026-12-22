@@ -86,6 +86,86 @@ test("经历草稿随写作入口保留，切年、加载月份、切换三年�
   await expect(records).toContainText(annualDraft);
 });
 
+test("逐年选择同步年度重点和三个专题，返回保留选中的年份、月份、专题与三年保存范围", async ({ page }) => {
+  test.setTimeout(120_000);
+  await recordSeptemberEvent(page);
+  const { review, year } = comparison(page);
+  await year(2025).click();
+  await review.getByRole("button", { name: "工作", exact: true }).click();
+  await review.getByRole("button", { name: /^1月/ }).click();
+  const months = review.locator(".years-calendar-period");
+  await expect(months).toHaveCount(2);
+  await expect(months.first()).toHaveAttribute("data-source-year", "2024");
+  await expect(months.last()).toHaveAttribute("data-source-year", "2024");
+  await review.getByRole("button", { name: "记一件事" }).click();
+  await review.getByLabel("发生了什么？", { exact: true }).fill("一月的工作经历");
+  await review.getByRole("button", { name: "保存经历" }).click();
+  await expect(review.locator(".years-record")).toContainText("2025-01");
+  await expect(review.locator(".years-record")).toContainText("一月的工作经历");
+  const focus = page.getByRole("button", { name: "看 2025 年重点", exact: true });
+  await focus.click();
+  const detail = page.getByRole("region", { name: "所选年份原结论" });
+  await expect(detail.getByRole("heading", { name: "2025 年重点" })).toBeVisible();
+  await detail.getByRole("button", { name: "收起详情" }).click();
+  for (const domain of ["事业", "收入", "感情"]) {
+    const topics = page.getByRole("navigation", { name: "2025 年领域解读" });
+    await topics.getByRole("button", { name: domain }).click();
+    await expect(page.getByRole("combobox", { name: "年份", exact: true })).toHaveValue("2025");
+    await expect(page.getByRole("button", { name: /^保存\s*2025年/ }).first()).toBeVisible();
+    await page.getByRole("button", { name: "返回刚才的综合走势" }).click();
+    await expect(year(2025)).toHaveAttribute("aria-pressed", "true");
+    await expect(review.getByRole("button", { name: /^1月/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(review.getByRole("button", { name: "工作", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "保存 2024—2026年的解读", exact: true })).toBeVisible();
+  }
+});
+
+test("公历年初跨节令年分段，首年按需补查，保存时只保留所选范围的原文", async ({ page }) => {
+  test.setTimeout(120_000);
+  await recordSeptemberEvent(page);
+  const { review, year, years } = comparison(page);
+  const pick = (month: number) => review.getByRole("button", { name: new RegExp(`^${month}月`) }).click();
+  const periods = review.locator(".years-calendar-period");
+  const annual = review.locator(".years-segment");
+  await pick(1);
+  await expect(periods).toHaveCount(2);
+  await expect(annual).toHaveAttribute("data-source-year", "2023");
+  await pick(2);
+  await expect(periods).toHaveCount(2);
+  await expect(periods.first()).toHaveAttribute("data-source-year", "2023");
+  await expect(periods.last()).toHaveAttribute("data-source-year", "2024");
+  await expect(annual).toHaveCount(2);
+  await year(2025).click();
+  await pick(2);
+  await expect(periods).toHaveCount(2);
+  await expect(periods.first()).toContainText("2025-02-03 22:10 前");
+  await expect(periods.last()).toContainText("2025-02-03 22:10 至");
+  await expect(annual).toHaveCount(2);
+  await pick(3);
+  await expect(periods).toHaveCount(2);
+  await expect(annual).toHaveAttribute("data-source-year", "2025");
+  await page.getByRole("combobox", { name: "查看范围" }).selectOption("ten_years");
+  await expect(years.getByRole("button")).toHaveCount(10);
+  await year(2024).click();
+  await pick(1);
+  await expect(periods).toHaveCount(2);
+  await expect(annual).toHaveAttribute("data-source-year", "2023");
+  await expect(year(2033)).toBeVisible();
+  await page.getByRole("button", { name: "保存 2024—2033年的解读", exact: true }).click();
+  await page.getByRole("link", { name: "打开刚保存的原文" }).click();
+  await expect(review.getByRole("heading", { name: "2024年 · 保存时的解读" })).toBeVisible();
+  await pick(1);
+  await expect(review).toContainText("这份报告没有保存那段原文");
+  await expect(annual).toHaveCount(0);
+  await year(2025).click();
+  await pick(1);
+  await expect(annual).toHaveAttribute("data-source-year", "2024");
+  await expect(review).toContainText("这份报告没有保存这个月的原文");
+  await pick(2);
+  await expect(annual).toHaveCount(2);
+  await expect(periods).toHaveCount(0);
+});
+
 test("三年走势按发生月份分开展示经历与后记，重开后能回到同一份工作原文", async ({ page }) => {
   await recordSeptemberEvent(page);
   const { review, years, year, records } = comparison(page);

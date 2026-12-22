@@ -43,19 +43,23 @@ const observationSchema = z.strictObject({
   precision: z.literal("hour_range"), time: z.null(), range: windowSchema,
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), timeZone: z.string().min(1).max(128),
   inputDigest: z.string().regex(/^[0-9a-f]{64}$/), originalSourceNote: z.string().max(500),
-  paperChart: paperChartSchema.optional()
-});
-type Observation = z.infer<typeof observationSchema>;
+  paperChart: paperChartSchema.optional(),
+  minute: z.strictObject({
+    time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+    choice: z.enum(["unique", "earlier", "later"])
+  }).optional()
+}).refine(item => !item.minute || (!item.paperChart && item.minute.time >= item.range.startInclusive && item.minute.time < item.range.endExclusive));
+export type Observation = z.infer<typeof observationSchema>;
 const headerSchema = z.strictObject({
   format: z.literal("hakimi.birth-time-record/1"), recordId: z.uuid(), observation: observationSchema,
   resultHash: z.string().regex(/^[0-9a-f]{64}$/), snapshotDigest: z.string().regex(/^[0-9a-f]{64}$/)
 });
 
-export async function createTimeObservation(input: BirthInput, personAtEntry: string, range: ReportedTimeWindow, paperChart?: PaperChartSource) {
+export async function createTimeObservation(input: BirthInput, personAtEntry: string, range: ReportedTimeWindow, paperChart?: PaperChartSource, minute?: Observation["minute"]) {
   const observation = observationSchema.parse({
     format: "hakimi.birth-time-observation/1", observationId: crypto.randomUUID(), personAtEntry,
     precision: "hour_range", time: null, range, date: input.date, timeZone: input.timeZone,
-    inputDigest: await sha256Hex(input), originalSourceNote: input.sourceNote, ...(paperChart ? { paperChart } : {})
+    inputDigest: await sha256Hex(input), originalSourceNote: input.sourceNote, ...(paperChart ? { paperChart } : {}), ...(minute ? { minute } : {})
   });
   const marker = anchorPrefix + "1:" + await sha256Hex(observation) + ":" + formatReportedWindow(range);
   return { observation, input: { ...input, sourceNote: marker } };

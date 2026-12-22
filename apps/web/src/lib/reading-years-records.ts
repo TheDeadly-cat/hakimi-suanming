@@ -240,7 +240,8 @@ export async function collectYearRecords(model: Model, notes: readonly ResearchN
           continue;
         }
         const thread = await readReadingCaseReviewThread(target, chain);
-        if (thread.issues.length) { warnings.add(unverified); continue; }
+        if (thread.parallel) warnings.add("有并行保存的后记，已分别列出。请回到原句核对后接续。");
+        else if (thread.issues.length) { warnings.add(unverified); continue; }
         for (const { record, value } of thread.entries) {
           if (record.lifecycle !== "active") continue;
           const { fact, evaluation, correctionOf, correctionReason } = value;

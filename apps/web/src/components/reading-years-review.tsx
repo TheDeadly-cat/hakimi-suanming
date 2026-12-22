@@ -5,9 +5,10 @@ import type { MainRouteReading } from "../lib/main-route-reading";
 import type { MainRouteReadingReport } from "../lib/main-route-reading-report";
 import type { ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { comparisonTime } from "../lib/reading-year-comparison";
-import { yearPassages, type YearPassage } from "../lib/reading-years-passages";
+import { calendarPassages, yearPassages, type YearPassage } from "../lib/reading-years-passages";
+import type { PreviousYearReader } from "../lib/reading-previous-year";
 import { collectYearRecords, matchesYearRecordTopic, type YearRecord } from "../lib/reading-years-records";
-import { inRecordMonth, inRecordYear, monthHasChange, overlapsMonth } from "../lib/reading-years-calendar";
+import { inRecordMonth, inRecordYear, monthHasChange } from "../lib/reading-years-calendar";
 import { AppLink } from "../lib/router";
 import { formatDateTime } from "../lib/format";
 import { Postscript, useLinkedConclusion } from "./reading-postscript";
@@ -24,6 +25,7 @@ type Props = {
   reportId?: string;
   monthsLoading?: boolean;
   onRequestMonths?: (year: number) => void;
+  previousYearReader?: PreviousYearReader;
   onBrowseYear?: (year: number) => void;
   selection?: ReviewSelection;
   onSelect?: (selection: ReviewSelection) => void;
@@ -32,6 +34,10 @@ type Records = Awaited<ReturnType<typeof collectYearRecords>>;
 const topics = { career: "工作", wealth: "收入", relationship: "感情" } as const;
 type Topic = keyof typeof topics;
 export type ReviewSelection = {scope: string; year: number; month: number | null; topic: Topic | "all"};
+export function reviewScope(model: Model, example?: boolean, reportId?: string) {
+  return JSON.stringify([model.sourceBinding, model.selectedBranchId, model.range.mode,
+    model.range.startYear, model.range.endYear, reportId, !!example]);
+}
 const keys = Object.keys(topics) as Topic[];
 const months = Array.from({ length: 12 }, (_, n) => n + 1);
 const sample: Records = {
@@ -101,24 +107,32 @@ function PeriodText({heading, text}: {heading: string; text: string}) {
   return <><p>{heading}</p><details><summary>展开原句</summary><p>{text}</p></details></>;
 }
 
-function YearText({ row, topic, month, saved, monthly, loading }: {
+function YearText({ row, previous, topic, month, saved, loading }: {
   row: YearPassage; topic: Topic | "all"; month: number | null; saved: boolean;
-  monthly: YearPassage["months"]; loading?: boolean
+  previous?: YearPassage; loading?: boolean
 }) {
   const linked = useLinkedConclusion();
-  const segments = row.segments.filter(s => !month || overlapsMonth(s, row.year, month));
+  const calendar = month ? calendarPassages(row, previous, month, topic) : null;
+  const segments = calendar?.segments ?? row.segments.map(segment => ({ ...segment, year: row.year }));
   const selected = topic === "all" ? keys : [topic];
-  const turns = row.turns.filter(t => !month || monthHasChange(t.at, row.year, month));
+  const turns = calendar?.turns ?? row.turns;
+  const monthly = calendar?.months ?? [];
+  const previousMissing = month && month <= 2 && !segments.some(s => s.year === row.year - 1);
+  const missingMonthText = [...new Set(segments.map(s => s.year))].filter(y => !monthly.some(m => m.year === y));
   const periodStarts = [...new Set(monthly.map(m => m.start))];
   return <>
     {turns.map((turn, n) => <p className="years-change" key={n}><strong>{comparisonTime(turn.at)} 起</strong> {turn.label.replace(/^\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d)?\s*（UTC\+08）[：:]\s*/u, "")}</p>)}
-    {row.gaps.map((gap, n) => <p className="years-hint" key={n}>{gap}</p>)}
+    {month !== 1 && row.gaps.map((gap, n) => <p className="years-hint" key={n}>{gap}</p>)}
     {month && <div className="years-months">
-      {monthly.length ? periodStarts.map(start => {
+      {loading && <p className="years-hint" role="status">正在整理月度解读…</p>}
+      {previousMissing && !loading && <p className="years-hint">{row.year === 1900 ? "立春前的时段超出可查范围。"
+        : saved ? `立春前的时段属于 ${row.year - 1} 年解读，这份报告没有保存那段原文。`
+        : previous?.gaps[0] ?? `暂时没有 ${row.year - 1} 年立春起算的解读，立春前的时段留空。`}</p>}
+      {periodStarts.map(start => {
         const lines = monthly.filter(m => m.start === start);
         const period = lines[0]!;
-        return <div className="years-calendar-period" key={start}>
-          <div className="years-segment-title"><strong>{period.label.split(" · ")[0]}</strong>
+        return <div className="years-calendar-period" key={start} data-source-year={period.year}>
+          <div className="years-segment-title"><strong>{period.year !== row.year && period.year + " 年 · "}{period.label.split(" · ")[0]}</strong>
             <span>{comparisonTime(start)} 至 {comparisonTime(period.end)} 前</span></div>
           {lines.map(m => <details key={m.id}>
             <summary>{topics[m.domain]}　{m.heading || "查看这段时间的原文"}</summary>
@@ -126,12 +140,15 @@ function YearText({ row, topic, month, saved, monthly, loading }: {
             {saved && !linked && <Postscript conclusion={m.id} label={m.label} />}
           </details>)}
         </div>;
-      }) : <p className="years-hint">{loading ? "正在整理月度解读…" : !segments.length ? "这个月未落在本年度已有的解读时段里。"
+      })}
+      {!loading && !monthly.length && (!previousMissing || segments.length > 0) && <p className="years-hint">{!segments.length ? "这个月未落在已有的解读时段里。"
         : saved ? "这份报告没有保存这个月的原文。下方保留当时的年度解读。" : "这个月暂时没有可对照的月度原文。"}</p>}
+      {!loading && monthly.length > 0 && missingMonthText.map(y => <p className="years-hint" key={y}>
+        {saved ? "这份报告没有保存" : "暂时没有"}{y} 年解读中对应的月度原文。</p>)}
     </div>}
     {!segments.length && !month && !row.gaps.length && <p>这一年没有可用的解读，仍能查看当年的记录。</p>}
-    {segments.map(segment => <div key={segment.start} className="years-segment">
-      <div className="years-segment-title"><strong>{segment.caption}</strong>
+    {segments.map(segment => <div key={segment.start} className="years-segment" data-source-year={segment.year}>
+      <div className="years-segment-title"><strong>{segment.year !== row.year && segment.year + " 年 · "}{segment.caption}</strong>
         <span>{comparisonTime(segment.start)} 至 {comparisonTime(segment.end)} 前</span></div>
       {selected.map(key => {
         const passage = segment.topics[key];
@@ -146,15 +163,49 @@ function YearText({ row, topic, month, saved, monthly, loading }: {
   </>;
 }
 
-function Comparison({ rows, model, reportId, savedAt, example = false, canRecord, monthsLoading, onRequestMonths, onBrowseYear, scope, selection, onSelect }: Props & {rows: YearPassage[]; scope: string}) {
+function usePreviousYear(row: YearPassage, prior: YearPassage | undefined, branch: Model["selectedBranchId"],
+  month: number | null, reader?: PreviousYearReader) {
+  const year = row.year;
+  const requested = month !== null && month <= 2 && year > 1900 && !!reader
+    && !!branch && branch !== "unresolved" && (!prior || (!!prior.segments.length && !prior.months.length));
+  const [result, setResult] = useState<{ reader: PreviousYearReader; year: number; value?: Awaited<ReturnType<PreviousYearReader>> }>();
+  // Comparison is keyed by person, revision, branch, range and report. Within
+  // that scope a late answer cannot follow the user to another civil year.
+  const ready = result && result.reader === reader && result.year === year ? result : undefined;
+  useEffect(() => {
+    if (!requested || ready) return;
+    let active = true;
+    void reader(year, branch).then(value => {
+      if (active) setResult({ reader, year, value });
+    }, () => { if (active) setResult({ reader, year }); });
+    return () => { active = false; };
+  }, [requested, ready, year, reader, branch]);
+  const projection = ready?.value;
+  const supplement = projection?.prior;
+  const loading = requested && !ready;
+  if (!supplement || supplement.year !== year - 1) return { previous: prior, row, loading };
+  // In-range annual words and dates always come from the original row. A
+  // separately prepared month must fall wholly within its original interval.
+  if (prior) return { row, loading, previous: prior.months.length ? prior : { ...prior,
+    months: supplement.months.filter(m => prior.segments.some(s => s.start <= m.start && m.end <= s.end)) } };
+  const end = supplement.segments.at(-1)?.end, start = row.segments[0]?.start;
+  if (start && end && Date.parse(end) > Date.parse(start)) return { row, loading };
+  const boundary = projection.boundaryTurn;
+  const includeTurn = boundary && boundary.at === start && end === start && !row.turns.some(t => t.at === start);
+  return { previous: supplement, loading, row: includeTurn ? { ...row, turns: [boundary, ...row.turns] } : row };
+}
+
+function Comparison({ rows, model, reportId, savedAt, example = false, canRecord, monthsLoading, onRequestMonths, previousYearReader, onBrowseYear, scope, selection, onSelect }: Props & {rows: YearPassage[]; scope: string}) {
   const { records, failed, retry } = useReviewRecords(model, example);
   const [local, setLocal] = useState<ReviewSelection>({scope, year: rows[0]!.year, month: null, topic: "all"});
   const active = selection?.scope === scope ? selection : local;
   const {month, topic} = active;
   const select = onSelect ?? setLocal;
   const title = useId();
-  const row = rows.find(item => item.year === active.year) ?? rows[0]!;
-  const year = row.year;
+  const selectedRow = rows.find(item => item.year === active.year) ?? rows[0]!;
+  const year = selectedRow.year;
+  const { row, previous, loading } = usePreviousYear(selectedRow, rows.find(item => item.year === year - 1),
+    model.selectedBranchId, month, savedAt || reportId ? undefined : previousYearReader);
   const items = records?.items ?? [];
   const entries = items.filter(item => inRecordYear(item, year));
   const unplaced = items.filter(item => item.year === null);
@@ -165,10 +216,9 @@ function Comparison({ rows, model, reportId, savedAt, example = false, canRecord
   const visible = byTopic.filter(item => !month || inRecordMonth(item, year, month))
     .sort((a,b) => Number(!a.date) - Number(!b.date) || a.date.localeCompare(b.date, "zh-CN", {numeric: true}) || a.createdAt.localeCompare(b.createdAt));
   const outside = month ? byTopic.filter(item => !item.month || Number(item.date.slice(0, 4)) !== year && item.kind !== "event") : [];
-  const monthText = month ? row.months.filter(m => overlapsMonth(m, year, month) && (topic === "all" || m.domain === topic)) : [];
   function pickMonth(value: number | null) {
     select({...active, month: value});
-    if (value && !row.months.length) onRequestMonths?.(year);
+    if (!savedAt && !reportId && value && value !== 1 && !row.months.length) onRequestMonths?.(year);
   }
   const b = model.sourceBinding;
   return <section className="years-review" aria-labelledby={title}>
@@ -195,7 +245,7 @@ function Comparison({ rows, model, reportId, savedAt, example = false, canRecord
       <button type="button" aria-pressed={!month} onClick={() => pickMonth(null)}>全年</button>
       {months.map(m => {
         const count = byTopic.filter(i => inRecordMonth(i,year,m)).length;
-        const turn = row.turns.some(t => monthHasChange(t.at,year,m));
+        const turn = row.turns.some(t => monthHasChange(t.at,year,m)) || previous?.turns.some(t => monthHasChange(t.at,year,m));
         const label = [turn && "解读转折", count && count + "条记录"].filter(Boolean).join("，");
         return <button key={m} type="button" aria-pressed={m === month} data-change={turn || undefined} data-recorded={!!count || undefined}
           aria-label={m + "月" + (label ? "，" + label : "")} title={label || undefined} onClick={() => pickMonth(month === m ? null : m)}>{m}月</button>;
@@ -206,8 +256,8 @@ function Comparison({ rows, model, reportId, savedAt, example = false, canRecord
       <div className="years-reading">
         <h4>{year}年{month && month + "月"} · {savedAt ? "保存时的解读" : "当前解读"}</h4>
         {savedAt && <small>保存于 {formatDateTime(savedAt)}</small>}
-        <YearText key={year + "/" + month + "/" + topic} row={row} topic={topic} month={month} saved={Boolean(savedAt)}
-          monthly={monthText} loading={monthsLoading} />
+        <YearText key={year + "/" + month + "/" + topic} row={month ? row : selectedRow} previous={previous}
+          topic={topic} month={month} saved={Boolean(savedAt)} loading={loading || monthsLoading} />
       </div>
       <div className="years-notes">
         <h4>{example ? "小林的经历与后记" : "真实经历与后记"}</h4>
@@ -239,7 +289,6 @@ export function ReadingYearsReview(props: Props) {
   const {model, index} = props;
   const rows = useMemo(() => yearPassages(model,index), [model,index]);
   if (model.range.mode === "year" || model.status !== "ready" || !rows.length) return null;
-  const scope = JSON.stringify([model.sourceBinding, model.selectedBranchId, model.range.mode,
-    model.range.startYear, model.range.endYear, props.reportId, !!props.example]);
+  const scope = reviewScope(model, props.example, props.reportId);
   return <Comparison key={scope} scope={scope} {...props} rows={rows}/>;
 }

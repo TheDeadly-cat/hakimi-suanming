@@ -58,6 +58,14 @@ const decadeNode = "1661808840000." + "b".repeat(64);
 const directions = ["locked", "forward", "backward"] as const;
 
 describe("同一命盘多年走势里的原句、经历和后记", () => {
+  it("保留并行后记的两条原句回链，独立提示核对，不把它们当作空记录", async () => {
+    const {report, first, correction} = await pair();
+    const peer = syntheticReviewNote(first.body);
+    const {items,warnings} = await collectYearRecords(model, [report, first, peer, correction], []);
+    expect(warnings.join("")).toContain("并行");
+    expect(new Set(items.map(i => i.id))).toEqual(new Set([first.id,peer.id,correction.id]));
+    for (const item of items) expect(item.href).toContain("review=" + item.id);
+  });
   it("按保存的解读年放置跨年节令月，按追加关系保留不符、更正与未到期评价", async () => {
     const { report, first, correction, target, pending } = await pair();
     const input = [correction, pending, report, first];

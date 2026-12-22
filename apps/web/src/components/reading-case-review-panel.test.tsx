@@ -14,6 +14,38 @@ async function formReady() {
   await waitFor(() => expect(screen.queryByText("正在核对这条结论的复盘记录…")).toBeNull());
 }
 describe("case review user workflow", () => {
+  it("requires explicit confirmation before appending after a historical fork", async () => {
+    const report = await syntheticIndexedReport();
+    const target = (await loadReadingCaseReviewTargets(report))[0]!;
+    const records = [report];
+    const save = (input: AppendReadingCaseReviewInput) => appendReadingCaseReview(input, {
+      listResearchNotesByCase: async () => records,
+      createResearchNote: async (value, check) => {
+        expect(check(records)).toBe(true);
+        const note = syntheticReviewNote(value.body);
+        records.push(note);
+        return note;
+      }
+    });
+    const first = await save({target,expectedLatest:null,draft:{
+      fact:{description:"第一次交接",occurredAt:""},evaluation:{category:"not_evaluated",notes:""},
+      correctionOf:null,correctionReason:"",relatedFeedbackIds:[]
+    }});
+    records.push(syntheticReviewNote(first.body.replaceAll("第一次交接","另一份记录")));
+    const original = JSON.stringify(records);
+    render(<ReadingCaseReviewPanel caseId={report.caseId} records={[...records]} onAppend={save}/>);
+    await formReady();
+    expect(screen.getByText("第一次交接")).not.toBeNull();
+    expect(screen.getByText("另一份记录")).not.toBeNull();
+    fireEvent.change(screen.getByLabelText(/发生了什么/), {target:{value:"核对后补记"}});
+    const button = screen.getByRole("button", {name:"保存这次复盘"});
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", {name:/我已核对以上并行记录/}));
+    fireEvent.click(button);
+    await screen.findByText("已核对并接续此前的并行记录");
+    expect(JSON.stringify(records.slice(0,3))).toBe(original);
+    expect(records.length).toBe(4);
+  });
   it("appends separated facts and evaluation, then shows an append-only correction beside the earlier record", async () => {
     const report = await syntheticIndexedReport(), records = [report];
     let timestamp = "2026-10-24T03:00:00.000Z";

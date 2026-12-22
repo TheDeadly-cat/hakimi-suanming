@@ -18,6 +18,39 @@ async function setup() {
   return { report, input };
 }
 describe("case review append through the existing journal boundary", () => {
+  it.each([13,16] as const)("checks stale reads again in the schema %i write transaction, keeping the second draft retryable", async targetSchema => {
+    const name = "append-race-" + crypto.randomUUID();
+    const db = new ResearchDatabase(name, {targetSchema, releaseWritesLocked:false});
+    const peerDb = new ResearchDatabase(name, {targetSchema, releaseWritesLocked:false});
+    const now = () => "2026-10-24T03:00:00.000Z";
+    try {
+      const chart = await calculateChart({ schemaVersion: "1.0.0", calendarType: "gregorian", date: "1995-08-18",
+        time: "08:26", timePrecision: "exact_minute", timeZone: "Asia/Shanghai", sex: "male", lunarLeapMonth: false,
+        location: { label: "Synthetic", latitude:null, longitude:null, precision:"unknown" }, sourceNote:"Synthetic" }, WORKING_DEFAULT_RULE_PROFILE);
+      const {revisions:[revision]} = await new CaseRepository(db,now).createCase({alias:"模拟并行写入",calculated:chart});
+      const repo = new ResearchRepository(db,now), peer = new ResearchRepository(peerDb,now);
+      const fixture = await syntheticIndexedReport(syntheticReviewIndex({caseId:revision!.caseId,revisionId:revision!.id,chartResultHash:revision!.manifest.resultHash}));
+      const report = await repo.createResearchNote({caseId:fixture.caseId,anchor:fixture.anchor,body:fixture.body,tags:fixture.tags,sourceRefs:[],lifecycle:"active"});
+      const target = (await loadReadingCaseReviewTargets(report))[0]!;
+      const input = {target,expectedLatest:null,draft:{...emptyReadingCaseReviewDraft(),fact:{description:"第二份草稿",occurredAt:""}}};
+      const stale = await peer.listResearchNotesByCase(report.caseId,{includeArchived:true});
+      const winner = await appendReadingCaseReview({...input,draft:{...input.draft,fact:{description:"第一份记录",occurredAt:""}}},repo);
+      // Both tabs read an empty chain. Tab 2 has not observed the committed note yet.
+      await expect(appendReadingCaseReview(input, {listResearchNotesByCase:async()=>stale,
+        createResearchNote:peer.createResearchNote.bind(peer)})).rejects.toThrow("草稿仍保留");
+      expect(getResearchJournalMutationSnapshot().status).toBe("idle");
+      const list = () => peer.listResearchNotesByCase(report.caseId,{includeArchived:true});
+      expect(await list()).toHaveLength(2);
+      const thread = await readReadingCaseReviewThread(target,await list());
+      expect(thread.latest?.record.id).toBe(winner.id);
+      const saved = await appendReadingCaseReview({...input,expectedLatest:thread.latest!.ref},peer);
+      const result = await readReadingCaseReviewThread(target,await list());
+      expect(result.latest?.record.id).toBe(saved.id);
+      expect(result.entries.map(e=>e.value.fact.description)).toEqual(["第一份记录","第二份草稿"]);
+      expect(result.canAppend).toBe(true);
+      expect((await repo.getResearchNote(report.id))?.body).toBe(report.body);
+    } finally {peerDb.close();db.close();await Dexie.delete(name);}
+  });
   it("persists and reloads report → fact/evaluation → correction in real isolated Schema13 storage without changing originals", async () => {
     const database = new ResearchDatabase(`case-review-synthetic-${crypto.randomUUID()}`, { targetSchema: 13, releaseWritesLocked: false });
     let now = "2026-10-24T02:00:00.000Z";

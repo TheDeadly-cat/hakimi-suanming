@@ -48,8 +48,63 @@ test("旧纸盘能找到两个年代，交节时段保存后从我的报告按�
   await page.reload();
   await expect(page.getByRole("heading", { name })).toBeVisible();
   await expect(page.getByText(warning)).toContainText("甲辰 丙寅 戊戌 庚申");
-  await page.getByText("查看这个时段的 1 个候选").click();
-  await expect(page.getByText(/这个示例时刻排出的四柱和纸盘不同/)).toBeVisible();
+  const rows = page.getByRole("table", { name: "候选时段四柱对照" }).getByRole("row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1).getByRole("cell")).toHaveText(["甲辰", "丙寅", "戊戌", "庚申"]);
+  await expect(rows.nth(1)).toContainText("16:27:07—17:00:00");
+  await page.getByLabel("候选走势起始年").fill("2050");
+  await page.getByRole("button", { name: "核对全部候选的走势" }).click();
+  await expect(page.getByText(/已核对 1\/1 个时段、1\/1 张示例盘/)).toBeVisible();
+  await page.getByText("单独查看每种情况的走势和条件").click();
+  await page.getByLabel("选择一条候选假设").selectOption({ index: 1 });
+  await expect(page.locator(".candidate-main-route-selected")).toContainText("例时 16:43:33");
+  await expect(page.locator(".candidate-main-route-selected")).toContainText("2050-02");
+  await expect(page.locator(".candidate-main-route")).not.toContainText("15:30");
   await page.getByRole("link", { name: "查看专业排盘详情" }).click();
   await expect(page.getByRole("button", { name: "准备完整候选组 JSON" })).toBeVisible();
+  await expect(page.getByText("甲辰 丙寅 戊戌 庚申", { exact: true })).toBeVisible();
+});
+
+test("交节所在分钟可补秒，或保留两种可能并重新打开", async ({ page }) => {
+  test.setTimeout(120_000);
+  for (const second of ["06", "07", null]) {
+    await page.goto("/new");
+    await page.getByLabel(/出生日期/).fill("2024-02-04", { timeout: 60_000 });
+    await page.getByLabel(/^出生时间/).fill("16:27");
+    await page.getByRole("searchbox", { name: "出生城市" }).fill("上海");
+    await page.getByRole("button", { name: /上海 · Shanghai/ }).first().click();
+    await page.getByRole("combobox", { name: "出生性别" }).selectOption("male");
+    await page.getByRole("button", { name: "核对出生资料" }).click();
+    const section = page.getByRole("region", { name: "核对出生时段" });
+    await expect(section).toContainText("16:27:00—16:27:07");
+    await expect(section).toContainText("16:27:07—16:28:00");
+    await expect(page.getByRole("button", { name: "保存出生资料，看解读" })).toHaveCount(0);
+    if (second) {
+      await section.getByLabel("补填秒数（选填）").selectOption(second);
+      await expect(page.getByLabel(/^出生时间/)).toHaveValue("16:27:" + second);
+      await page.getByRole("button", { name: "核对出生资料" }).click();
+      await expect(page.getByRole("heading", { name: "命盘已生成" })).toBeVisible();
+      await page.getByText("查看排盘细节").click();
+      await page.getByText("查看四柱与计算依据").click();
+      await expect(page.locator(".mini-pillars strong")).toHaveText((second === "06" ? "癸卯乙丑" : "甲辰丙寅").concat("戊戌庚申").split(""));
+    } else {
+      await page.getByRole("button", { name: "保存两种可能，看候选命盘" }).click();
+      await expect(page).toHaveURL(/\/candidate-sets\/.+\?view=reading$/);
+      await page.reload();
+      await expect(page.getByText(/出生记录只到 16:27/)).toBeVisible();
+      const rows = page.getByRole("table", { name: "候选时段四柱对照" }).getByRole("row");
+      await expect(rows).toHaveCount(3);
+      await expect(rows.nth(1).getByRole("cell")).toHaveText(["癸卯", "乙丑", "戊戌", "庚申"]);
+      await expect(rows.nth(2).getByRole("cell")).toHaveText(["甲辰", "丙寅", "戊戌", "庚申"]);
+      await page.getByLabel("候选走势起始年").fill("2050");
+      await page.getByRole("button", { name: "核对全部候选的走势" }).click();
+      await expect(page.getByText(/已核对 2\/2 个时段、2\/2 张示例盘/)).toBeVisible();
+      await page.getByText("单独查看每种情况的走势和条件").click();
+      for (const [index, time] of [[1, "16:27:03"], [2, "16:27:33"]] as const) {
+        await page.getByLabel("选择一条候选假设").selectOption({ index });
+        await expect(page.locator(".candidate-main-route-selected")).toContainText("例时 " + time);
+        await expect(page.locator(".candidate-main-route-selected")).toContainText("2050-02");
+      }
+    }
+  }
 });

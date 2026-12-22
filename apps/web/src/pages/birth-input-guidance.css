@@ -6,6 +6,10 @@
   line-height: 1.65;
 }
 
+.birth-clock-sections h2 { margin: 0; font-size: 1.2rem; }
+.birth-clock-sections dl { margin-top: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.birth-clock-sections dd { font-weight: 600; letter-spacing: .08em; }
+.birth-clock-sections .field { margin-top: 1rem; max-width: 24rem; }
 .birth-uncertainty-guide h3 { margin: 0 0 12px; }
 .birth-uncertainty-guide dl { display: grid; gap: 12px; margin: 0; }
 .birth-uncertainty-guide dt { color: var(--ink-650); font-size: 14px; }

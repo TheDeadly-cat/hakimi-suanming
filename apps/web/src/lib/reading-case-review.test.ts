@@ -13,6 +13,33 @@ async function start() {
   return { report, target, first };
 }
 describe("specific conclusion case review", () => {
+  it("keeps every verified branch, requires exact acknowledgement and continues without rewriting originals", async () => {
+    const {report, target, first} = await start();
+    const other = syntheticReviewNote(first.body);
+    const before = [first, other].map(n => n.body);
+    const fork = await readReadingCaseReviewThread(target, [first, other]);
+    expect(fork.parallel).toHaveLength(2);
+    expect(fork.latest).toBeNull();
+    expect(fork.canAppend).toBe(false);
+    expect(fork.parallel).toEqual((await readReadingCaseReviewThread(target, [other, first])).parallel);
+    await expect(buildReadingCaseReviewEntry(target, fork, facts(), [])).rejects.toThrow("尚未核对");
+    await expect(buildReadingCaseReviewEntry(target, fork, facts(), [], fork.parallel!.slice(0, 1))).rejects.toThrow("尚未核对");
+    const joined = syntheticReviewNote(await buildReadingCaseReviewEntry(target, fork, facts(), [report], fork.parallel));
+    const chain = await readReadingCaseReviewThread(target, [joined, first, other]);
+    expect(chain.canAppend).toBe(true);
+    expect(chain.entries).toHaveLength(3);
+    expect(chain.latest?.record.id).toBe(joined.id);
+    const later = syntheticReviewNote(await buildReadingCaseReviewEntry(target, chain, facts(), []));
+    const full = await readReadingCaseReviewThread(target, [other, later, joined, first]);
+    expect(full.latest?.record.id).toBe(later.id);
+    expect(full.entries).toHaveLength(4);
+    expect([first, other].map(n => n.body)).toEqual(before);
+    for (const incomplete of [[joined, first], [joined, other, {...first, lifecycle:"archived" as const}], [first, other, {...joined,editVersion:2}]]) {
+      const result = await readReadingCaseReviewThread(target, incomplete);
+      expect(result.canAppend).toBe(false);
+      expect(result.parallel).toBeUndefined();
+    }
+  });
   it("binds the exact saved report, generation time, source snapshot and separate occurrence/recording times", async () => {
     const { report, target, first } = await start(), parsed = parseReadingCaseReview(first.body);
     expect(parsed.kind).toBe("entry"); if (parsed.kind !== "entry") throw new Error();

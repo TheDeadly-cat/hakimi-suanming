@@ -14,7 +14,8 @@ describe("用旧纸盘找出生日期", () => {
   it("列出小林的两个年代，保留完整辰时时段", async () => {
     const dates = await findBirthDatesByPillars(base);
     expect(dates).toEqual(["1935-09-02", "1995-08-18"].map(date => ({
-      date, branch: "辰", window: { startInclusive: "07:00", endExclusive: "09:00" }, partial: false, pillars: base.text
+      date, branch: "辰", window: { startInclusive: "07:00", endExclusive: "09:00" }, partial: false, pillars: base.text,
+      matchingRanges: [{ startInclusive: "07:00:00", endExclusive: "09:00:00", choice: "unique", pillars: base.text }]
     })));
     expect(await findBirthDatesByPillars({ ...base, fromYear: 1940, toYear: 1990 })).toEqual([]);
   });
@@ -25,7 +26,8 @@ describe("用旧纸盘找出生日期", () => {
     expect(before).not.toBe(after);
     for (const text of [before, after]) {
       expect(await findBirthDatesByPillars({ ...options, text })).toContainEqual({
-        date: "2024-02-04", branch: "申", window: { startInclusive: "15:00", endExclusive: "17:00" }, partial: true, pillars: text
+        date: "2024-02-04", branch: "申", window: { startInclusive: "15:00", endExclusive: "17:00" }, partial: true, pillars: text,
+        matchingRanges: [{ startInclusive: text === before ? "15:00:00" : "16:27:07", endExclusive: text === before ? "16:27:07" : "17:00:00", choice: "unique", pillars: text }]
       });
     }
   });

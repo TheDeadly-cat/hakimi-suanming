@@ -20,6 +20,7 @@ interface Props {
   annual?: LocalAnnualOutlook | null;
   children?: ReactNode; moreReadings?: ReactNode;
   review?: ReactNode;
+  reviewYear?: number;
   onReviewYears?: () => void;
   birthChartId?: string;
   editHref?: string;
@@ -34,7 +35,7 @@ interface Props {
 const date = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 10);
 const time = (instant: string) => new Date(Date.parse(instant) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
-export function ReadingMainRouteCard({ model, revision, caseName, range, years, index, annual, children, moreReadings, review, onReviewYears, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
+export function ReadingMainRouteCard({ model, revision, caseName, range, years, index, annual, children, moreReadings, review, reviewYear, onReviewYears, birthChartId, editHref, canLoadYear, onRangeChange, onYearChange, onBranchChange, onOpenYear, onOpenDomain, onOpenPeriods }: Props) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const readings = useMemo(() => comparisonYears(model, annual, index), [model, annual, index]);
@@ -51,7 +52,10 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
   const needsInput = model.status === "choose_branch";
   const [opening, ...otherTopics] = model.summary;
   const missingSex = needsInput && model.keyCondition?.startsWith("出生性别未填写");
-  const domains = new Map(model.domainNotes.filter(note => note.target.year === model.primaryYear).map(note => [note.domain, note.domainLabel]));
+  // The selection changes the detail links, never the overview or its saved range.
+  const detailYear = range === "year" || reviewYear === undefined ? model.primaryYear
+    : model.stages.some(stage => stage.yearLinks.some(link => link.year === reviewYear)) ? reviewYear : null;
+  const domains = new Map(model.domainNotes.filter(note => note.target.year === detailYear).map(note => [note.domain, note.domainLabel]));
   const annualRows = range === "year" && model.status === "ready" && model.summary.length === annualDomains.length
     && model.summary.every(line => line.indexOf("：") > 0) ? model.summary : null;
   const yearStamp = annualRows && readings.find(item => item.year === model.primaryYear)?.ganZhi;
@@ -160,11 +164,11 @@ export function ReadingMainRouteCard({ model, revision, caseName, range, years, 
       <p>这些结果彼此平行，选择只用于阅读，不表示哪条更可能。</p>
     </fieldset></details> : null}
     {review && <div className="reading-review-start" tabIndex={-1}>{controls}{review}</div>}
-    {!annualRows && model.primaryYear !== null ? <button className="reading-main-route-primary" type="button" onClick={() => onOpenYear(model.primaryYear!)}>
-      看 {model.primaryYear} 年重点<span aria-hidden="true"> →</span></button> : null}
-    {!annualRows && onOpenDomain && domains.size > 0 ? <nav className="reading-main-route-domains" aria-label={`${model.primaryYear} 年领域解读`}>
+    {!annualRows && detailYear !== null ? <button className="reading-main-route-primary" type="button" onClick={() => onOpenYear(detailYear)}>
+      看 {detailYear} 年重点<span aria-hidden="true"> →</span></button> : null}
+    {!annualRows && detailYear !== null && onOpenDomain && domains.size > 0 ? <nav className="reading-main-route-domains" aria-label={`${detailYear} 年领域解读`}>
       {(["career", "wealth", "relationship"] as const).filter(domain => domains.has(domain)).map(domain =>
-        <button key={domain} type="button" onClick={() => onOpenDomain(domain, model.primaryYear!)}>{domains.get(domain)}</button>)}
+        <button key={domain} type="button" onClick={() => onOpenDomain(domain, detailYear)}>{domains.get(domain)}</button>)}
     </nav> : null}
     {children}
     {(!annualRows || gaps.length > 0) && pieces.length ? <>

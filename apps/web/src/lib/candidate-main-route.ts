@@ -1,4 +1,5 @@
-import { candidatesInReportedWindow, reportedWindowFromInput, verifyTimeObservation } from "./reported-time-window";
+import { birthReadingProbes, type BirthReadingProbe } from "./birth-reading-probes";
+import { candidatesInReportedWindow, observationRecordParts, reportedWindowFromInput, verifyTimeObservation } from "./reported-time-window";
 import { storedCandidateSetRecordSchema, storedRevisionRecordSchema, type CandidateSetRecord, type UnknownHourProbeVariant } from "@hakimi/contracts";
 import { verifyCandidateSetRecordIntegrity } from "@hakimi/chart-integrity";
 import { canonicalStringify } from "@hakimi/integrity";
@@ -46,8 +47,8 @@ function assertRange(range: CandidateMainRouteRange) {
   if (!Number.isInteger(range.startYear) || !Number.isInteger(range.endYear) || range.startYear < 1900 || range.endYear > 2100
     || range.endYear < range.startYear || range.endYear - range.startYear > 9) throw new Error("候选走势范围须在1900—2100年内，最多十年。");
 }
-function expectedSources(record: CandidateSetRecord) {
-  return candidatesInReportedWindow(record.candidateSet).flatMap(candidate => candidate.variants.flatMap(variant => branchIds(record).map(branchId => ({
+function expectedSources(record: CandidateSetRecord, probes: BirthReadingProbe[]) {
+  return probes.flatMap(candidate => candidate.variants.flatMap(variant => branchIds(record).map(branchId => ({
     recordId: record.id, snapshotDigest: record.snapshotDigest, candidateSetResultHash: record.candidateSet.resultHash,
     ruleProfileDigest: record.candidateSet.ruleProfileDigest, tzdbVersion: record.candidateSet.tzdbVersion,
     candidateId: candidate.candidateId, probeIndex: candidate.probeIndex, representativeTime: candidate.representativeTime,
@@ -68,8 +69,8 @@ function divergenceFactors(members: CandidateCommonInterval["members"], outcomes
   for (const a of states) for (const b of states) {
     if (a.state === b.state) continue;
     if (a.source.variantId === b.source.variantId && a.source.branchId !== b.source.branchId) factors.push("direction");
-    if (a.source.candidateId === b.source.candidateId && a.source.variantId !== b.source.variantId && a.source.branchId === b.source.branchId) factors.push("dst_choice");
-    if (a.source.candidateId !== b.source.candidateId && a.source.branchId === b.source.branchId) factors.push("birth_time");
+    if (a.source.representativeTime === b.source.representativeTime && a.source.choice !== b.source.choice && a.source.branchId === b.source.branchId) factors.push("dst_choice");
+    if (a.source.representativeTime !== b.source.representativeTime && a.source.branchId === b.source.branchId) factors.push("birth_time");
   }
   return unique(factors);
 }
@@ -80,7 +81,14 @@ function divergenceFactors(members: CandidateCommonInterval["members"], outcomes
  * selected. Each common interval needs every expected variant and direction. */
 export function aggregateCandidateMainRoutes(raw: CandidateSetRecord, range: CandidateMainRouteRange, supplied: CandidateRouteOutcome[]): CandidateMainRoute {
   assertRange(range);
-  const record = storedCandidateSetRecordSchema.parse(raw), expected = expectedSources(record), issues: string[] = [];
+  const record = storedCandidateSetRecordSchema.parse(raw);
+  const observation = observationRecordParts(record)?.observation;
+  if (observation?.paperChart || observation?.minute) throw new Error("请先按原始资料核对候选时段。");
+  return aggregateProbes(record, range, supplied, candidatesInReportedWindow(record.candidateSet));
+}
+
+function aggregateProbes(record: CandidateSetRecord, range: CandidateMainRouteRange, supplied: CandidateRouteOutcome[], probes: BirthReadingProbe[]): CandidateMainRoute {
+  const expected = expectedSources(record, probes), issues: string[] = [];
   const outcomes: CandidateRouteOutcome[] = [];
   const currentVersions = [MAIN_ROUTE_READING_VERSION, LOCAL_ANNUAL_OUTLOOK_VERSION, LOCAL_OUTLOOK_JUDGMENT_VERSION, LOCAL_OUTLOOK_POLICY_VERSION];
   const expectedKeys = new Set(expected.map(candidateRouteKey));
@@ -101,8 +109,8 @@ export function aggregateCandidateMainRoutes(raw: CandidateSetRecord, range: Can
     outcomes.push(outcome);
     if (route.gaps.length) issues.push(`${source.variantId} / ${source.branchId}：原年度判断存在覆盖缺口。`);
   }
-  const missingProbeIds = candidatesInReportedWindow(record.candidateSet).filter(candidate => !candidate.variants.length).map(candidate => candidate.candidateId);
-  for (const candidate of candidatesInReportedWindow(record.candidateSet)) if (!candidate.variants.length) {
+  const missingProbeIds = probes.filter(candidate => !candidate.variants.length).map(candidate => candidate.candidateId);
+  for (const candidate of probes) if (!candidate.variants.length) {
     issues.push(`${candidate.candidateId}：时刻尚未解析，没有可核对的变体。`);
   }
   const ready = outcomes.filter((outcome): outcome is Extract<CandidateRouteOutcome, { status: "ready" }> => outcome.status === "ready");
@@ -140,7 +148,7 @@ export function aggregateCandidateMainRoutes(raw: CandidateSetRecord, range: Can
     : commonStates.length === 1 ? `全部候选在这段时间的共同判断：${labels[commonStates[0]!] }。`
       : `全部候选的共同变化：前段${intervals[0]!.label}，随后${firstChange!.label}${last?.state !== firstChange?.state ? `，后段${last!.label}` : ""}。`;
   const readyKeys = new Set(ready.map(outcome => candidateRouteKey(outcome.source)));
-  const variants = candidatesInReportedWindow(record.candidateSet).flatMap(candidate => candidate.variants.map(variant => ({ candidate, variant })));
+  const variants = probes.flatMap(candidate => candidate.variants.map(variant => ({ candidate, variant })));
   const completeVariant = (candidateId: string, variantId: string) => branchIds(record).every(branchId => readyKeys.has(candidateRouteKey({ candidateId, variantId, branchId })));
   return { version: CANDIDATE_MAIN_ROUTE_VERSION,
     source: { recordId: record.id, snapshotDigest: record.snapshotDigest, candidateSetResultHash: record.candidateSet.resultHash,
@@ -151,7 +159,7 @@ export function aggregateCandidateMainRoutes(raw: CandidateSetRecord, range: Can
         : "未核对、失败或有覆盖缺口的候选不能被略过，其余候选也不能代替它。",
     issues: unique(issues), limitations: [reportedWindowFromInput(record.candidateSet.input) ? "只比较所填时段内的代表性候选；具体出生时刻仍未知。" : "出生时刻仍为未知，未建立或保存唯一主盘。", "13个代表性探针并未穷尽全天每一刻，不是对所有可能出生瞬时的证明。",
       "一致指已有规则的定性方向一致，不代表现实结果的概率，也不表示各候选具有共同原因。", "当前辅助走势只在本页计算，未改写原候选组或旧报告。"],
-    expectedProbeCount: candidatesInReportedWindow(record.candidateSet).length, checkedProbeCount: candidatesInReportedWindow(record.candidateSet).filter(candidate => candidate.variants.length
+    expectedProbeCount: probes.length, checkedProbeCount: probes.filter(candidate => candidate.variants.length
       && candidate.variants.every(variant => completeVariant(candidate.candidateId, variant.variantId))).length,
     expectedVariantCount: variants.length, checkedVariantCount: variants.filter(({ candidate, variant }) => completeVariant(candidate.candidateId, variant.variantId)).length,
     expectedRouteCount: expected.length, checkedRouteCount: ready.length, intervals, outcomes,
@@ -169,9 +177,10 @@ export async function prepareCandidateMainRoutes(raw: CandidateSetRecord, option
   const assertActive = () => { if (options.isCancelled?.()) throw new DOMException("候选核对已取消。", "AbortError"); };
   assertActive();
   const record = await verifyCandidateSetRecordIntegrity(raw); assertActive();
-  await verifyTimeObservation(record); assertActive();
-  const expected = expectedSources(record), outcomes: CandidateRouteOutcome[] = [];
-  const variants = candidatesInReportedWindow(record.candidateSet).flatMap(candidate => candidate.variants.map(variant => ({ candidate, variant })));
+  const observed = await verifyTimeObservation(record); assertActive();
+  const probes = await birthReadingProbes(record.candidateSet, observed?.observation); assertActive();
+  const expected = expectedSources(record, probes), outcomes: CandidateRouteOutcome[] = [];
+  const variants = probes.flatMap(candidate => candidate.variants.map(variant => ({ candidate, variant })));
   let completedVariants = 0;
   const progress = () => options.onProgress?.({ completedVariants, totalVariants: variants.length, completedRoutes: outcomes.length, totalRoutes: expected.length });
   progress();
@@ -201,5 +210,5 @@ export async function prepareCandidateMainRoutes(raw: CandidateSetRecord, option
     completedVariants += 1; progress();
   }
   assertActive();
-  return aggregateCandidateMainRoutes(record, options, outcomes);
+  return aggregateProbes(record, options, outcomes, probes);
 }

@@ -34,7 +34,7 @@ export function useBirthTimePage(query: string, enabled = true, refresh = 0) {
           if (bound) {
             const range = formatReportedWindow(bound.observation.range);
             const choice = timeWindowChoices.find(item => formatReportedWindow(item.window) === range);
-            precision = `约 ${range}${choice ? "（" + choice.label + "）" : ""}`;
+            precision = bound.observation.minute ? bound.observation.minute.time + "（交节，秒数待确认）" : `约 ${range}${choice ? "（" + choice.label + "）" : ""}`;
           }
         } catch {
           precision = "出生时段需要核对";

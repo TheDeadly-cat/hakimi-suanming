@@ -110,6 +110,32 @@ const detailIds = () => [...detail().querySelectorAll<HTMLElement>("[data-route-
 const localTime = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
 describe("main-route integration in the reading workbench", () => {
+  it("逐年对照的选择控制年度重点、专题与保存对象，返回后仍保留原范围", () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const props = propsFor(scenario()), onSelectionChange = vi.fn(), onMainRouteSelectionChange = vi.fn();
+    render(<ReadingExplanationWorkbench {...props} example onSelectionChange={onSelectionChange}
+      onMainRouteSelectionChange={onMainRouteSelectionChange} />);
+    viewStages();
+    const selectYear = () => within(main().getByRole("group", { name: "逐年对照" })).getByRole("button", { name: /^2027年/ });
+    fireEvent.click(selectYear());
+    expect(main().queryByRole("button", { name: "看 2026 年重点" })).toBeNull();
+    fireEvent.click(main().getByRole("button", { name: "看 2027 年重点" }));
+    expect(detailIds()).toHaveLength(2);
+    expect(detailIds().every(id => id?.includes(":2027:"))).toBe(true);
+    fireEvent.click(within(detail()).getByRole("button", { name: "收起详情" }));
+    const nav = main().getByRole("navigation", { name: "2027 年领域解读" });
+    fireEvent.click(within(nav).getByRole("button", { name: "事业" }));
+    expect(onSelectionChange.mock.lastCall![0]).toMatchObject({ topic: "career", year: 2027, isReady: true });
+    fireEvent.click(screen.getByRole("button", { name: "返回刚才的综合走势" }));
+    expect(selectYear().getAttribute("aria-pressed")).toBe("true");
+    expect(onMainRouteSelectionChange.mock.lastCall![0].model.range).toMatchObject({ startYear: 2026, endYear: 2028 });
+    fireEvent.click(screen.getByRole("button", { name: "收入与开支" }));
+    expect(onSelectionChange.mock.lastCall![0]).toMatchObject({ topic: "wealth", year: 2027 });
+    fireEvent.click(screen.getByRole("button", { name: "返回刚才的综合走势" }));
+    fireEvent.change(main().getByLabelText("起始年份"), { target: { value: "2030" } });
+    expect(main().getByRole("button", { name: "看 2030 年重点" })).toBeTruthy();
+  });
+
   it("keeps the prior relationship sentence and year together if the requested month's sources fail", () => {
     const props = propsFor(scenario());
     const sample = props.index.conclusions.find(item => item.domain === "career" && item.scope.year === 2026)!;
