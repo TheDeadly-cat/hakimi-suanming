@@ -310,6 +310,11 @@ function isLegacyBridgeDescriptor(descriptor) {
   return descriptorsEqual(descriptor, LEGACY_BRIDGE_DATABASE);
 }
 
+// A migration (including a republish after a failed trial) must expose its
+// actual, unconfirmed cache receipt BEFORE the source pages retire. Only a
+// run of same-descriptor desktop v13 upgrades may defer publication.
+const BRIDGE_INSTALLATION = isLegacyBridgeDescriptor(CURRENT_RELEASE_DATABASE);
+
 // Several updates can replace one another before an old window closes. Never
 // infer ownership from timestamps: a worker may still need its offline copy.
 function stagedNameForWorker(worker) {
@@ -342,10 +347,11 @@ async function reclaimSupersededStages(names) {
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      const names = await caches.keys();
+      const names = BRIDGE_INSTALLATION ? await caches.keys() : [];
       await reclaimSupersededStages(names);
-      const stage = names.filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
-        .length >= MAX_CACHE_GENERATIONS;
+      const previous = names.filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME);
+      const stage = previous.length >= MAX_CACHE_GENERATIONS &&
+        (await readShellGenerations(previous)).every(shell => shell.valid && isLegacyBridgeDescriptor(shell));
       if (names.includes(STAGING_NAME)) await caches.delete(STAGING_NAME);
       const installation = stage ? STAGING_NAME : CACHE_NAME;
       const cache = await caches.open(installation);
@@ -442,7 +448,7 @@ async function resumeShellPublication() {
 self.addEventListener("activate", (event) => {
   // Activation only grants control. A generation is stable after a matching BOOT_OK.
   event.waitUntil((async () => {
-    const installed = await caches.keys();
+    const installed = BRIDGE_INSTALLATION ? await caches.keys() : [];
     if (installed.includes(STAGING_NAME)) {
       if (installed.includes(CACHE_NAME)) {
         const cache = await caches.open(CACHE_NAME);
@@ -2852,7 +2858,7 @@ async function handleNavigation(event) {
   const request = event.request;
   const clientId = eventClientId(event);
   let cacheNames = await caches.keys();
-  if (cacheNames.includes(STAGING_NAME)) {
+  if (BRIDGE_INSTALLATION && cacheNames.includes(STAGING_NAME)) {
     await resumeShellPublication();
     cacheNames = await caches.keys();
   }
@@ -2898,7 +2904,9 @@ async function handleNavigation(event) {
 
   // Existing shell caches with missing/corrupt/incompatible metadata fail closed;
   // fetching deployment HTML here would create an unverified mixed generation.
-  if (generations.length > 0 || cacheNames.includes(STAGING_NAME)) throw new Error("No compatible offline application shell");
+  if (generations.length > 0 || (BRIDGE_INSTALLATION && cacheNames.includes(STAGING_NAME))) {
+    throw new Error("No compatible offline application shell");
+  }
 
   const response = await fetch(request);
   return finalizeControllerTakeoverSafeNavigation(response, clientId, CACHE_NAME);

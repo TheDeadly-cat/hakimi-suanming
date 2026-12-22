@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 export const SW_TWO_GENERATION_FIXTURE_CRITICAL_SOURCE_ALGORITHM = "sha256" as const;
 export const SW_TWO_GENERATION_FIXTURE_CRITICAL_SOURCE_DOMAIN =
-  "hakimi-sw-two-generation-critical-source-set-v6" as const;
+  "hakimi-sw-two-generation-critical-source-set-v7" as const;
 
 type ExpectedCriticalSource = Readonly<{
   role: string;
@@ -19,8 +19,8 @@ type ExpectedCriticalSource = Readonly<{
 // transitive build dependency has been frozen. This module's own bytes are
 // independently frozen by release governance to avoid a self-hash cycle.
 // Formal artifact inventories and real-host evidence remain separate gates.
-// Epoch v6 binds staged upgrades and atomic journal appends.
-// The complete v5 identity is retained in scripts/fixtures/sw-critical-source-0eff16a.json.
+// Epoch v7 keeps same-schema staging separate from migration cache identities.
+// The complete v6 identity is retained in scripts/fixtures/sw-critical-source-c3326be.json.
 export const SW_TWO_GENERATION_FIXTURE_EXPECTED_CRITICAL_SOURCES:
 readonly ExpectedCriticalSource[] = Object.freeze([
   { role: "harness_helper", path: "apps/web/e2e/full-backup-helpers.ts", size: 18199, rawSha256: "5ffe84fa87706e2f37eaec98a809b9b7ae602ff9df169a3610e82fbb2d9442c7", normalizedSha256: "5ffe84fa87706e2f37eaec98a809b9b7ae602ff9df169a3610e82fbb2d9442c7" },
@@ -31,7 +31,7 @@ readonly ExpectedCriticalSource[] = Object.freeze([
   { role: "harness_reporter", path: "apps/web/playwright.sw-two-generation-fixture-reporter.ts", size: 11769, rawSha256: "c6c587f2c81ebcf9883db8288998df2bfa060adfb35c18b5b56777e2cc59a1d0", normalizedSha256: "c6c587f2c81ebcf9883db8288998df2bfa060adfb35c18b5b56777e2cc59a1d0" },
   { role: "harness_result_contract", path: "apps/web/playwright.sw-two-generation-fixture-result.ts", size: 15268, rawSha256: "d64bacd90a1d8f937c8b2bce10173d5c93ab460e123a4f8abef6b5cd8d5bcf1e", normalizedSha256: "d64bacd90a1d8f937c8b2bce10173d5c93ab460e123a4f8abef6b5cd8d5bcf1e" },
   { role: "harness_playwright_config", path: "apps/web/playwright.sw-upgrade.config.ts", size: 1399, rawSha256: "7a4a540a5d9ea0174b4fb6ecab0e2d8abe391ccfc7daf43b950db17e3a98a803", normalizedSha256: "7a4a540a5d9ea0174b4fb6ecab0e2d8abe391ccfc7daf43b950db17e3a98a803" },
-  { role: "product_service_worker", path: "apps/web/public/sw.js", size: 113514, rawSha256: "8e7e13cb30fc3a4178c2c9347394fde73e537a6427121da7b02810257b2a9d0d", normalizedSha256: "8e7e13cb30fc3a4178c2c9347394fde73e537a6427121da7b02810257b2a9d0d" },
+  { role: "product_service_worker", path: "apps/web/public/sw.js", size: 114066, rawSha256: "995ec48ca2cf9d7f5b7b499283cd652256c990ecf51e76ee9f86dfc7794a0b65", normalizedSha256: "995ec48ca2cf9d7f5b7b499283cd652256c990ecf51e76ee9f86dfc7794a0b65" },
   { role: "product_release_protocol", path: "apps/web/release-protocol.ts", size: 17710, rawSha256: "6dc9a7b59b9bc31bb04b4c084d9cdc893e7593f0d94261244efa3c3f8df061f1", normalizedSha256: "6dc9a7b59b9bc31bb04b4c084d9cdc893e7593f0d94261244efa3c3f8df061f1" },
   { role: "product_failure_phase", path: "apps/web/src/lib/app-failure-phase.ts", size: 748, rawSha256: "4b09aa415ebc7165af51d4cefa0cd02af4ef7cefdbc146e732bea33c4ed04828", normalizedSha256: "4b09aa415ebc7165af51d4cefa0cd02af4ef7cefdbc146e732bea33c4ed04828" },
   { role: "product_write_fence", path: "apps/web/src/lib/release-controller-takeover-write-fence.ts", size: 5682, rawSha256: "c461e6d1ee50964797c3e8dedbee19f7aad7dc64f4b16d59ea54a1c51e46b195", normalizedSha256: "c461e6d1ee50964797c3e8dedbee19f7aad7dc64f4b16d59ea54a1c51e46b195" },
@@ -44,11 +44,11 @@ readonly ExpectedCriticalSource[] = Object.freeze([
   { role: "harness_build_config", path: "apps/web/vite.sw-upgrade.config.ts", size: 2417, rawSha256: "a032c5703221f42973a745807b7e7f370b13f9ae2c694df2b4ece27ee3f63b81", normalizedSha256: "a032c5703221f42973a745807b7e7f370b13f9ae2c694df2b4ece27ee3f63b81" },
   { role: "product_storage_runtime", path: "packages/storage/src/index.ts", size: 383170, rawSha256: "3fea5314e25746b31a9027d6c6cc849c3a05783d0aa3360101f3921bcf31bfa0", normalizedSha256: "3fea5314e25746b31a9027d6c6cc849c3a05783d0aa3360101f3921bcf31bfa0" },
   { role: "harness_runner", path: "scripts/run-sw-two-generation-fixture.mjs", size: 7067, rawSha256: "43162cadc11940e13189c4cb036f720f078ef449006ad71e19dd36757e9e24f8", normalizedSha256: "43162cadc11940e13189c4cb036f720f078ef449006ad71e19dd36757e9e24f8" },
-  { role: "harness_contract_test", path: "scripts/sw-two-generation-fixture-contract.test.mjs", size: 56068, rawSha256: "d43e157ddee3829cc16afd5f17ea4b746c5d11850e743b91a9f2a755d0ca9166", normalizedSha256: "d43e157ddee3829cc16afd5f17ea4b746c5d11850e743b91a9f2a755d0ca9166" }
+  { role: "harness_contract_test", path: "scripts/sw-two-generation-fixture-contract.test.mjs", size: 57225, rawSha256: "2d88b104e8eb20cee53c2f17c89f5b9127713ecaf8b3739422675dfedb4be1e2", normalizedSha256: "2d88b104e8eb20cee53c2f17c89f5b9127713ecaf8b3739422675dfedb4be1e2" }
 ].map((entry) => Object.freeze(entry)));
 
 export const SW_TWO_GENERATION_FIXTURE_EXPECTED_CRITICAL_SOURCE_SET_SHA256 =
-  "bd451343b185d5ab5651d62a490c16deff8c7e14fa661a0aafe32f3265eca824" as const;
+  "7c328578f65f318c3e09afdb44c848353f85bbfa8207bc624b90ff4f88b3b7a3" as const;
 
 export type SwTwoGenerationFixtureCriticalSourceIdentity = Readonly<{
   algorithm: typeof SW_TWO_GENERATION_FIXTURE_CRITICAL_SOURCE_ALGORITHM;

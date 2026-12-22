@@ -718,6 +718,58 @@ describe("Service Worker upgrade safety", () => {
     return previous;
   }
 
+  it("v16 试启中断后同编号和新编号重发，旧页退出前正式缓存可核对每一代的完整迁移身份", async () => {
+    const source = await createWorkerHarness(BRIDGE_DESCRIPTOR, { buildVersion: "stable" });
+    await source.setCommittedState(committedState(BRIDGE_DESCRIPTOR, "stable"));
+    await source.seedGeneration(stableCache, 100, true, BRIDGE_DESCRIPTOR);
+    await source.seedShell(stableCache, "stable-shell");
+    const target = PRODUCTION_V13_TO_V16_RELEASE_DATABASE_DESCRIPTOR;
+    const migrationId = "v13-to-v16-mutation-state-v2-republish-e2e";
+    const republished = { ...target, migrationId, acceptedCommittedMigrationIds: [target.migrationId, migrationId] };
+    for (const [version, descriptor] of [
+      ["first-v16", target], ["same-id-v16", target], ["new-id-v16", republished]
+    ] as const) {
+      const candidate = await createWorkerHarness(descriptor, {
+        ...source, buildVersion: version, deployedVersion: version
+      });
+      await candidate.dispatch("install");
+      // The migration controller requires this exact receipt while its source
+      // page is still open. Waiting for activate here would deadlock retirement.
+      const cacheName = "hakimi-shell-" + version;
+      const installed = candidate.cacheStore.get(cacheName);
+      expect(await (await installed?.match(CACHE_META_URL))?.json()).toMatchObject({
+        cacheName, bootAttempted: false, bootConfirmed: false, ...descriptor
+      });
+      expect(await installed?.match("/")).toMatchObject({ body: expect.stringContaining(version) });
+      expect(await candidate.caches.keys()).not.toContain("hakimi-staged-shell-v1-" + version);
+      await candidate.dispatch("activate");
+      expect(await candidate.dispatch("fetch", retryNavigation)).toMatchObject({ body: expect.stringContaining(version) });
+      if (descriptor === target) {
+        expect(await candidate.dispatch("fetch", retryNavigation)).toMatchObject({ body: "stable-shell" });
+        await candidate.dispatch("message", fallbackAck);
+        expect(await (await installed?.match(CACHE_META_URL))?.json()).toMatchObject({
+          bootAttempted: true, bootConfirmed: false
+        });
+      } else {
+        await candidate.setCommittedState(committedState(descriptor, version));
+        const postMessage = vi.fn();
+        await candidate.dispatch("message", { data: bootOkMessage(descriptor, version), ports: [{ postMessage }] });
+        expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ accepted: true, reason: "CONFIRMED" }));
+        expect(await candidate.caches.keys()).toEqual([stableCache, cacheName]);
+      }
+    }
+  });
+
+  it("混有跨库试启的缓存不按同结构连续升级处理", async () => {
+    const source = await twoConfirmedBuilds();
+    await source.seedGeneration(oldestCache, 100, false, PRODUCTION_V13_TO_V16_RELEASE_DATABASE_DESCRIPTOR);
+    const rollback = await createWorkerHarness(BRIDGE_DESCRIPTOR, { ...source, deployedVersion: CURRENT_VERSION });
+    await rollback.dispatch("install");
+    expect(await (await rollback.cacheStore.get(CURRENT_CACHE)?.match(CACHE_META_URL))?.json())
+      .toMatchObject({ ...BRIDGE_DESCRIPTOR, bootAttempted: false, bootConfirmed: false });
+    expect(rollback.cacheStore.has(STAGED_CACHE)).toBe(false);
+  });
+
   it.each(["installing", "waiting"] as const)("旧页 BOOT_OK 在 %s 时不清理第三代，也不丢弃已确认的回退壳", async phase => {
     const previous = await twoConfirmedBuilds();
     previous.registration[phase] = {
