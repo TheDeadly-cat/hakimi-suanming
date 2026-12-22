@@ -72,7 +72,7 @@
 }
 .years-review .years-segment-title strong,.years-review p.years-change,.years-review .years-evaluation {color:var(--yr-red);}
 .years-review .years-topic {display:grid;grid-template-columns:auto minmax(0,1fr);gap:.9rem;margin:.9rem 0;}
-.years-review .years-topic > strong {font-size:.96rem;color:var(--yr-jade);font-weight:600;}
+.years-review .years-topic > strong {font-size:.96rem;color:var(--yr-jade);font-weight:600;max-width:7em;}
 .years-review .years-topic p {margin:0;}
 .years-review article.years-record {margin:.75rem 0;border:0;padding:0;}
 .years-review .years-record + .years-record,.years-review .years-segment + .years-segment {border-top:1px solid var(--yr-line);padding-top:.72rem;}

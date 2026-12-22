@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ScopedReadingReport } from "../lib/scoped-reading-report";
+import type { ReadingConclusion } from "../lib/reading-explanation-index";
 import { formatDateTime } from "../lib/format";
 import { ReadingGlossaryText } from "./reading-glossary-text";
 import { ReadingAnnualBasis } from "./reading-annual-basis";
@@ -8,9 +9,19 @@ import { Postscript } from "./reading-postscript";
 import { ReadingConclusionEvidence, readingConclusionScopeText } from "./reading-explanation-workbench";
 import { frozenPlainConditionText, supportsFrozenPlainConditions } from "../lib/plain-reading-condition";
 
+function SavedOriginal({ report, conclusion }: { report: ScopedReadingReport; conclusion: ReadingConclusion }) {
+  return <>
+    <details><summary>查看保存时的完整原文</summary>
+      <ReadingGlossaryText text={conclusion.text} className="reading-explanation-original" />
+    </details>
+    <ReadingConclusionEvidence index={report.index} conclusion={conclusion} />
+  </>;
+}
+
 /** Uses the saved literals only. Opening a report never rebuilds its prose. */
 export function ReadingSavedScope({ report, exportActions }: { report: ScopedReadingReport; exportActions?: ReactNode }) {
   const calendar = report.scope.selection.kind === "calendar" ? report.scope.selection : null;
+  const singleMonth = report.scope.selection.kind === "month";
   const visible = report.presentations.filter(item => !calendar || item.kind !== "month_preview");
   return <section className="reading-explanation-workbench" aria-label="保存时的范围报告">
     {report.scope.selection.kind !== "summary" && report.scope.selection.branchId && report.scope.selection.branchId !== "locked"
@@ -19,9 +30,11 @@ export function ReadingSavedScope({ report, exportActions }: { report: ScopedRea
       const conclusion = report.index.conclusions.find(item => item.stableId === presentation.conclusionId)!;
       return <article key={presentation.conclusionId} data-saved-scoped-conclusion={presentation.conclusionId}>
         <h3>{presentation.kind === "plain_summary" ? presentation.literal.plainTitle : conclusion.label}</h3>
+        {singleMonth && presentation.kind === "month_preview" && <p className="saved-calendar-date">{presentation.literal.scopeLabel}</p>}
         {visible.length > 1 && conclusion.scope.level === "year" && <p className="saved-calendar-date">{readingConclusionScopeText(conclusion).split("；")[0]}</p>}
         <ReadingGlossaryText text={presentation.kind === "plain_summary" ? presentation.literal.explanation : presentation.literal.meaning} className="reading-summary-explanation" />
         {conclusion.scope.level === "year" && <ReadingAnnualBasis saved index={report.index} conclusion={conclusion} label="这句话当时的依据" />}
+        {singleMonth && <SavedOriginal report={report} conclusion={conclusion} />}
         <Postscript conclusion={conclusion.stableId} />
       </article>;
     })}</div>
@@ -52,10 +65,7 @@ export function ReadingSavedScope({ report, exportActions }: { report: ScopedRea
           <p>{presentation.literal.domainLabel} · {presentation.literal.scopeLabel}</p>
           <p>条件与限制：{presentation.literal.condition}</p>
         </>}
-        <details><summary>查看保存时的完整原文</summary>
-          <ReadingGlossaryText text={conclusion.text} className="reading-explanation-original" />
-        </details>
-        <ReadingConclusionEvidence index={report.index} conclusion={conclusion} />
+        {!singleMonth && <SavedOriginal report={report} conclusion={conclusion} />}
       </section>;
     })}
     <details><summary>本报告的版本与范围记录</summary>

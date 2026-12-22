@@ -4,11 +4,11 @@ import type { RevisionRecord } from "@hakimi/contracts";
 import { annualDomains, type MainRouteReading } from "../lib/main-route-reading";
 import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import type { ReadingExplanationIndex } from "../lib/reading-explanation-index";
-import { comparisonTime, type ComparisonYear, type YearDomain } from "../lib/reading-year-comparison";
+import type { ComparisonYear, YearDomain } from "../lib/reading-year-comparison";
 import { knownNatalPillars } from "../lib/natal-chart-pillars";
 import { AppLink } from "../lib/router";
 import { annualDomainSegments } from "./reading-annual-basis";
-import { PersonalGuide } from "./reading-personal-guide";
+import { TopicGuide } from "./reading-topic-guide";
 import { revealReadingSection } from "./reading-section-navigation";
 import "./reading-year-desk.css";
 
@@ -66,21 +66,43 @@ export function YearNavigation({ name, revision, current, readings, example, edi
   </div>;
 }
 
+/** The workbench owns this state across temporary gaps while a year loads. */
+export function useYearDeskSelection() {
+  const [topic, onTopic] = useState<YearDomain>("career");
+  const [guideOpen, onGuideOpen] = useState(false);
+  const [openByDomain, setOpenByDomain] = useState<Partial<Record<YearDomain, boolean>>>({});
+  return { topic, onTopic, guideOpen, onGuideOpen, basis: (domain: YearDomain) => ({
+    open: openByDomain[domain] ?? false,
+    change: (open: boolean) => setOpenByDomain(previous => ({ ...previous, [domain]: open }))
+  }) };
+}
+
+export function YearActions({ year, onRecords, saveAction }: {
+  year: number; onRecords?: () => void; saveAction?: ReactNode;
+}) {
+  if (!onRecords && !saveAction) return null;
+  return <div className="year-desk-actions">
+    {onRecords && <button type="button" onClick={onRecords}><NotebookPen />{year} 年经历与后记</button>}
+    {saveAction}
+  </div>;
+}
+
 interface NotesProps {
   index: ReadingExplanationIndex;
   revision: RevisionRecord;
   model: MainRouteReading;
   annual?: LocalAnnualOutlook | null;
   chartLink?: ReactNode;
-  saveAction?: ReactNode;
-  onRecords?: () => void;
   topic: YearDomain;
   onTopic: (domain: YearDomain) => void;
+  guideOpen: boolean;
+  onGuideOpen: (open: boolean) => void;
 }
 
-export function YearNotes({ index, revision, model, annual, chartLink, saveAction, onRecords, topic, onTopic }: NotesProps) {
+export function YearNotes({ index, revision, model, annual, chartLink, topic, onTopic, guideOpen, onGuideOpen }: NotesProps) {
   const pillars = knownNatalPillars(revision);
   const segments = annualDomainSegments(model, topic, index);
+  const label = (domain: YearDomain) => model.summary[annualDomains.indexOf(domain)]?.split("：")[0] || labels[domain];
   return <aside className="year-desk-notes" aria-label="命盘与解读依据">
     <div className="year-desk-chart">
       <div className="year-desk-pillars">
@@ -93,20 +115,12 @@ export function YearNotes({ index, revision, model, annual, chartLink, saveActio
     <div className="year-desk-annotations">
       <div role="group" aria-label="按专题看命盘依据" className="year-desk-topics">
         {annualDomains.map(domain => <button key={domain} type="button" aria-pressed={topic === domain}
-          aria-label={labels[domain] + "要点"} onClick={() => onTopic(domain)}>{labels[domain]}</button>)}
+          aria-label={label(domain) + "要点"} onClick={() => onTopic(domain)}>{label(domain)}</button>)}
       </div>
       <div aria-live="polite" className="year-desk-guides" key={topic}>
-        {segments.map(({ period, conclusion }) => <div key={period.startInstant}>
-          {segments.length > 1 && <strong>{comparisonTime(period.startInstant)} 起（北京时间）</strong>}
-          {conclusion ? <PersonalGuide item={conclusion} index={index} annual={annual} fallback={
-            <p>这段保留原有的{labels[topic]}解读，可在正文展开依据核对。</p>} /> : <p>这一时段缺少可核对的{labels[topic]}依据。</p>}
-        </div>)}
-        {!segments.length && <p>这一年缺少分段依据。</p>}
+        <TopicGuide segments={segments} index={index} annual={annual} label={label(topic)}
+          open={guideOpen} onOpen={onGuideOpen} />
       </div>
-    </div>
-    <div className="year-desk-actions">
-      {onRecords && <button type="button" onClick={onRecords}><NotebookPen />{model.primaryYear} 年经历与后记</button>}
-      {saveAction}
     </div>
   </aside>;
 }

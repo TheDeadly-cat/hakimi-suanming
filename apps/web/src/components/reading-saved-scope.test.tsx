@@ -58,6 +58,10 @@ it("shows the saved month literals, original Unicode and own evidence without in
   const more = within(saved).getByText("更多", { exact: true }).closest("details")!;
   expect(more.open).toBe(false);
   expect(more.contains(saved.querySelector(".reading-summary-explanation"))).toBe(false);
+  const article = within(saved).getByRole("article");
+  expect(article.textContent).toContain("2030-02-04 08:00");
+  expect(within(article).getByText("查看保存时的完整原文")).toBeTruthy();
+  expect(within(article).getByText(`查看依据 · ${month.label}`)).toBeTruthy();
   fireEvent.click(more.querySelector("summary")!);
   expect(saved.textContent).toContain(report.scope.title);
   expect(saved.textContent).toContain("保存时白话：先核对已有款项");

@@ -17,6 +17,7 @@ import { buildMainRouteReading, type MainRouteReading } from "../lib/main-route-
 import type { LocalAnnualOutlook } from "../lib/local-annual-outlook";
 import type { LocalReadingTimeline } from "../lib/local-reading-timeline";
 import { ReadingMainRouteCard } from "./reading-main-route-card";
+import { useYearDeskSelection } from "./reading-year-desk";
 import { ReadingYearsReview, reviewScope, type ReviewSelection } from "./reading-years-review";
 import type { PreviousYearReader } from "../lib/reading-previous-year";
 import { YearEventDrafts } from "./reading-year-event";
@@ -31,6 +32,8 @@ import { ReadingPeachMonths, ReadingRelationshipPeriod, ReadingRelationshipMonth
 import { ReadingBranchGuide } from "./reading-branch-guide";
 import { ReadingPlainSummaryCard } from "./reading-plain-summary-card";
 import { ReadingMonthPreview } from "./reading-month-preview";
+import { ReadingMonthChooser } from "./reading-month-chooser";
+import { readingMonthNavigation } from "../lib/reading-month-navigation";
 import { ReadingGlossaryHelp } from "./reading-glossary-text";
 import { freezeCalendarSelection, type CalendarSelection } from "../lib/reading-calendar-selection";
 import "./reading-explanation-workbench.css";
@@ -172,6 +175,9 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   // Loading another year's month index can temporarily remove the overview.
   // Keep the selection here, bound to the overview's case, branch and range.
   const [reviewSelection, setReviewSelection] = useState<ReviewSelection>();
+  // This component is keyed by the reader's revision, unlike the annual
+  // card which temporarily disappears during an asynchronous change of year.
+  const deskSelection = useYearDeskSelection();
   const routeDetailRef = useRef<HTMLElement>(null);
   const detailTrigger = useRef<HTMLElement | null>(null);
   const mainReturn = useRef<{ query: ReadingExplanationQuery; overview: ReturnType<typeof readReadingOverviewNavigation>;
@@ -203,9 +209,12 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   }, [onRequestYear, navigationRestored]);
   const [question, setQuestion] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The visible month is not a saved topic. Only a concrete conclusion ID
+  // selected by the reader may enter the existing scope-save contract.
+  const [monthAnchor, setMonthAnchor] = useState<string>();
   const resultRef = useRef<HTMLDivElement>(null);
   const workbenchRef = useRef<HTMLElement>(null);
-  const pendingYearFocus = useRef<{ year: number; control: string } | null>(null);
+  const pendingYearFocus = useRef<{ year: number; control: string; trigger: Element; top: number } | null>(null);
   const returnPoint = useRef<{ revisionId: string; conclusionId: string; scrollY: number; trigger: HTMLButtonElement; topic: ReadingExplanationTopic } | null>(null);
   const pendingFocus = useRef<"open" | "return" | "topic" | "chapter" | "review" | null>(null);
   const periodFocus = useRef<"overview" | "year" | null>(step && step.view !== "month" ? step.view : null);
@@ -392,20 +401,32 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   const years = [...new Set(index.conclusions.flatMap(item => item.scope.year === null ? [] : [item.scope.year]))].sort((a, b) => a - b);
   function requestYear(year: number) {
     const trigger = document.activeElement;
-    if (onRequestYear && !years.includes(year) && trigger?.closest(".reading-year-picker")) {
-      pendingYearFocus.current = { year, control: trigger.getAttribute("aria-label") ?? "select" };
-    }
+    pendingYearFocus.current = trigger?.closest(".reading-year-picker, .year-desk-sequence")
+      ? { year, control: trigger.getAttribute("aria-label") ?? "sequence", trigger, top: window.scrollY } : null;
     onRequestYear?.(year);
   }
   useLayoutEffect(() => {
     const pending = pendingYearFocus.current;
-    if (loading || !pending || pending.year !== query.year || !index.conclusions.some(item => item.scope.year === pending.year)) return;
+    if (!pending || loading) return;
+    const active = document.activeElement;
+    if (pending.year !== query.year || (active !== pending.trigger && active !== document.body)) {
+      pendingYearFocus.current = null;
+      return;
+    }
+    // The first render can still show the old index and the original button.
+    // Only restore focus after the requested year has replaced that button.
+    if (active === pending.trigger || !index.conclusions.some(item => item.scope.year === pending.year)) return;
+    const reader = workbenchRef.current;
+    const control = pending.control === "sequence" ? reader?.querySelector<HTMLElement>(".year-desk-sequence [aria-current]")
+      : [...(reader?.querySelectorAll<HTMLElement>(".reading-year-picker :is(select,button)") ?? [])]
+        .find(item => item.getAttribute("aria-label") === pending.control);
+    const picker = reader?.querySelector<HTMLElement>(".reading-year-picker select");
+    if (!control && !picker) return;
     pendingYearFocus.current = null;
-    if (document.activeElement !== document.body) return;
-    const control = [...(workbenchRef.current?.querySelectorAll<HTMLElement>(".reading-year-picker :is(select,button)") ?? [])]
-      .find(item => (item.getAttribute("aria-label") ?? "select") === pending.control);
     control?.focus({ preventScroll: true });
-  }, [loading, query.year, index]);
+    if (document.activeElement === document.body) picker?.focus({ preventScroll: true });
+    if (window.scrollY !== pending.top) window.scrollTo({ top: pending.top, behavior: "instant" });
+  }, [loading, query.year, index, mainRoute]);
   const branches = [...new Set(index.conclusions.flatMap(item => item.scope.branchId ? [item.scope.branchId] : []))];
   const summaryItems = answer.conclusions;
   const selected = selectedId ? index.conclusions.find(item => item.stableId === selectedId) : null;
@@ -423,7 +444,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       } else if (!mainVisible && answer.topic === "summary") {
         target = reader?.querySelector<HTMLElement>(".reading-summary-group > h3");
       } else {
-        target = reader?.querySelector<HTMLElement>(annualDetail ? ".reading-primary-selectors" : ".reading-navigation-heading") ?? reader;
+        target = reader?.querySelector<HTMLElement>(annualDetail || answer.topic === "month" ? ".reading-primary-selectors" : ".reading-navigation-heading") ?? reader;
       }
       if (!target) return;
       pendingFocus.current = null;
@@ -450,7 +471,12 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       }
     }
   }, [selected, loading, revision.id, query, answer.status, answer.topic, mainVisible, mainRoute]);
-  const shown = selected ? [selected] : summaryItems;
+  const monthNavigation = answer.topic === "month" ? readingMonthNavigation(query.year && answer.status === "answered"
+    ? index.conclusions.filter(item => item.scope.level === "month" && item.scope.year === query.year
+      && (!query.branchId || item.scope.branchId === query.branchId)) : [], selectedMonthId ?? monthAnchor,
+    mainRouteSource?.annual?.revisionId === revision.id && mainRouteSource.annual.chartResultHash === revision.manifest.resultHash
+      ? mainRouteSource.annual.years.find(item => item.year === query.year)?.dayunSegments : undefined) : null;
+  const shown = selected ? [selected] : (!query.monthId && monthNavigation?.period?.items) || summaryItems;
   const compact = !selected && (answer.topic === "summary" || (answer.topic === "month" && !query.monthId));
   const openConclusion = (conclusion: ReadingConclusion, trigger: HTMLButtonElement) => {
     returnPoint.current = { revisionId: revision.id, conclusionId: conclusion.stableId, scrollY: window.scrollY, trigger, topic: answer.topic };
@@ -488,8 +514,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     if (writePeriodStep(periodIdentity, parent, "replace")) writePeriodStep(periodIdentity, next, "push");
     visitPeriod(next);
   }
-  const months = index.conclusions.filter(item => item.scope.level === "month" && item.scope.year === (query.year ?? years[0])
-    && (!query.branchId || item.scope.branchId === query.branchId));
+
   const summaryLead = summaryItems.find(item => item.stableId.endsWith("/natal:pattern")) ?? summaryItems.find(item => item.domain === "natal");
   const summaryLife = summaryItems.find(item => item.domain !== "natal");
   const moreSummaryItems = summaryItems.filter(item => item !== summaryLead && item !== summaryLife);
@@ -571,6 +596,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
   </section>;
   const annualOverview = mainVisible && overview.range === "year" && Boolean(mainRoute);
   const annualTopic = Boolean(mainRouteSource && query.year && ["career", "wealth", "relationship"].includes(answer.topic));
+  const focusedTopic = annualTopic || Boolean(mainRouteSource && monthNavigation);
   const natalChapter = Boolean(mainRouteSource && summaryOverview && !selected);
   const structureLink = mainRouteSource && !example && <AppLink href={`/cases/${encodeURIComponent(revision.caseId)}/revisions/${encodeURIComponent(revision.id)}?view=structure`}>看命盘依据</AppLink>;
   const topicMenu = <div className="reading-explanation-topics reading-primary-topics" aria-label="解读专题">
@@ -620,12 +646,21 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
         setOverview({ view: "main", range });
         requestWindow(year, range);
       }}>看阶段变化</button>
-      {!annualOverview && !annualTopic && structureLink}
+      {!annualOverview && !focusedTopic && structureLink}
     </nav>;
   return <section className={`reading-explanation-workbench${annualTopic ? " reading-annual-topic" : ""}`} ref={workbenchRef} tabIndex={-1} aria-label="按问题阅读与查看依据">
-    {!annualOverview && !annualTopic && !natalChapter && personNavigation}
+    {!annualOverview && !focusedTopic && !natalChapter && personNavigation}
     {mainVisible && mainRouteResult.error ? <p role="alert">{mainRouteResult.error}</p> : null}
     {mainVisible && mainRoute ? <ReadingMainRouteCard model={mainRoute} revision={revision} index={index} caseName={mainRouteSource!.caseName} range={overview.range} annual={mainRouteSource!.annual}
+      deskSelection={deskSelection}
+      onChooseWindow={(year, range) => {
+        pendingFocus.current = "chapter";
+        setSelectedId(null); setRouteDetail(null); setReviewSelection(undefined);
+        setQuery({ topic: "summary", year, branchId: query.branchId });
+        setOverview({ view: "main", range });
+        if (range === "year") onRequestYear?.(year);
+        else requestWindow(year, range);
+      }}
       saveAction={saveMainRouteAction} example={example}
       onMonths={year => choose("month", year)}
       onReviewYears={onRequestYear && ((fromSelected = false) => {
@@ -680,9 +715,9 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     </ReadingMainRouteCard> : null}
     {mainVisible && !mainRoute ? saveMainRouteAction : null}
     {mainRouteSource && summaryOverview}
-    {!annualOverview && !annualTopic && <h3 className="reading-navigation-heading" tabIndex={-1}>想先看什么</h3>}
-    <div className={annualTopic ? "reading-topic-toolbar" : undefined}>
-    {annualTopic && mainRouteSource?.caseName && <span className="reading-topic-person">{mainRouteSource.caseName}</span>}
+    {!annualOverview && !focusedTopic && <h3 className="reading-navigation-heading" tabIndex={-1}>想先看什么</h3>}
+    <div className={focusedTopic ? "reading-topic-toolbar" : undefined}>
+    {focusedTopic && mainRouteSource?.caseName && <span className="reading-topic-person">{mainRouteSource.caseName}</span>}
     {!mainVisible && step?.view === "year" && step.originYear !== null
       ? <button type="button" className="reading-return-button" onClick={returnOnePeriod}><ArrowLeft size={15} aria-hidden="true" /> 回到报告里的感情原句</button>
       : !mainVisible && (mainReturn.current || dashboardReturn) ? <button type="button" className="reading-return-button" onClick={() => {
@@ -696,9 +731,9 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       setQuery(previous.query); setOverview(previous.overview); setRouteDetail(previous.detail); setSelectedId(null);
       if (previous.query.year && !years.includes(previous.query.year)) onRequestYear?.(previous.query.year);
     }}><ArrowLeft size={15} aria-hidden="true" /> 返回刚才的综合走势</button> : null}
-    {!annualOverview && !annualTopic && topicMenu}
+    {!annualOverview && !focusedTopic && topicMenu}
     {!mainVisible && !["uncertainty", "report_comparison"].includes(answer.topic) ? <div className="reading-explanation-selectors reading-primary-selectors">
-      <ReadingYearPicker year={query.year} years={years} label="年份" compact={annualTopic} includeNatal canLoadYear={Boolean(onRequestYear)} onChange={year => {
+      <ReadingYearPicker year={query.year} years={years} label="年份" compact={focusedTopic} includeNatal={!monthNavigation} canLoadYear={Boolean(onRequestYear)} onChange={year => {
         if (year && query.year && periodBranch && timeReadingSource && onRequestYear) {
           const branch = periodBranch;
           if (branch === "locked" || branch === "forward" || branch === "backward") {
@@ -721,8 +756,6 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       }}/>
       {answer.topic === "year_comparison" ? <label>对照年份<select value={query.comparisonYear ?? ""} onChange={event => setQuery({ ...query, question: undefined, topic: answer.topic, comparisonYear: event.target.value ? Number(event.target.value) : undefined })}>
         <option value="">选择年份</option>{years.map(year => <option key={year} value={year}>{year}年</option>)}</select></label> : null}
-      {answer.topic === "month" ? <label>月份与领域<select value={query.monthId ?? ""} onChange={event => { setSelectedId(null); setQuery({ ...query, topic: "month", year: query.year ?? years[0], monthId: event.target.value || undefined }); }}>
-        <option value="">请选择一个月份</option>{months.map(month => <option key={month.stableId} value={month.stableId}>{readingMonthOptionLabel(month)}</option>)}</select></label> : null}
     </div> : null}
     </div>
     {yearRequest && <div role="status">{timeReadingSource?.requestedYear === yearRequest.year && !timeReadingSource.loading && !targetReady
@@ -733,6 +766,11 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
     {!["summary", "uncertainty", "report_comparison"].includes(answer.topic) ? <ReadingBranchGuide index={index} branches={branches} selected={query.branchId}
       needed={answer.status === "needs_selection"}
       onChange={branchId => { setSelectedId(null); setQuery({ ...query, branchId, monthId: undefined }); }} /> : null}
+    {monthNavigation && <ReadingMonthChooser navigation={monthNavigation} topicId={query.monthId} openId={selectedId ?? undefined}
+      onChange={(anchor, monthId) => {
+        setMonthAnchor(anchor); setSelectedId(null); returnPoint.current = null;
+        setQuery({ ...query, topic: "month", question: undefined, monthId });
+      }} />}
     {summaryOverview && !selected ? birthChart : null}
     {!mainRouteSource && summaryOverview}
     {answer.topic === "report_comparison" ? <div className="reading-explanation-selectors"><label>选择旧报告<select value={oldId} onChange={event => setOldId(event.target.value)}>
@@ -752,7 +790,7 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       {index.uncertainty.offsetsMinutes.length ? <p>仅检查偏移分钟：{index.uncertainty.offsetsMinutes.join("、")}。变化柱位：{index.uncertainty.changedPillars.join("、") || "未见变化或仍有未完成样本"}。</p> : null}
       {timeError ? <p role="alert">{timeError}</p> : null}
     </div> : null}
-    {!mainVisible && (selected || answer.status !== "answered" || !["career", "wealth", "relationship"].includes(answer.topic)) ?
+    {!mainVisible && (selected || answer.status !== "answered" || !["career", "wealth", "relationship", "month"].includes(answer.topic)) ?
       <p role="status">{selected ? "以下是所选结论的完整原文。" : answer.summary}</p> : null}
     {monthsLoading && answer.topic === "month" ? <p role="status">正在按所选年份整理流月，已有本命与年度结论仍可阅读。</p> : null}
     {answer.scopeNotes.map((note, i) => <p className="reading-explanation-limit" key={i}>{note}</p>)}
@@ -772,8 +810,10 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
             {answer.topic === "relationship" && timeReadingSource && conclusion.scope.startInstant && conclusion.scope.endExclusiveInstant &&
               <ReadingRelationshipPeriod reading={visibleRelationshipYear} revision={revision} branchId={conclusion.scope.branchId} startInstant={conclusion.scope.startInstant}
                 endExclusiveInstant={conclusion.scope.endExclusiveInstant} onOpenMonth={id => openRelationshipMonth(conclusion, id)} />}</AnnualConclusion> : <>
-        {conclusion.scope.level !== "natal" && !compact ? <p className="reading-explanation-scope">{readingConclusionScopeText(conclusion)}</p> : null}
-        {compact ? <ReadingMonthPreview index={index} conclusion={conclusion} /> : <p className="reading-explanation-original">{conclusion.text}</p>}
+        {conclusion.scope.level !== "natal" && !compact && !(monthNavigation?.period && conclusion.scope.branchId === "locked") ? <p className="reading-explanation-scope">{readingConclusionScopeText(conclusion)}</p> : null}
+        {answer.topic === "month" && conclusion.scope.level === "month"
+          ? <ReadingMonthPreview index={index} conclusion={conclusion} full={!compact} showScope={!monthNavigation?.period || conclusion.scope.branchId !== "locked"} />
+          : <p className="reading-explanation-original">{conclusion.text}</p>}
         {!compact ? <ReadingGlossaryHelp text={`${conclusion.label} ${conclusion.text}`} /> : null}
         {compact ? <button type="button" className="reading-text-button" onClick={event => openConclusion(conclusion, event.currentTarget)}>读完整结论</button> : null}
         {answer.topic === "report_comparison" && previous?.index ? <details><summary>对照这条结论的旧原文</summary><p className="reading-explanation-original">
@@ -783,8 +823,8 @@ function ReadingExplanationContent({ index: liveIndex, revision, records, exampl
       </article>)}
     </div> : null}
     {!mainVisible ? saveScopeAction : null}
-    {!annualOverview && (annualTopic ? <details className="reading-more-methods"><summary>更多读法</summary>{topicMenu}{searchTools}{structureLink}</details> : searchTools)}
-    {(annualOverview || annualTopic || natalChapter) && personNavigation}
+    {!annualOverview && (focusedTopic ? <details className="reading-more-methods"><summary>更多读法</summary>{topicMenu}{searchTools}{structureLink}</details> : searchTools)}
+    {(annualOverview || focusedTopic || natalChapter) && personNavigation}
     {!(mainVisible && mainRoute) && !(summaryOverview && !selected) && birthChart}
   </section>;
 }

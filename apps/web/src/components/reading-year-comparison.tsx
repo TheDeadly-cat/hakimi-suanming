@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { RevisionRecord } from "@hakimi/contracts";
 import { ReadingHandoverTime } from "./reading-handover-time";
 import { annualDomains } from "../lib/main-route-reading";
+import { buildLocalReadingAgeContext } from "../lib/local-reading-age-context";
 import type { ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { comparableText, comparisonClues, comparisonTime, handoverSentence, matchingSummary, nearestComparison, yearIntroduction,
   type ComparisonClue, type ComparisonYear, type YearDomain } from "../lib/reading-year-comparison";
@@ -79,7 +80,8 @@ function PeachContrast({ pair, revision, index }: { pair: ComparisonYear[]; revi
     revision.manifest.resultHash !== source.chartResultHash || revision.manifest.ruleProfileDigest !== source.ruleProfileDigest ||
     !source.wordPillars || source.wordPillars.year !== revision.facts.pillars.year.ganZhi ||
     source.wordPillars.day !== revision.facts.pillars.day.ganZhi ||
-    pair.some(y => !y.segments.every(s => s.passages.relationship))) return null;
+    pair.some(y => !y.segments.every(s => s.passages.relationship
+      && buildLocalReadingAgeContext(revision.timeCalibration.utcInstant, s.start, s.end).stage === "adult"))) return null;
   const chart = peachComparison(revision);
   if (!chart) return null;
   const rows = pair.map(y => ({ year: y.year, branch: y.ganZhi[1], hit: describePeach(chart, "流年", y.ganZhi) }));
@@ -175,7 +177,7 @@ export function ReadingYearComparison(props: Props) {
   return <div className="reading-year-comparison">
     {intro && <p className="reading-comparison-intro">{intro}</p>}
     {compare && <details onToggle={e => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open); }}>
-      <summary>{singleYear ? `和 ${compare.year} 年比一比` : "选两年对照工作、收入和感情"}</summary>
+      <summary>{singleYear ? `和 ${compare.year} 年比一比` : "选两年对照各专题"}</summary>
       {open && <ComparisonBody {...props} first={first} second={compare} setAnchor={setAnchor} setOther={setOther} />}
     </details>}
   </div>;

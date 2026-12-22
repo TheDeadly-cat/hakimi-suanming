@@ -84,6 +84,20 @@ export function ReadingAnnualExplanation({ conclusion, index, periodLabel, prece
   const checks = part && words.length && conclusion.domain === "relationship" && conclusion.origin === "calculated"
     ? checkRanges(text, words) : [];
   if (part === "checks" && !checks.length) return null;
+  // An unchanged natal pattern is already available under the evidence
+  // disclosure. For consecutive quiet years keep only the current comparison.
+  if (part === "reading" && checks.length && index && conclusion.scope.year && conclusion.domain === "relationship"
+    && conclusion.evidence.support.includes("no annual trigger; monthly triggers remain independent")) {
+    const previous = index.conclusions.find(row => row.domain === conclusion.domain && row.scope.level === "year"
+      && row.scope.branchId === conclusion.scope.branchId && row.scope.year === conclusion.scope.year! - 1
+      && row.scope.endExclusiveInstant === conclusion.scope.startInstant
+      && row.evidence.support.includes("no annual trigger; monthly triggers remain independent"));
+    const pair = words.find(w => w.word[1] === "与" && w.marks.some(mark => mark.position === "annual"));
+    const ganZhi = conclusion.evidence.annualWords?.yearGanZhi;
+    if (pair && ganZhi && commonBirthLength(conclusion, previous)) return <p className="reading-annual-explanation">
+      {periodLabel && <small>{periodLabel}</small>}流年{ganZhi}，年支“{ganZhi[1]}”与日支“{pair.word[0]}”没有形成六合或六冲。相同的出生盘特点可在下方依据里核对。
+    </p>;
+  }
   const pieces: ReactNode[] = [];
   const passage = (start: number, end: number) => {
     if (end <= start) return;

@@ -15,17 +15,18 @@ import { prepareKeyMonthYear } from "./key-month-event-source";
 import { appendReadingExplanationIndex, buildReadingExplanationIndex, readReadingExplanationIndex, type ReadingExplanationIndex, type ReadingRuleApplication } from "./reading-explanation-index";
 import { attachReadingMonthHeadline, bindReadingMonthHeadline, buildReadingMonthPreview, MONTH_PREVIEW_BINDING_VERSION } from "./reading-month-preview";
 import { ReadingMonthPreview } from "../components/reading-month-preview";
+import { ReadingMonthChooser } from "../components/reading-month-chooser";
+import { readingMonthNavigation } from "./reading-month-navigation";
+import { monthGuidance } from "./reading-month-guidance";
 import { ReadingPlainSummaryCard } from "../components/reading-plain-summary-card";
 import { lookupConditionalContentRule } from "./conditional-content-rules";
 
 let index: ReadingExplanationIndex;
 const originals = new Map<string, { headline: string; domain: string }>();
 const originalBindings = new Map<string, ReadingRuleApplication>();
-beforeAll(async () => {
-  // The existing dual-direction Q07 fixture, limited to one year. Real producers
-  // supply the months, domains and paths; there is no hand-written preview data.
-  const chart = await calculateChart({ schemaVersion: "1.0.0", calendarType: "gregorian", date: "1990-12-19", time: "11:42",
-    timePrecision: "exact_minute", timeZone: "Asia/Shanghai", sex: "unspecified", lunarLeapMonth: false,
+async function prepare(date: string, time: string, sex: "male" | "unspecified") {
+  const chart = await calculateChart({ schemaVersion: "1.0.0", calendarType: "gregorian", date, time,
+    timePrecision: "exact_minute", timeZone: "Asia/Shanghai", sex, lunarLeapMonth: false,
     location: { label: "合成月度预览回归", latitude: null, longitude: null, precision: "unknown" }, sourceNote: "synthetic" }, WORKING_DEFAULT_RULE_PROFILE);
   const revision = storedRevisionRecordSchema.parse({ ...chart, schemaVersion: "1.0.0", id: "11111111-1111-4111-8111-111111111111",
     caseId: "22222222-2222-4222-8222-222222222222", revisionNumber: 1, createdAt: "2026-10-29T00:00:00Z" });
@@ -40,7 +41,14 @@ beforeAll(async () => {
   const keyMonthYears = [await prepareKeyMonthYear({ revision, assessment, annual, annualDomains, annualEvents, annualLifeStories }, 2028, [])];
   const report = buildBriefReadingReport(assessment, annual, { sourceRevision: revision, comprehensive, synthesis,
     annualDomains, annualEvents, annualLifeStories, keyMonthYears })!;
-  index = buildReadingExplanationIndex({ revision, assessment, report, synthesis, generatedAt: "2026-10-29T01:00:00Z" });
+  const result = buildReadingExplanationIndex({ revision, assessment, report, synthesis, generatedAt: "2026-10-29T01:00:00Z" });
+  return { result, revision, report, luck: annual.years[0]!.dayunSegments };
+}
+beforeAll(async () => {
+  // The existing dual-direction Q07 fixture, limited to one year. Real producers
+  // supply the months, domains and paths; there is no hand-written preview data.
+  const { result, revision, report } = await prepare("1990-12-19", "11:42", "unspecified");
+  index = result;
   for (const branch of report.plainReading!.outlook.branches) for (const year of branch.years) for (const segment of year.segments)
     for (const window of segment.monthWindows) for (const member of window.members) for (const topic of member.topics)
       {
@@ -153,4 +161,58 @@ it("round trips the existing wire contract and presents an unmatched card by its
   expect(view.container.textContent).toContain("顺行路径");
   fireEvent.click(screen.getByRole("button", { name: "查看原文及条件" }));
   expect(open).toHaveBeenCalledOnce();
+});
+
+it("keeps twelve term months and both sides of a real handover, without reusing another topic's conditions", async () => {
+  const { result, luck } = await prepare("1995-08-18", "08:26", "male");
+  const all = result.conclusions.filter(item => item.scope.level === "month");
+  const source = JSON.stringify(result);
+  const nav = readingMonthNavigation(all, undefined, luck);
+  expect(all).toHaveLength(39);
+  expect(nav.months).toHaveLength(12);
+  const split = nav.months.filter(month => month.handover);
+  expect(split).toHaveLength(1);
+  const [before, after] = split[0]!.periods;
+  expect(split[0]!.label).toBe("大雪月");
+  expect(before!.end).toBe(after!.start);
+  expect(before!.luck).not.toBe(after!.luck);
+  expect(nav.months.flatMap(month => month.periods.flatMap(part => part.items))).toEqual(all);
+  for (const item of all) {
+    const preview = buildReadingMonthPreview(result, item);
+    expect(preview.condition).not.toMatch(/[a-z]/iu);
+    if (item.domain === "relationship") expect(preview.condition).not.toMatch(/工作|事业|升职|工资|收入/u);
+    expect(readingMonthNavigation(all, item.stableId, luck).period?.items).toContain(item);
+  }
+  const income = before!.items.find(item => item.domain === "wealth")!;
+  const later = after!.items.find(item => item.domain === "wealth")!;
+  const onChange = vi.fn();
+  const view = render(<ReadingMonthChooser navigation={readingMonthNavigation(all, income.stableId, luck)}
+    topicId={income.stableId} onChange={onChange} />);
+  expect(view.container.querySelectorAll(".reading-month-grid button")).toHaveLength(12);
+  expect(screen.getByRole("button", { name: /交运前/u }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByLabelText("月份与领域")).toHaveProperty("value", income.stableId);
+  expect(screen.getAllByRole("option")).toHaveLength(4);
+  fireEvent.click(screen.getByRole("button", { name: /交运后/u }));
+  expect(onChange).toHaveBeenLastCalledWith(after!.items[0]!.stableId, later.stableId);
+  expect(readingMonthNavigation(all).months.some(month => month.handover)).toBe(false);
+  expect(JSON.stringify(result)).toBe(source);
+}, 60_000);
+
+it("separates simultaneous branches and keeps a complete period when selecting a specific term", () => {
+  const all = months();
+  const result = readingMonthNavigation(all);
+  expect(result.months).toHaveLength(24);
+  for (const month of result.months) {
+    expect(new Set(month.periods.flatMap(part => part.items.map(item => item.scope.branchId))).size).toBe(1);
+    expect(month.periods.every(part => part.items.length === 3)).toBe(true);
+  }
+});
+
+it("uses the producer's age and background titles in daily examples instead of assuming paid employment", () => {
+  const task = "方案表达与改法试用是重点";
+  expect(monthGuidance("career", "学习与活动", task).opening).toContain("作业");
+  expect(monthGuidance("career", "求职与准备", task).opening).toContain("简历");
+  expect(monthGuidance("career", "经验与日常活动", task).opening).toContain("兴趣活动");
+  expect(monthGuidance("wealth", "时间与用品", "试做、改版和追加材料的花费是重点").opening).toContain("活动用品");
+  expect(monthGuidance("relationship", "旧事交接与新的联系", "后续联系").condition).toContain("不等于双方愿意复合");
 });

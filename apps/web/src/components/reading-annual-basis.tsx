@@ -11,10 +11,15 @@ type Sources = Pick<ReadingExplanationIndex, "sources">;
 type AnnualModel = Pick<MainRouteReading, "primaryYear" | "selectedBranchId" | "sourceBinding" | "domainNotes" | "stages">;
 const readableTime = (time: string) => new Date(Date.parse(time) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
-function BasisDisclosure({ label, children, original = false }: { label: string; children: ReactNode; original?: boolean }) {
-  const [open, setOpen] = useState(false);
-  return <details className={original ? "reading-basis-original" : "reading-annual-basis"} onToggle={event => {
-    if (event.target === event.currentTarget) setOpen(event.currentTarget.open);
+type Visibility = { open: boolean; change: (open: boolean) => void };
+function BasisDisclosure({ label, children, original = false, visibility }: {
+  label: string; children: ReactNode; original?: boolean; visibility?: Visibility;
+}) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = visibility?.open ?? localOpen;
+  return <details className={original ? "reading-basis-original" : "reading-annual-basis"} open={visibility?.open} onToggle={event => {
+    const target = event.currentTarget;
+    if (event.target === target && target.isConnected && target.open !== open) (visibility?.change ?? setLocalOpen)(target.open);
   }}>
     <summary>{label}</summary>{open && children}
   </details>;
@@ -85,33 +90,42 @@ export function annualDomainSegments(model: AnnualModel, domain: Domain, index?:
   });
 }
 
-export function ReadingAnnualDomainBasis({ model, index, domain, label, afterPeriod, brief, saved }: {
+export function ReadingAnnualDomainBasis({ model, index, domain, label, topicLabel = labels[domain], afterPeriod, brief, saved, visibility }: {
   model: AnnualModel; index?: ReadingExplanationIndex; domain: Domain; label?: string;
-  brief?: boolean; saved?: boolean;
+  brief?: boolean; saved?: boolean; topicLabel?: string; visibility?: Visibility;
   afterPeriod?: (id: string, label: string) => ReactNode;
 }) {
   const { primaryYear: year, selectedBranchId: branchId, sourceBinding } = model;
   const segments = annualDomainSegments(model, domain, index);
   const first = segments[0]?.conclusion;
-  const shared = !!first?.evidence.annualExplanation && segments.length > 1 && segments.every(({ conclusion }) =>
+  const shared = !!first && (saved || !!first.evidence.annualExplanation) && segments.length > 1 && segments.every(({ conclusion }) =>
     conclusion?.text === first.text && conclusion?.evidence.annualExplanation === first.evidence.annualExplanation);
   return <>
     {shared && <p>交运前后，这一项的判断相同。</p>}
-    {(shared ? segments.slice(0,1) : segments).map(({ period, conclusion }) => conclusion?.evidence.annualExplanation && <ReadingAnnualExplanation
-      key={conclusion.stableId} conclusion={conclusion} index={index} part={brief ? "reading" : undefined}
-      periodLabel={!shared && segments.length > 1 ? `${readableTime(period.startInstant)} 起，至 ${readableTime(period.endExclusiveInstant)} 前（北京时间）` : undefined} />)}
-    <BasisDisclosure label={label ?? `看${labels[domain]}依据`} key={`${sourceBinding.revisionId}/${year}/${branchId}/${domain}`}>
+    {(shared ? segments.slice(0, 1) : segments).map(({ period, conclusion }) => {
+      if (!conclusion) return null;
+      const periodLabel = !shared && segments.length > 1
+        ? `${readableTime(period.startInstant)} 起，至 ${readableTime(period.endExclusiveInstant)} 前（北京时间）` : undefined;
+      if (conclusion.evidence.annualExplanation) return <ReadingAnnualExplanation key={conclusion.stableId}
+        conclusion={conclusion} index={index} part={brief ? "reading" : undefined} periodLabel={periodLabel} />;
+      // Older excerpts can have a literal conclusion but no separate explanation.
+      return (saved || (brief && conclusion.origin !== "personal" && !["工作", "收入", "感情"].includes(topicLabel)))
+        && <p className="reading-annual-explanation" key={conclusion.stableId}>
+        {periodLabel && <small>{periodLabel}</small>}{conclusion.text}
+      </p>;
+    })}
+    <BasisDisclosure label={label ?? `看${topicLabel}依据`} visibility={visibility} key={`${sourceBinding.revisionId}/${year}/${branchId}/${domain}`}>
       {!segments.length && <p>这份报告没有记下这一年的分段依据。</p>}
       {segments.map(({ period, conclusion }) => <div key={period.startInstant}>
           {segments.length > 1 && <h4>{readableTime(period.startInstant)} 起，至 {readableTime(period.endExclusiveInstant)} 前（北京时间）</h4>}
           {brief && conclusion && domain === "relationship" && <ReadingAnnualExplanation conclusion={conclusion} index={index} part="checks" />}
-          {conclusion ? <BasisText conclusion={conclusion} index={index} /> : <p>这份报告没有记下这段的{labels[domain]}依据。</p>}
+          {conclusion ? <BasisText conclusion={conclusion} index={index} /> : <p>这份报告没有记下这段的{topicLabel}依据。</p>}
         </div>)}
     </BasisDisclosure>
     {saved && index && segments.map(({ period, conclusion }) => conclusion &&
       <PersonalGuide key={conclusion.stableId} item={conclusion} index={index} saved
         period={segments.length > 1 ? readableTime(period.startInstant) + " 起" : undefined} />)}
     {afterPeriod && segments.map(({ period, conclusion }) => conclusion && afterPeriod(conclusion.stableId,
-      labels[domain] + (segments.length > 1 ? " · " + readableTime(period.startInstant) + " 起" : "")))}
+      topicLabel + (segments.length > 1 ? " · " + readableTime(period.startInstant) + " 起" : "")))}
   </>;
 }

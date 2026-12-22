@@ -80,7 +80,14 @@ export function attachAnnualRelationshipHeading(domain: BriefReadingYearDomain, 
   if (!timing.triggered && timing.coverage === "selected_four_pillars" && scope.backgroundRefs.length
     && timing.lenses.every(lens => !lens.triggerSignalIds.length)
     && relationshipEvents.every(event => event.level === "none" || event.level === "not_applicable")) {
-    heading = period + insufficientRelationship;
+    const longTerm = timing.lenses.every(lens => lens.signals.some(signal =>
+      signal.source === "dayun" && signal.kind === "star_stem_contact" && signal.relevance === "primary_star"));
+    const emphasis = state === "single" ? "不能仅凭来往次数判断关系会确定下来。"
+      : state === "separated" ? "即使还有联络，也缺少判断会复合的依据。"
+      : state === "married" || state === "partnered" ? "可以留意两人的日常安排，暂看不出明确的关系转折。"
+      : longTerm ? "仍要看长期的相处方式，不能把大运的影响当成本年转折。"
+      : insufficientRelationship;
+    heading = period + emphasis;
   } else if (views.length === 1 || views.every(view => view.friction === views[0]!.friction)) {
     heading = common;
   }

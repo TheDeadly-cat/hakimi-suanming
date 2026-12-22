@@ -3,6 +3,16 @@
 .reading-main-route-identity span { color: var(--reading-muted); }
 .reading-main-route h2 { margin: 0 0 16px; max-inline-size: 31em; font: 650 clamp(1.5rem, 3vw, 2rem)/1.45 var(--reading-serif); text-wrap: balance; }
 .reading-main-route-summary p { margin: 8px 0; font-size: 1rem; line-height: 1.8; }
+.reading-main-route-controls .reading-window-picker { align-self: end; }
+.reading-range-shifts {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem 1.25rem;
+  padding-block: .65rem; margin-bottom: .75rem; border-block: 1px solid var(--reading-line);
+}
+.reading-range-shifts span { font-size: .96rem; color: var(--reading-ink); }
+.reading-range-shifts time { color: var(--reading-jade); font-variant-numeric: tabular-nums; }
+.reading-range-first { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .75rem; }
+.reading-range-first span { color: var(--reading-muted); font-size: .9rem; }
+.reading-main-route .reading-range-first h3 { margin-block: .25rem; font-size: 1.1rem; }
 .reading-year-picker { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .reading-explanation-workbench .reading-year-picker button,
 .reading-year-jump > span[aria-hidden] {

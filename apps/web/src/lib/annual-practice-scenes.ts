@@ -147,6 +147,18 @@ export function workExample(practice: Practice, actor: OutlookStemAction): { bas
   } else if (role === "resource" && month.group === "wealth" && hour?.group === "output") {
     basis.push(hour.place + "是", roleWord(hour), "。");
     scene = "动手做样品，你可能已经有把握。更费时间的，反倒是等人确认哪一个版本可以照着做下去。";
+  } else if (hour && month.group === "peer" && hour.group === "authority") {
+    // A shared task with a distinct approval step. The hour describes
+    // the example only and cannot change the underlying annual direction.
+    basis.push(hour.place + "是", roleWord(hour), "，这里再看最后由谁负责。");
+    const checks: Record<TenGodGroup, string> = {
+      output: "例如两个人各做一半，交付前还得有人统一检查。先约好共同标准，比最后再拼起来返工省力。",
+      peer: "几个人分头处理时，最好约定由谁接手例外情况，免得大家都做完了自己的部分，整件事却没人收尾。",
+      authority: "一起做事的人可以轮换，最后签字确认的人却未必能换。先看清哪些责任需要正式交接。",
+      resource: "同伴能提供参考做法，能否照着做还要看负责确认的人认可哪一版。",
+      wealth: "共同接下任务前，先分清谁能对外承诺交期。若每一步都要等人确认，就要把等待时间也算进去。"
+    };
+    scene = checks[role];
   } else if (role === "output" && month.group === role && actor.stem === month.stem) {
     basis.splice(0, basis.length, `月干也是${actor.stem}。同一种本领，要经得起反复用。`);
     scene = "第一次做出好东西，靠的是手感还是有一套能重复的步骤？换一批材料再做一次，差别就显出来了。";
@@ -185,32 +197,38 @@ export function inflowExample({ month, work }: Practice, actor: OutlookStemActio
   return { link, scene };
 }
 
-type Focus = { heading: string; example: string };
+type Focus = { heading: string; example: string; guide?: string };
 // When there is no separate money event, look at the distinction the reader
 // can actually check. No prediction of a gain or a loss is implied.
 const spending: Record<"resource" | "authority" | "output", Record<TenGodGroup, Focus>> = {
   resource: {
-    authority: { heading: "为达到要求花的工夫，算进报酬了吗？", example: "比如一份材料要反复核对，约好的价钱是只算最后交的那份，还是把核对也算进去？" },
-    output: { heading: "学会一个省时的办法，省下的时间值多少钱？", example: "原来一天能做两件，学会新办法后能做三件。对方是按天付，还是按件付？" },
-    peer: { heading: "一起用的东西，费用也一起分吗？", example: "比如两个人合用一套工具，一个人先买，另一个人出工。最后怎么算才知道各自花了多少？" },
-    wealth: { heading: "一笔报酬里，准备工作占了多少？", example: "同样的报价，一次能沿用旧资料，另一次要从头搜集。到账金额一样，花的工夫却不同。" },
-    resource: { heading: "为学会一件事，哪笔花费能反复用上？", example: "一份资料只解决眼下这一次，还是下回遇到同类问题也能直接用？两种花法的分量不同。" }
+    authority: { heading: "达到要求所花的工夫，也要算进实际投入。", guide: "即使只交一份材料，也要把反复核对的时间算进去。", example: "比如一份材料要反复核对，约好的价钱是只算最后交的那份，还是把核对也算进去？" },
+    output: { heading: "省下工时能否多挣钱，取决于计费单位。", guide: "按天计费时，做得更多不一定多拿钱。按件计费还要看验收件数。", example: "原来一天能做两件，学会新办法后能做三件。对方是按天付，还是按件付？" },
+    peer: { heading: "合用工具时，要把出钱和出力分开算。", guide: "先垫工具费的人和出工的人，需要分别核对费用与劳动。", example: "比如两个人合用一套工具，一个人先买，另一个人出工。最后怎么算才知道各自花了多少？" },
+    wealth: { heading: "比较两份报酬，要把准备时间也算进去。", guide: "报价一样时，能否沿用旧资料会改变实际投入。", example: "同样的报价，一次能沿用旧资料，另一次要从头搜集。到账金额一样，花的工夫却不同。" },
+    resource: { heading: "学习费用是否值得，取决于能否反复使用。", guide: "能在下一次继续使用的资料，可以分几次计算成本。", example: "一份资料只解决眼下这一次，还是下回遇到同类问题也能直接用？两种花法的分量不同。" }
   },
   authority: {
-    output: { heading: "做得更快，多出的那份活怎么算？", example: "改好做法以后，可能多接一份活，报酬还照旧。要分清对方按件付钱，还是按原来约好的总数付。" },
-    authority: { heading: "多管一道手续，报酬也重新谈了吗？", example: "比如以前交完货就能结账，现在还得等整批验收。多等的这几天，下一件活还能照常接吗？" },
-    wealth: { heading: "谈好的钱，要等谁确认才能结？", example: "事情做完、对方验收、款项到账可能是三个日期。只看第一个，容易把还没结的钱算进去。" },
-    peer: { heading: "责任由一个人担，报酬又怎样分？", example: "几个人一起完成的活，收尾的人还得负责后续。原先说好的分法，有没有算上这部分时间？" },
-    resource: { heading: "为交差添的东西，谁来承担费用？", example: "比如对方指定一种工具。由对方提供、事后报销和自己买下来，最后留下的钱并不一样。" }
+    output: { heading: "做得更快，按件和按总价结算的结果可能不同。", guide: "改进做法能省工夫，只有计价方式也考虑件数时，多做才可能多得。", example: "改好做法以后，可能多接一份活，报酬还照旧。要分清对方按件付钱，还是按原来约好的总数付。" },
+    authority: { heading: "多管一道手续，可能影响结账时间。", guide: "临时赶工后仍可能要等验收，结算日期与报酬金额要分开看。", example: "比如以前交完货就能结账，现在还得等整批验收。多等的这几天，下一件活还能照常接吗？" },
+    wealth: { heading: "谈好的款项还要看验收和付款条件。", guide: "交付、验收和付款可能落在不同日期。只看交付日容易高估已收到的钱。", example: "事情做完、对方验收、款项到账可能是三个日期。只看第一个，容易把还没结的钱算进去。" },
+    peer: { heading: "责任增加，分成未必跟着增加。", guide: "先前约好的分工如果没包括收尾，就得再核实后续劳动算不算在内。", example: "几个人一起完成的活，收尾的人还得负责后续。原先说好的分法，有没有算上这部分时间？" },
+    resource: { heading: "指定用品由谁付钱，会影响实际结余。", guide: "对方提供、凭单报销和自己购买，三种安排下实际负担不同。", example: "比如对方指定一种工具。由对方提供、事后报销和自己买下来，最后留下的钱并不一样。" }
   },
   output: {
-    wealth: { heading: "做出成品和收到钱，中间还差哪一步？", example: "对方看中样品，和愿意按这个价钱再订一批，是两件事。" },
-    resource: { heading: "做一件东西，用掉了多少准备时间？", example: "把查资料、改样和实际制作的时间分开看，同样一份报酬才好比较。" },
-    output: { heading: "熟练以后省下的工夫，能换成报酬吗？", example: "比如同样一件活能提早交差，但仍按原价结。要看省下的时间是否真的另有用处。" },
-    peer: { heading: "一起做出来的东西，按什么分账？", example: "有人出主意，有人做成品。按工时还是按交付的件数算，两边分到的可能不同。" },
-    authority: { heading: "多改一版，有没有额外报酬？", example: "若验收前又改了一次，先看最初谈好的范围里包不包括这次修改。" }
+    wealth: { heading: "做出成品后，还要看对方是否确认订单。", guide: "对样品感兴趣，和同意按报价正式下单，是两件不同的事。", example: "对方看中样品，和愿意按这个价钱再订一批，是两件事。" },
+    resource: { heading: "准备工作也占用工时，别只算制作时间。", guide: "把查资料、改样和制作的工时分开记，才知道报酬覆盖了多少工作。", example: "把查资料、改样和实际制作的时间分开看，同样一份报酬才好比较。" },
+    output: { heading: "省下工时，未必会多一份报酬。", guide: "总价不变时，做得快会省下时间，但收入未必增加。", example: "比如同样一件活能提早交差，但仍按原价结。要看省下的时间是否真的另有用处。" },
+    peer: { heading: "共同完成的成果，要按约定分账。", guide: "一起完成的成果，按工时算还是按件数算，会改变各自的份额。", example: "有人出主意，有人做成品。按工时还是按交付的件数算，两边分到的可能不同。" },
+    authority: { heading: "修改次数是否另计，取决于原先的约定。", guide: "先看约定中已经包括几次修改，再判断能否另外计费。", example: "若验收前又改了一次，先看最初谈好的范围里包不包括这次修改。" }
   }
 };
+
+// Match the complete printed example so a different scope or customized
+// example cannot inherit a default scenario from the same annual role.
+export function incomeSceneGuide(text: string) {
+  return Object.values(spending).flatMap(group => Object.values(group)).find(scene => text.includes(scene.example))?.guide;
+}
 
 export function incomeQuestion(practice: Practice, actions: readonly OutlookStemAction[]) {
   const visible = actions.find(a => a.visibility === "visible");
@@ -230,20 +248,20 @@ export function incomeQuestion(practice: Practice, actions: readonly OutlookStem
     basis.push(point.place + "是", roleWord(point), "，" + emphasis + "。");
   }
   if (hour?.stem === month.stem && month.group === "authority" && family === "resource") {
-    focus = { heading: "两次验收，费用是分开算的吗？", example: "比如头一次验收只看结果，第二次还要你补一整套记录。原来谈妥的价钱，包不包括后面这次整理？" };
+    focus = { heading: "两次验收的工时，要看是否都包含在原价里。", example: "比如头一次验收只看结果，第二次还要你补一整套记录。原来谈妥的价钱，包不包括后面这次整理？" };
     basis.splice(0, basis.length, `月干和时干都写着${month.stem}，都是`, roleWord(month), "。");
   } else if (family === "resource" && point.god === "七杀") {
-    focus = { heading: "急着补一门本事，成本花在哪儿？", example: "比如临时接到一件难活，自己摸索要腾出两个晚上，请人带一次又要付费。赶时间的代价可能落在这两头。" };
+    focus = { heading: "赶着学新技能，时间和课程费都要算进去。", example: "比如临时接到一件难活，自己摸索要腾出两个晚上，请人带一次又要付费。赶时间的代价可能落在这两头。" };
   } else if (family === "resource" && point.group === "peer" && month.group === "peer") {
-    focus = { heading: "有人带你入门，后面的成本怎么算？", example: "比如朋友免费教你一套新做法，等你自己动手，才发现还得配齐他手里的那套工具。" };
+    focus = { heading: "有人教做法，后续的工具费用仍需自己核对。", example: "比如朋友免费教你一套新做法，等你自己动手，才发现还得配齐他手里的那套工具。" };
   } else if (family === "authority" && point !== month && point.group === "output" && month.group === "output") {
     basis.splice(0, basis.length, month.place + "是", roleWord(month), "，" + point.place + "是", roleWord(point), "。");
-    focus = { heading: "交成品和教做法，是同一个价钱吗？", example: "熟练后，别人可能还想知道你怎么做。交一件成品需要多久，把做法教给别人又要多久？" };
+    focus = { heading: "交成品和教做法，可能需要分别计费。", example: "熟练后，别人可能还想知道你怎么做。交一件成品需要多久，把做法教给别人又要多久？" };
   }
   if (practice.work === "employed" && family === "authority") {
-    focus = { heading: "职责变了，计薪方式也跟着变吗？", example: "替同事复核和正式接管一项工作，工资单上可能完全一样。要看新职责是否进入考核或另有津贴。" };
+    focus = { heading: "职责有变化，先确认计薪条件是否同时改变。", example: "替同事复核和正式接管一项工作，工资单上可能完全一样。要看新职责是否进入考核或另有津贴。" };
   } else if (practice.work === "self_employed" && family === "authority") {
-    focus = { heading: "客户改了要求，报价还照旧吗？", example: "如果交付后还要代为维护，把一次性收的费用摊到后续每一次上门，才看得出这单活实际值多少。" };
+    focus = { heading: "客户追加的要求，可能影响原报价能覆盖的范围。", example: "如果交付后还要代为维护，把一次性收的费用摊到后续每一次上门，才看得出这单活实际值多少。" };
   }
   let boundary: string | undefined;
   if (family === "authority") {

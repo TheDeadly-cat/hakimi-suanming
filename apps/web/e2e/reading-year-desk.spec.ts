@@ -24,10 +24,19 @@ test("同屏对照个人特点、当年变化与反向条件，交运两段和�
   await body.getByText("看收入依据", {exact: true}).click();
   await expect(notes.getByRole("button", { name: "收入要点" })).toHaveAttribute("aria-pressed", "true");
   await expect(guides).toContainText("收入增减仍说不准");
-  await body.getByText("看收入依据", {exact: true}).click();
+  const income = body.locator("[data-reading-domain=wealth] .reading-annual-basis");
+  await expect(income).toHaveJSProperty("open", true);
+  await guides.getByText("判断依据").click();
   await nav.getByRole("button", {name: /2028/}).click();
   await expect(body.getByRole("heading", { name: "小林的2028年" })).toBeVisible();
   await expect(nav.locator("[aria-current=date]")).toContainText("戊申");
+  await expect(notes.getByRole("button", { name: "收入要点" })).toHaveAttribute("aria-pressed", "true");
+  await expect(guides.locator("details[open] ul")).toHaveCount(2);
+  await expect(income).toHaveJSProperty("open", true);
+  await expect(income.locator("h4")).toHaveCount(2);
+  await expect(income.locator("h4").last()).toContainText("2028-12-21 04:58");
+  await body.getByText("看收入依据", {exact: true}).click();
+  await expect(income).toHaveJSProperty("open", false);
   await notes.getByRole("button", {name: "感情要点"}).click();
   await expect(guides).toHaveCount(2);
   await expect(guides.nth(0)).toContainText("辛巳大运还有辛冲乙");
@@ -41,7 +50,8 @@ test("同屏对照个人特点、当年变化与反向条件，交运两段和�
       expect(text.x + text.width).toBeLessThan(right.x);
     } else {
       await expect(nav).toBeHidden();
-      expect((await notes.boundingBox())!.y).toBeGreaterThan((await body.boundingBox())!.y);
+      const text = (await body.locator(".reading-main-route-summary").boundingBox())!;
+      expect((await notes.boundingBox())!.y).toBeGreaterThanOrEqual(text.y + text.height);
     }
   }
   await page.getByRole("button", {name: "资料与年份"}).click();
@@ -66,20 +76,22 @@ test("从年度页直接看月份与同年经历，保存后用留存依据辅�
   await page.getByRole("button", {name: "保存出生资料，看解读"}).click();
   const nav = page.getByRole("navigation", {name: "年份与大运"});
   const notes = page.getByRole("complementary", {name: "命盘与解读依据"});
-  await expect(notes.getByRole("button", {name: "保存 2026年的解读"})).toBeInViewport({ratio:1, timeout:45000});
+  const actions = page.locator(".year-desk-actions");
+  await expect(actions.getByRole("button", {name: "保存 2026年的解读"})).toBeInViewport({ratio:1, timeout:45000});
   await expect(nav.getByRole("link", {name:"这个人的历史报告"})).toHaveAttribute("href", /reports\?case=/);
   await nav.getByRole("button", {name: /2027/}).click();
   await nav.getByRole("button", {name: "看 2027 年月份"}).click();
   await expect(page.getByRole("combobox", {name:"年份", exact:true})).toHaveValue("2027");
   await expect(page.getByRole("combobox", {name:"月份与领域"}).locator("option").nth(1)).toBeAttached();
   await page.getByRole("button", {name: "返回刚才的综合走势"}).click();
-  await notes.getByRole("button", {name:"2027 年经历与后记"}).click();
+  await expect(actions.getByRole("button", {name:"2027 年经历与后记"})).toBeInViewport({ratio:1});
+  await actions.getByRole("button", {name:"2027 年经历与后记"}).click();
   await expect(page.getByRole("group", {name:"逐年对照"}).getByRole("button", {name: /^2027年/})).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", {name: "看今年", exact: true}).click();
   const original = await page.locator('[data-reading-domain=career] .reading-annual-explanation').first().innerText();
   const guide = await notes.locator(".reading-personal-guide dl > div").allTextContents();
   expect(guide).toHaveLength(3);
-  await notes.getByRole("button", {name: "保存 2026年的解读"}).click();
+  await actions.getByRole("button", {name: "保存 2026年的解读"}).click();
   await page.getByRole("link", {name: "打开刚保存的原文"}).click();
   await page.reload();
   const work = page.locator(".reading-saved-year-topic").first();

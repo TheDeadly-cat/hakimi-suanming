@@ -12,6 +12,7 @@ import type { LocalReadingSynthesis } from "./local-reading-synthesis";
 import type { ConcreteLifeSentence, ConcretePeriodFact } from "./concrete-period-prose";
 import { lookupConditionalContentRule, type ConditionalContentAssessment } from "./conditional-content-rules";
 import { attachReadingMonthHeadline, bindReadingMonthHeadline } from "./reading-month-preview";
+import { bindReadingMonthMember, type ReadingMonthMember } from "./reading-month-navigation";
 import { readAnnualMoneyHeading } from "./annual-money-display";
 import { readAnnualRelationshipHeading } from "./annual-relationship-display";
 import { ANNUAL_RELATIONSHIP_TIMING_SOURCES, ANNUAL_RELATIONSHIP_TIMING_SOURCES_VERSION } from "./annual-relationship-timing-sources";
@@ -231,6 +232,7 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
   }
   const annualHeadings = new Map<string, string>();
   const monthHeadlines = new Map<string, ReadingRuleApplication>();
+  const monthMembers = new Map<string, ReadingMonthMember>();
   for (const branch of report.plainReading?.outlook.branches ?? []) for (const year of branch.years) for (const segment of year.segments) {
     const scope: ReadingConclusion["scope"] = { level: "year", year: year.year, branchId: branch.id, startInstant: segment.startInstant, endExclusiveInstant: segment.endExclusiveInstant };
     for (const domain of segment.domains) {
@@ -255,6 +257,8 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
     for (const window of segment.monthWindows) for (const member of window.members) for (const topic of member.topics) {
       const key = `month:${branch.id}:${year.year}:${member.periodId}:${topic.domain}`;
       const monthScope: ReadingConclusion["scope"] = { ...scope, level: "month", startInstant: member.startInstant, endExclusiveInstant: member.endExclusiveInstant };
+      monthMembers.set(`${revision.id}/${key}`, { monthId: member.monthId, periodId: member.periodId, title: topic.title,
+        label: member.label, ganZhi: member.ganZhi, yearGanZhi: year.ganZhi, yearSegmentId: segment.id });
       if (topic.origin !== "personal") monthHeadlines.set(`${revision.id}/${key}`, bindReadingMonthHeadline({ key, scope: monthScope, domain: topic.domain,
         title: topic.title, headline: topic.text, sourceSubjects: topic.sourceSubjects, producerVersion: report.plainReading!.outlook.version }));
       add(key, { label: `${member.label} · ${topic.title}`, text: unique([topic.text, topic.summary]).join("\n\n"),
@@ -291,6 +295,8 @@ export function buildReadingExplanationIndex(input: BuildReadingExplanationIndex
     if (annualHeading) liveAnnualHeadings.set(conclusion, { heading: annualHeading, binding: annualHeadingBinding(conclusion) });
     const headline = monthHeadlines.get(conclusion.stableId);
     if (headline) attachReadingMonthHeadline(conclusion, headline);
+    const member = monthMembers.get(conclusion.stableId);
+    if (member) bindReadingMonthMember(conclusion, member);
   }
   bindNatalPortrait(validated, revision);
   return validated;

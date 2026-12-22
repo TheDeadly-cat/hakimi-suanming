@@ -110,6 +110,59 @@ const detailIds = () => [...detail().querySelectorAll<HTMLElement>("[data-route-
 const localTime = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
 describe("main-route integration in the reading workbench", () => {
+  it("从年度页直接调取往年，快捷范围按日历年划分，年份与跨度一次生效", () => {
+    const onRequestYear = vi.fn();
+    const now = new Date().getFullYear();
+    render(<ReadingExplanationWorkbench {...propsFor(scenario())} onRequestYear={onRequestYear} example />);
+    const start = () => main().getByLabelText("起始年份") as HTMLSelectElement;
+    const quick = () => main().getByLabelText("快捷范围") as HTMLSelectElement;
+    const choose = (value: string) => fireEvent.change(quick(), {target: {value}});
+    expect(start().options).toHaveLength(201);
+    expect(start().options[0]?.value).toBe("1900");
+    expect(start().options[200]?.value).toBe("2100");
+    fireEvent.change(start(), {target: {value: "2018"}});
+    expect(onRequestYear).toHaveBeenLastCalledWith(2018);
+    expect(quick().textContent).toContain(`过去三年 · ${now - 3}—${now - 1}年`);
+    choose("过去三年");
+    expect(start().value).toBe(String(now - 3));
+    expect(main().getByLabelText("查看范围")).toHaveProperty("value", "three_years");
+    choose("未来三年");
+    expect(start().value).toBe(String(now + 1));
+    expect(main().getByLabelText("查看范围")).toHaveProperty("value", "three_years");
+    choose("未来十年");
+    expect(start().value).toBe(String(now + 1));
+    expect(main().getByLabelText("查看范围")).toHaveProperty("value", "ten_years");
+    expect(onRequestYear).toHaveBeenLastCalledWith(now + 1, 10);
+    choose("今年");
+    expect(start().value).toBe(String(now));
+    expect(onRequestYear).toHaveBeenLastCalledWith(now);
+  });
+
+  it("先读十年全段和中间转折，首段原文与逐年专题仍归到各自年份", () => {
+    const source = scenario(annual, y => y < 2029 || y >= 2032 ? "caution" : "favorable");
+    const props = propsFor(source);
+    for (const item of props.index.conclusions.filter(item => item.scope.year === 2028 && item.domain === "career"))
+      item.label = "2028年 · 学习与活动";
+    const model = buildMainRouteReading({ revision, annual: source, selectedYear: 2026, range: "ten_years", explanationIndex: props.index });
+    render(<ReadingExplanationWorkbench {...props} example />);
+    viewStages();
+    fireEvent.change(main().getByLabelText("查看范围"), { target: { value: "ten_years" } });
+    fireEvent.change(main().getByLabelText("起始年份"), { target: { value: "2026" } });
+    expect(main().getByRole("heading", {level: 2, name: model.headline})).toBeTruthy();
+    const changes = main().getByRole("group", {name: "各阶段起点与变化"});
+    expect(changes.textContent).toMatch(/2026年.*较费力.*2029年.*较顺.*2032年.*较费力/u);
+    const first = main().getByRole("heading", {level: 3, name: model.summary[0]});
+    expect(changes.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const rail = within(main().getByRole("group", {name: "逐年对照"}));
+    const topics = within(main().getByRole("group", {name: "按专题对照"}));
+    fireEvent.click(rail.getByRole("button", {name: /^2028年/}));
+    fireEvent.click(topics.getByRole("button", {name: "学习与活动"}));
+    expect(document.querySelectorAll('.years-topic > strong')).toHaveLength(2);
+    expect([...document.querySelectorAll('.years-topic > strong')].every(node => node.textContent === "学习与活动")).toBe(true);
+    fireEvent.click(rail.getByRole("button", {name: /^2029年/}));
+    expect(topics.getByRole("button", {name: "工作"}).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("逐年对照的选择控制年度重点、专题与保存对象，返回后仍保留原范围", () => {
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const props = propsFor(scenario()), onSelectionChange = vi.fn(), onMainRouteSelectionChange = vi.fn();

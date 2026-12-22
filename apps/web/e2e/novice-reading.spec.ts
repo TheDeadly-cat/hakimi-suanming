@@ -502,7 +502,8 @@ test("小林三项年度解读各有自己的依据，换年会换到新一年�
   await expect(relationship).toContainText("夫妻宫");
   await reader.getByRole("button", { name: "下一年" }).click();
   await expect(reader.getByRole("heading", { name: "小林的2027年" })).toBeVisible();
-  await reader.getByText("看工作依据", { exact: true }).click();
+  await expect(reader.locator(".reading-annual-basis[open]")).toHaveCount(3);
+  await expect(work).toHaveAttribute("open", "");
   await expect(work).toContainText("丁未");
   await expect(work).not.toContainText("流年丙午的天干丙");
 });

@@ -8,7 +8,7 @@ import type { OutlookStemAction } from "./local-outlook-judgment";
 import type { AnnualRelationshipTimingSignal } from "./annual-relationship-timing";
 import { annualWordScopeKey, finishAnnualExplanation, natalWordPillars, type AnnualWordPart } from "./annual-word-evidence";
 import { readNatalStarLookup } from "./natal-relationship-stars";
-import { preparationExpense, sharedExpense } from "./annual-money-display";
+import { expenseTiming, preparationExpense, sharedExpense } from "./annual-money-display";
 import { changedWorkExample, incomeQuestion, inflowExample, practiceFor, workExample } from "./annual-practice-scenes";
 import { relationshipScene } from "./annual-relationship-scene";
 import type { ReadingContextWork } from "./local-reading-context";
@@ -215,7 +215,7 @@ function explainMoneyEvent(event: AnnualEventTendency, actors: OutlookStemAction
       parts.push(detail);
       return parts;
     }
-    if ((actor = find("正财", "偏财"))) example = "比如事情已经谈妥，款还没收齐，手头却要先备下一笔费用。";
+    if ((actor = find("正财", "偏财"))) example = expenseTiming(actor.tenGod, actor.visibility === "main_hidden").detail;
     else if ((actor = find("正印", "偏印"))) example = "这里的印，指的是做事用的工具、资料或帮手。" + preparationExpense(input.verdict).detail;
     else if ((actor = find("食神", "伤官"))) example = "这类字在这里看做出来的东西。比如做完还得再改一次，材料要再买。最后能留多少，得扣掉这笔开销才算得清。";
     else return undefined;
@@ -263,7 +263,9 @@ export function explainAnnualReading(input: AnnualReadingInput, revision: Revisi
     if (references.some(ref => ref.kind === "scope" && ref.id === `relationship:${segmentId}`) && !timing.triggered && !boundEvents.length) {
       const noAnnualPalace = timing.lenses.length > 0 && timing.lenses.every(lens => !lens.signals.some(signal => signal.source === "year" && signal.kind === "palace_contact"));
       return finish([...natal, ...natalStarParts(revision, timing.sourceBinding.includeHour), ...(noAnnualPalace ? annualPalaceParts(input) : []),
-        ...quietPartnerStar(input, sameChart ? foundation : undefined), ...(scene ? [scene] : [])]);
+        ...quietPartnerStar(input, sameChart ? foundation : undefined),
+        ...(noAnnualPalace ? [`流年${yearGanZhi}，年支“${yearGanZhi[1]}”与日支“${day.branch}”没有形成六合或六冲。`] : []),
+        ...(scene ? [scene] : [])]);
     }
     const activeSignals = timing.lenses.flatMap(lens => lens.signals.filter(signal => signal.source === "year" && lens.triggerSignalIds.includes(signal.id)
       && (references.some(ref => ref.kind === "relationship_signal" && ref.id === `${lens.id}:${signal.id}`)
@@ -320,7 +322,14 @@ export function explainAnnualReading(input: AnnualReadingInput, revision: Revisi
     const thisYear = gods.length && gods.every(god => god === "正官" || god === "七杀")
       ? `${yearGanZhi}年主要看工作上的职责。比如多接一份活，报酬还照旧。`
       : `${yearGanZhi}年的线索还不足以判断会多一笔收入，或是添一笔开销。`;
-    return finish([...background, thisYear]);
+    const subject = visible?.tenGod;
+    const focus = subject === "正财" ? "约定款项是否到期，还要核实付款条件。"
+      : subject === "偏财" ? "额外合作是否有收入，还要看有没有谈定报酬。"
+      : subject === "比肩" || subject === "劫财" ? "共同做事时，费用分摊与报酬分配要分别核对。"
+      : subject === "正官" || subject === "七杀" ? "职责和报酬可能按不同条件调整。"
+      : subject === "食神" || subject === "伤官" ? "效率变化能否带来收入，要看按时间还是按成果计费。"
+      : "添置与学习的投入，不能直接换算成收入。";
+    return { ...finish([...background, thisYear]), moneyQuestion: visible ? focus : undefined };
   }
   if (domain === "career" && boundEvents.length) {
     const parts: AnnualWordPart[] = [];

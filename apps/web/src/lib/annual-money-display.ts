@@ -67,14 +67,25 @@ export function preparationExpense(verdict?: BriefAnnualDomainVerdict) {
   };
 }
 
+/** Keep the same source, visibility and event direction in both the example and its heading.
+ * A spending clue alone never says a debtor will pay late. */
+export function expenseTiming(god: string, hidden: boolean) {
+  if (god === "正财") return hidden
+    ? { heading: "若有分期收款，留意每一期要先付的费用。", detail: "例如分两次结算，第一笔只够付材料费，就要把第二笔到账前的开销另列出来。" }
+    : { heading: "约定的报酬要扣除自己承担的费用，才能看出结余。", detail: "例如合同只约定了总价，交付的运输费由谁付，会改变这笔钱最后能留下多少。" };
+  return hidden
+    ? { heading: "若临时参与合作，先分清哪些开支可以报销。", detail: "例如临时替人跑一趟，车费能否报销，要看原来的约定。没有这类合作就不用套用。" }
+    : { heading: "额外合作可能要先备一笔启动费用。", detail: "例如临时接一笔订单，得先租设备。把租金和押金分开算，只有租金是最终的开支。" };
+}
+
 function spendingSentence(event: MoneyEvent, actors: readonly OutlookStemAction[], supportOnly: boolean,
   mentionedDelay: boolean, verdict?: BriefAnnualDomainVerdict): string {
   const has = (...names: string[]) => actors.some(actor => names.includes(actor.tenGod));
   const shared = sharedExpense(actors);
   if (shared) return shared.heading;
-  if (has("正财", "偏财")) return supportOnly
-    ? "多接一件事，可能就得多备一笔钱。"
-    : mentionedDelay ? "再碰上临时开销，手头就会紧些。" : "原本该收的钱可能晚到，要是又碰上临时开销，手头会紧些。";
+  const payment = actors.find(a => a.tenGod === "正财" || a.tenGod === "偏财");
+  if (payment) return supportOnly ? "多接一件事，可能就得多备一笔钱。"
+    : mentionedDelay ? "再碰上临时开销，手头就会紧些。" : expenseTiming(payment.tenGod, payment.visibility === "main_hidden").heading;
   if (has("正印", "偏印")) return preparationExpense(verdict).heading;
   if (has("食神", "伤官")) return "有些活可能得返工，再花一笔材料费。";
   if (event.level === "weak") return "先前没收尾的事，可能还要再花点钱。";

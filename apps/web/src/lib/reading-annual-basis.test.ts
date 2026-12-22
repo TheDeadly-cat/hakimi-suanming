@@ -145,7 +145,7 @@ it("traces the public example through its three annual conclusions", async () =>
   for (const year of [2032, 2033]) {
     expect(report.plainReading!.outlook.bodyText).toContain(heading(year, "career"));
     expect(annualRows(year, "career")[0]!.text).not.toContain(heading(year, "career"));
-    expect(heading(year, "relationship")).toBe(`${year}年感情是否有转折，线索还不够。`);
+    expect(heading(year, "relationship")).toBe(`${year}年仍要看长期的相处方式，不能把大运的影响当成本年转折。`);
     expect(annualExplanation(year, "relationship")).toContain("庚冲甲来自庚辰大运");
     expect(marksFor(words("relationship", year), "庚冲甲")[0]?.at(-1)).toEqual(["dayun", "stem", "庚"]);
   }
@@ -160,10 +160,10 @@ it("traces the public example through its three annual conclusions", async () =>
   // Weak evidence does not predict that nothing will happen. Keep each year's
   // different evidence and the original domain judgement under the heading.
   expect(heading(2026, "relationship")).toBe("今年感情是否有转折，线索还不够。");
-  expect(heading(2026, "wealth")).toBe("做得更快，多出的那份活怎么算？");
+  expect(heading(2026, "wealth")).toBe("做得更快，按件和按总价结算的结果可能不同。");
   expect(heading(2032, "wealth")).not.toBe(heading(2026, "wealth"));
   for (const year of [2026, 2032]) {
-    expect(heading(year, "wealth")).toMatch(/？$/u);
+    expect(heading(year, "wealth")).toMatch(/。$/u);
     expect(annualExplanation(year, "wealth")).toMatch(/不能直接换算成报酬|不能单凭它们判断收入增减/u);
     expect(annualRows(year, "wealth")[0]!.text).toContain("计算未单列出新增进账或明显额外支出的强信号");
     expect(annualRows(year, "relationship")[0]!.direction).toBe("unknown");
@@ -178,7 +178,7 @@ it("traces the public example through its three annual conclusions", async () =>
   expect(marksFor(words("relationship", 2030), "庚冲甲")[0]?.at(-1)).toEqual(["annual", "stem", "庚"]);
   expect(marksFor(words("relationship", 2035), "偏财")[0]?.at(-1)).toEqual(["annual", "stem", "乙"]);
   expect(marksFor(words("relationship", 2035), "正财")[0]?.at(-1)).toEqual(["month", "stem", "甲"]);
-  expect(heading(2035, "relationship")).toBe("2035年感情是否有转折，线索还不够。");
+  expect(heading(2035, "relationship")).toBe("2035年仍要看长期的相处方式，不能把大运的影响当成本年转折。");
   const moneyLines = [2028, 2029, 2030, 2031].map(year => readAnnualLifeHeading(annualRows(year, "wealth")[0]!));
   expect(new Set(moneyLines).size).toBe(4);
   expect(moneyLines).toEqual([expect.stringContaining("垫付"), expect.stringContaining("分摊"), expect.stringContaining("预想的少"), expect.stringContaining("多做")]);

@@ -135,7 +135,7 @@ function YearText({ row, previous, topic, month, saved, loading }: {
           <div className="years-segment-title"><strong>{period.year !== row.year && period.year + " 年 · "}{period.label.split(" · ")[0]}</strong>
             <span>{comparisonTime(start)} 至 {comparisonTime(period.end)} 前</span></div>
           {lines.map(m => <details key={m.id}>
-            <summary>{topics[m.domain]}　{m.heading || "查看这段时间的原文"}</summary>
+            <summary>{m.title ?? topics[m.domain]}　{m.heading || "查看这段时间的原文"}</summary>
             <p>{m.heading && m.text.startsWith(m.heading + "\n\n") ? m.text.slice(m.heading.length + 2) : m.text}</p>
             {saved && !linked && <Postscript conclusion={m.id} label={m.label} />}
           </details>)}
@@ -152,10 +152,11 @@ function YearText({ row, previous, topic, month, saved, loading }: {
         <span>{comparisonTime(segment.start)} 至 {comparisonTime(segment.end)} 前</span></div>
       {selected.map(key => {
         const passage = segment.topics[key];
+        const label = passage?.title ?? topics[key];
         return <div className="years-topic" key={key}>
-          <strong>{topics[key]}</strong><div>{passage ? <>
+          <strong>{label}</strong><div>{passage ? <>
             <PeriodText heading={passage.heading} text={passage.text} />
-            {saved && !linked && <Postscript conclusion={passage.id} label={topics[key]} />}
+            {saved && !linked && <Postscript conclusion={passage.id} label={label} />}
           </> : <p className="years-hint">这一时段暂无该项原文。</p>}</div>
         </div>;
       })}
@@ -226,7 +227,9 @@ function Comparison({ rows, model, reportId, savedAt, example = false, canRecord
       <h3 id={title}>走势与经历对照</h3>
       <div className="years-topics" role="group" aria-label="按专题对照">
         {(["all", ...keys] as const).map(key =>
-          <button type="button" aria-pressed={key === topic} key={key} onClick={() => select({...active, topic: key})}>{key === "all" ? "全部" : topics[key]}</button>)}
+          <button type="button" aria-pressed={key === topic} key={key} onClick={() => select({...active, topic: key})}>
+            {key === "all" ? "全部" : selectedRow.segments[0]?.topics[key]?.title ?? topics[key]}
+          </button>)}
       </div>
     </div>
     {example && <p className="years-hint">小林的经历和后记均为虚构示例。<AppLink href="/new">用我的出生资料 →</AppLink></p>}

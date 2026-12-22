@@ -12,6 +12,9 @@ import { buildReadingSynthesis } from "./local-reading-synthesis";
 import { buildBriefReadingReport } from "./brief-reading-report";
 import { buildReadingExplanationIndex, type ReadingConclusion } from "./reading-explanation-index";
 import { exampleBirthInput } from "./example-birth-input";
+import { annualShift } from "./reading-annual-shift";
+import type { ComparisonYear } from "./reading-year-comparison";
+import { readAnnualLifeHeading } from "./reading-explanation-index";
 import { annualPersonalGuide } from "./annual-personal-guide";
 
 async function fixture(input: BirthInput, endYear = 2026) {
@@ -133,4 +136,35 @@ it("treats the resource allocation exception as a question about costs, never an
     expect(money.limit).toContain("只用来看资金安排");
     expect(money.change).not.toMatch(/到账|结清|分账|临时合作/u);
   }
+});
+
+it("keeps cost sharing, pay and relationship boundaries tied to the actual annual passage", async () => {
+  const person = await fixture({ ...exampleBirthInput, date: "2002-02-20", time: "16:40", sex: "female" }, 2035);
+  const income = person.read("wealth", 2033);
+  expect(income.change).toContain("分摊");
+  expect(income.change).not.toMatch(/另算钱|多做|计薪/u);
+  expect(person.read("wealth", 2029).change).toContain("分成");
+  expect(person.read("relationship").limit).not.toContain("关系确定");
+  const summaries = person.rows.map(row => annualPersonalGuide(person.index, row, person.annual));
+  expect(summaries.every(g => g && g.change.endsWith("。"))).toBe(true);
+  const years: ComparisonYear[] = [2031, 2032, 2033].map(year => {
+    const item = person.rows.find(r => r.domain === "relationship" && r.scope.year === year)!;
+    return { year, ganZhi: item.evidence.annualWords!.yearGanZhi, segments: [{
+      start: item.scope.startInstant!, end: item.scope.endExclusiveInstant!, luck: null,
+      passages: { relationship: { item, heading: readAnnualLifeHeading(item)! } }
+    }] };
+  });
+  expect(annualShift(years, 2032, "relationship")).toContain("和上年一样");
+  expect(annualShift(years, 2033, "relationship")).toContain("调整相处安排");
+  expect(annualShift(years.slice(1), 2032, "relationship")).toBeUndefined();
+  years[0]!.segments[0]!.end = "2030-12-31";
+  expect(annualShift(years, 2032, "relationship")).toBeUndefined();
+});
+
+it("separates four spending examples without turning a spending clue into late payment", async () => {
+  const person = await fixture({ ...exampleBirthInput, date: "1974-11-09", time: "19:32", sex: "male" }, 2030);
+  const titles = person.rows.filter(r => r.domain === "wealth" && r.scope.year! >= 2027).map(readAnnualLifeHeading);
+  expect(titles).toEqual([expect.stringContaining("分期"), expect.stringContaining("额外合作"),
+    expect.stringContaining("约定的报酬"), expect.stringContaining("报销")]);
+  expect(titles.join("")).not.toMatch(/晚到|延迟/u);
 });

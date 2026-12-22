@@ -4,7 +4,7 @@ import type { AnnualWords } from "./annual-word-evidence";
 // These short readings apply to the adult career headings of the supported
 // annual producer. Keep its original text for the evidence panel and exports.
 const workHeadings: Readonly<Record<string, string>> = {
-  "原有任务能否持续做完是重点": "接下来的活，能不能一直按同样的水准交出去？",
+  "原有任务能否持续做完是重点": "接到连续任务时，重点是能否保持原有的质量。",
   "职责提升与工作变动都值得留意": "工作安排可能会变，也可能有更重要的事交给你。",
   "地位、授权或重要职责有发展机会": "工作上，有些更重要的事可能会交给你负责。",
   "工作环境、岗位或业务方式可能调整": "工作上，做的事或做事的方式可能会变。",
@@ -28,7 +28,7 @@ const workHeadings: Readonly<Record<string, string>> = {
   "任务与必要支持的衔接是当前议题": "手头的事怎么做，要看能得到哪些帮助。",
   "任务与必要支持能否衔接尚待条件": "手头这件事能不能做成，还得看需要的帮助能不能到位。",
   "专业资历与组织支持是重点": "这段时间会用到以往的经验，也要看身边的人能帮上什么忙。",
-  "专业路线与工作适配是重点": "你熟悉的做法是否合适，要看现在这份工作需要什么。",
+  "专业路线与工作适配是重点": "如果仍在工作，可以对照任务的新要求，看看原来的方法是否合适。",
   "职责、考核与正式安排是重点": "工作上，要留意分到哪些事、做完由谁来确认。",
   "集中任务与责任要求是重点": "工作上，要先理清哪些事需要你负责。",
 };

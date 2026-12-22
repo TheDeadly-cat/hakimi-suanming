@@ -1,4 +1,5 @@
 import type { ReadingConclusion, ReadingExplanationIndex, ReadingRuleApplication } from "./reading-explanation-index";
+import { monthGuidance } from "./reading-month-guidance";
 import { lookupConditionalContentRule } from "./conditional-content-rules";
 
 /** Current-reading display provenance only; never serialized into a report. */
@@ -20,7 +21,7 @@ const scopeRefs = (scope: ReadingConclusion["scope"], domain: ReadingConclusion[
   `scope.level=${scope.level}`, `scope.year=${scope.year}`, `scope.branchId=${scope.branchId}`,
   `scope.startInstant=${scope.startInstant}`, `scope.endExclusiveInstant=${scope.endExclusiveInstant}`, `domain=${domain}`
 ];
-const unique = (items: readonly string[]) => [...new Set(items.filter(Boolean))];
+
 const formatTime = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
 
 export function readingPreviewScopeText(scope: ReadingConclusion["scope"]): string {
@@ -75,26 +76,24 @@ export function buildReadingMonthPreview(index: ReadingExplanationIndex, conclus
     && JSON.stringify(rule.sourceSubjects) === JSON.stringify(conclusion.sourceSubjects)
     && rule.decision.length > 0 && rule.title.length > 0
     && (conclusion.text === rule.decision || conclusion.text.startsWith(`${rule.decision}\n\n`));
-  const ruleConditions = bound ? rules.flatMap(item => item.limitations.map(text => ({
-    ruleId: item.ruleId, text, forbidden: lookupConditionalContentRule(item.ruleId)?.forbiddenInferences.includes(text) ?? false
-  }))) : [];
-  const generalRules = new Set(["age-scope", "context-scope", "hidden-is-auxiliary", "undirected-is-topic", "rescue-is-candidate", "persistent-background"]);
-  // Prefer this domain's actual rule over universal producer guardrails. Keep
-  // every remaining condition available in the unchanged original evidence.
-  const ruleCondition = ruleConditions.find(item => !generalRules.has(item.ruleId)) ?? ruleConditions[0];
-  // The producer stores forbidden inferences as noun phrases, e.g. "有食神就升职".
-  // Preserve their negative role rather than displaying that phrase as a claim.
+  // Rule limitations include counterfacts, internal identifiers and bans that
+  // name unrelated domains. Show a reading aid only for a verified topic.
+  // Keep every raw condition in its own expandable evidence, never in the aid.
+  const guide = bound ? monthGuidance(conclusion.domain, rule.title, rule.decision, conclusion.text) : undefined;
+  const scope = rules.find(item => item.ruleId === "context-scope") ?? rules.find(item => item.ruleId === "age-scope");
+  // Older single-topic presentations can explicitly bind an ordinary limit
+  // in both the scope and rule. Preserve it instead of inventing an example.
+  const explicit = bound && !scope && rules.length === 1 ? rules[0]!.limitations.find(line =>
+    conclusion.evidence.limits.includes(line) && !/[a-z]/iu.test(line)
+    && !lookupConditionalContentRule(rules[0]!.ruleId)?.forbiddenInferences.includes(line)) : undefined;
   const condition = conclusion.origin === "personal" ? "个人原文不作为自动计算或已核实的事实。"
-    : ruleCondition ? ruleCondition.ruleId === "age-scope" && ruleCondition.forbidden
-      ? "只按本段时间内的实际年龄理解；出生前不编写人生事件，未满成年时不套用成人工作或婚恋情景。"
-      : ruleCondition.forbidden ? `不能据此认定“${ruleCondition.text}”。` : ruleCondition.text
-      : unique(conclusion.evidence.limits)[0] ?? "本条未单列条件，请连同完整原文和依据阅读。";
+    : explicit ?? guide?.condition ?? "请结合本条原文和它当时记录的条件阅读。";
   return {
     sourceConclusionId: conclusion.stableId, sourceRevisionId: index.sourceSnapshot.revisionId,
     sourceReportVersion: index.sourceSnapshot.reportVersion, sourceVersions: [...conclusion.sourceVersions],
     scope: { ...conclusion.scope }, scopeLabel: readingPreviewScopeText(conclusion.scope),
     domainLabel: bound ? rule.title : domainLabels[conclusion.domain], meaning: bound ? rule.decision : conclusion.text,
-    condition, conditionSourceText: conclusion.origin === "personal" ? null : ruleCondition?.text ?? conclusion.evidence.limits[0] ?? null,
+    condition, conditionSourceText: conclusion.origin === "personal" ? null : explicit ?? scope?.limitations[0] ?? conclusion.evidence.limits[0] ?? null,
     projectionState: conclusion.origin === "personal" ? "personal_original" : bound ? "producer_preview" : "original_required"
   };
 }

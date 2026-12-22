@@ -11,12 +11,20 @@ export type YearPassage = {
   year: number;
   segments: {
     start: string; end: string; caption: string;
-    topics: Partial<Record<YearDomain, { id: string; heading: string; text: string }>>;
+    topics: Partial<Record<YearDomain, { id: string; heading: string; text: string; title?: string }>>;
   }[];
   turns: { at: string; label: string }[];
   gaps: string[];
-  months: { id: string; start: string; end: string; label: string; domain: YearDomain; text: string; heading?: string }[];
+  months: { id: string; start: string; end: string; label: string; domain: YearDomain; text: string; heading?: string; title?: string }[];
 };
+
+// Keep the stable domain key for matching records. Only the display title
+// changes with the original conclusion's age or background.
+export function annualTopicTitle(label: string | undefined) {
+  const words = label?.split(" · ");
+  const title = words?.length === 2 ? words[1] : undefined;
+  return title && !["事业", "工作", "财运", "收入", "感情"].includes(title) ? title : undefined;
+}
 
 // Older saved models have their own presentation version. Read only fields
 // common to the validated snapshot and the live route, without rebuilding it.
@@ -77,7 +85,8 @@ export function yearPassages(model: Route, index: ReadingExplanationIndex): Year
           || item.direction !== note.direction || item.text !== note.text || topics[domain]) return [];
         // Live headings are bound to the exact producer object. A saved
         // conclusion has no such binding and must keep its entire literal.
-        topics[domain] = { id, heading: readAnnualLifeHeading(item) ?? item.text, text: item.text };
+        const title = annualTopicTitle(item.label);
+        topics[domain] = { id, heading: readAnnualLifeHeading(item) ?? item.text, text: item.text, ...(title && { title }) };
       }
       row.segments.push({ start, end, caption: stage.caption, topics });
     }
@@ -107,7 +116,7 @@ export function yearPassages(model: Route, index: ReadingExplanationIndex): Year
     if (row && from < until && row.segments.some(s => Date.parse(s.start) <= from && until <= Date.parse(s.end))) {
       const preview = buildReadingMonthPreview(index, item);
       row.months.push({ id, start, end, label: item.label, domain, text: item.text,
-        ...(preview.projectionState === "producer_preview" ? {heading: preview.meaning} : {}) });
+        ...(preview.projectionState === "producer_preview" ? {heading: preview.meaning, title: preview.domainLabel} : {}) });
     }
   }
   for (const row of rows.values()) {

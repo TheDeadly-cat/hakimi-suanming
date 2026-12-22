@@ -298,11 +298,11 @@ test("小林从感情原句对照出生盘和流年，同叫巳申合能点到�
   await inspect(term("巳亥冲").last(), [["annual", "branch", "亥"], ["day", "branch", "巳"]]);
   await reading.getByLabel("起始年份").selectOption("2034");
   await expect(reading.getByRole("heading", { name: "小林的2034年" })).toBeVisible();
-  await row.getByText("看感情依据", { exact: true }).click();
+  await expect(row.locator(".reading-annual-basis")).toHaveAttribute("open", "");
   await inspect(check("巳与寅"), [["day", "branch", "巳"], ["annual", "branch", "寅"]]);
   await inspect(term("正财").first(), [["day", "stem", "辛"], ["annual", "stem", "甲"]]);
   await reading.getByLabel("起始年份").selectOption("2026");
-  await row.getByText("看感情依据", { exact: true }).click();
+  await expect(row.locator(".reading-annual-basis")).toHaveAttribute("open", "");
   await inspect(check("巳与午"), [["day", "branch", "巳"], ["annual", "branch", "午"]]);
 });
 

@@ -36,3 +36,17 @@
 @media print {
   .reading-guide-saved, .reading-personal-guide { display: none; }
 }
+.reading-annual-support > .reading-year-difference {
+  color: var(--jade-750);
+  font-size: .93rem;
+  line-height: 1.65;
+  margin: .18rem 0 .4rem;
+  padding-inline-start: .65rem;
+  border-inline-start: 2px solid var(--reading-line);
+  overflow-wrap: anywhere;
+}
+.year-desk-topics { flex-wrap: wrap; }
+.year-desk-topics > button { overflow-wrap: anywhere; }
+.year-birth-habit { margin-block: .2rem; color: var(--ink-750); font-size: .92rem; }
+.year-birth-habit summary { width: fit-content; color: var(--jade-750); cursor: pointer; }
+.year-birth-habit p { margin: .25rem 0; line-height: 1.65; }

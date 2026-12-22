@@ -94,7 +94,8 @@ export function yearIntroduction(year: ComparisonYear, previous?: ComparisonYear
   const { career, wealth, relationship } = first.passages;
   if (career && wealth && (wealth.heading === insufficientMoney
     || wealth.item.evidence.support.includes("no specific income event or applicable financial actor")) && relationship
-    && comparableText(relationship.heading, year.year) === insufficientRelationship) {
+    && (relationship.item.evidence.support.includes("no annual trigger; monthly triggers remain independent")
+      || comparableText(relationship.heading, year.year) === insufficientRelationship)) {
     return "这一年主要看工作。收入和感情还缺少明确的线索。";
   }
   if (previous && previous.year === year.year - 1) {

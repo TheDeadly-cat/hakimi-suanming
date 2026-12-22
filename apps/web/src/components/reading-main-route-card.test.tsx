@@ -62,6 +62,14 @@ function mount(model: MainRouteReading) {
 }
 
 describe("ReadingMainRouteCard", () => {
+  it("does not offer years an offline annual extract cannot load", () => {
+    const model = buildMainRouteReading({ revision, annual, selectedYear: 2026, range: "year" });
+    mount(model);
+    expect((screen.getByLabelText("起始年份") as HTMLSelectElement).options).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "上一年" })).toHaveProperty("disabled", true);
+    expect(screen.queryByLabelText("快捷范围")).toBeNull();
+  });
+
   it("combines identical adjacent readings into one card, keeping every original interval in order", () => {
     const model = buildMainRouteReading({ revision, annual: continuousOpportunity() });
     const stage = model.stages[0]!, firstLink = stage.yearLinks[0]!, secondLink = stage.yearLinks[1]!;

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { MainRouteReadingReport } from "../lib/main-route-reading-report";
 import type { ReadingConclusion, ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { formatDateTime } from "../lib/format";
-import { ReadingAnnualDomainBasis } from "./reading-annual-basis";
+import { annualDomainSegments, ReadingAnnualDomainBasis } from "./reading-annual-basis";
 import { LinkedPostscript, Postscript } from "./reading-postscript";
 import { ReadingYearsReview } from "./reading-years-review";
 import { readingContextPeriod } from "../lib/local-reading-context";
@@ -12,11 +12,9 @@ const time = (value: string) => new Date(Date.parse(value) + 8 * 3_600_000).toIS
 const interval = (start: string, end: string) => `${time(start)}起至${time(end)}前（北京时间）`;
 const lines = (values: readonly string[]) => values.length ? <ul>{values.map((value, index) => <li key={index}>{value}</li>)}</ul> : null;
 const axisNames = { balance: "承接与负荷", pattern: "结构作用", seasonal: "寒暖燥湿" } as const;
-const savedAnnualTopics = [
-  { label: "工作", domain: "career" },
-  { label: "收入", domain: "wealth" },
-  { label: "感情", domain: "relationship" }
-] as const;
+// Both yearly snapshot formats (0.2.3 and 0.2.4) freeze the same three slots.
+// The caption belongs to the saved text. It can vary by age and context.
+const savedAnnualDomains = ["career", "wealth", "relationship"] as const;
 
 function SavedAnnualYear({ year }: { year: MainRouteReadingReport["evidence"]["years"][number] }) {
   return <details className="reading-saved-main-route-evidence"><summary>{year.year}年 · 保存时的各段原判断</summary>
@@ -67,6 +65,15 @@ export function ReadingSavedMainRoute({ report, exportActions }: { report: MainR
   const plainFirst = (contextual || model.version === "hakimi.main-route-reading/0.2.3" || model.version === "hakimi.main-route-reading/0.2.2" || model.version === "hakimi.main-route-reading/0.2.1") && model.summary.length > 0;
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [rawOpen, setRawOpen] = useState(false);
+  const topics = model.range.mode === "year" && model.summary.length === savedAnnualDomains.length
+    && model.summary.every(line => line.indexOf("：") > 0) ? savedAnnualDomains.map((domain, i) => {
+      const line = model.summary[i]!;
+      return { domain, caption: line.slice(0, line.indexOf("：")) };
+    }) : [];
+  // A linked postscript gets one editor. Leave unrendered IDs (including
+  // aliases of a grouped conclusion) available through the original deep link.
+  const inlineIds = new Set(topics.flatMap(({ domain }) =>
+    annualDomainSegments(model, domain, report.index).map(segment => segment.conclusion?.stableId)));
   const stages = <ol className="reading-saved-main-route-stages" aria-label="保存时的全部阶段">
       {model.stages.map(stage => <li key={stage.id} data-state={stage.state}><details>
         <summary><span>{time(stage.startInstant).slice(0, 10)}—{time(stage.endExclusiveInstant).slice(0, 10)}前</span><strong>{stage.caption}</strong></summary>
@@ -80,18 +87,18 @@ export function ReadingSavedMainRoute({ report, exportActions }: { report: MainR
       </details></li>)}
     </ol>;
   return <section className="reading-saved-main-route" aria-label="保存时的主走势快照" data-main-route-version={model.version}>
-    <LinkedPostscript conclusions={report.index.conclusions.filter(item => model.range.mode !== "year" ||
-      !savedAnnualTopics.some(topic => topic.domain === item.domain && model.summary.some(line => line.startsWith(topic.label + "："))
-        && item.origin === "calculated" && model.domainNotes.some(note => note.conclusionId === item.stableId)))} />
+    <LinkedPostscript conclusions={report.index.conclusions.filter(item => !inlineIds.has(item.stableId))} />
     {contextual && <p className="reading-main-route-note">{readingContextPeriod(report.index.sourceSnapshot)}</p>}
     {model.range.mode !== "year" && <h3>{plainFirst ? model.summary[0] : model.headline}</h3>}
     {(model.range.mode !== "year" && plainFirst ? model.summary.slice(1) : model.summary).map((line, index) => {
-      const topic = model.range.mode === "year" && savedAnnualTopics.find(item => line.startsWith(item.label + "："));
-      return topic ? <div key={index} className="reading-saved-year-topic">
+      const topic = topics[index];
+      if (!topic) return <p key={index}>{line}</p>;
+      const { domain, caption } = topic;
+      return <div key={domain} className="reading-saved-year-topic" data-reading-domain={domain}>
         <p>{line}</p>
-        <ReadingAnnualDomainBasis saved model={model} index={report.index} domain={topic.domain} label={`当时的${topic.label}依据`}
+        <ReadingAnnualDomainBasis saved model={model} index={report.index} domain={domain} topicLabel={caption} label={`当时的${caption}依据`}
           afterPeriod={(id, label) => <Postscript key={id} conclusion={id} label={label} />} />
-      </div> : <p key={index}>{line}</p>;
+      </div>;
     })}
     {model.assumption ? <p>{model.assumption}</p> : null}
     {model.range.coverageNote ? <p>{model.range.coverageNote}</p> : null}
@@ -132,8 +139,8 @@ export function ReadingSavedMainRoute({ report, exportActions }: { report: MainR
     </section>) : <p>保存时在所选范围内未单列结果缺口；原有条件与限制仍适用。</p>}
 
     <details><summary>保存时的全部条件与限制</summary>{lines(model.conditions)}{lines(model.limitations)}</details>
-    {model.domainNotes.length ? <details><summary>保存时同一范围的事业、收入与感情</summary>{model.domainNotes.map(note => <section key={note.conclusionId}>
-      <h5>{note.target.year}年 · {note.domainLabel} · {note.directionLabel}</h5>
+    {model.domainNotes.length ? <details><summary>保存时的各专题原文与条件</summary>{model.domainNotes.map(note => <section key={note.conclusionId}>
+      <h5>{note.target.year}年 · {topics.find(topic => topic.domain === note.domain)?.caption ?? note.domainLabel} · {note.directionLabel}</h5>
       <p>{interval(note.target.startInstant, note.target.endExclusiveInstant)}</p><p>{note.text}</p>{lines(note.conditions)}
       <p>来源编号：{note.sourceSubjects.join("、")}</p><p>版本：{note.sourceVersions.join("、")}</p>
     </section>)}</details> : <p>保存时未包含独立的领域原结论，不从其他范围补写。</p>}

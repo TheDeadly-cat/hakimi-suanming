@@ -162,14 +162,17 @@ export function ReadingSavedRecord({ record, relatedRecords = EMPTY_RECORDS, onA
     {open && !mainRoute && !scoped && !bundle ? exportActions : null}
     {open && text !== null && !bundle && !scoped && !mainRoute && allowBundle ? <p>这份原记录当时未保存可读取的专题依据索引，继续保留原文。</p> : null}
   </>;
+  const withPostscripts = article ? mainRoute || scoped || explanation.index
+    : open && mainRoute?.scope.mode === "year" && record.lifecycle === "active";
+  const content = withPostscripts
+    ? <ReadingPostscripts key={recordIdentity + record.editVersion} report={record}>{body}</ReadingPostscripts> : body;
   return <>{article
     ? <article className="reading-saved-record reading-saved-article" data-report-id={record.id}>
         <header><h1>{title}</h1><p>保存于 {savedTime}</p></header>
-        {mainRoute || scoped || explanation.index
-          ? <ReadingPostscripts key={recordIdentity + record.editVersion} report={record}>{body}</ReadingPostscripts> : body}
+        {content}
       </article>
     : <details className="reading-saved-record" data-report-id={record.id} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-        <summary><strong>{title}</strong>{savedTime}</summary>{body}
+        <summary><strong>{title}</strong>{savedTime}</summary>{content}
       </details>}
     {artifact ? <PreparedFileDeliveryDialog presentation="reading" artifact={artifact} exportPort={webReportExportPort} onClose={() => setArtifact(null)} /> : null}</>;
 }

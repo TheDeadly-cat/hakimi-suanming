@@ -14,6 +14,7 @@ import * as snapshotModule from "../lib/main-route-reading-report";
 import { buildMainRouteReadingRecordSourceRefs } from "../lib/main-route-reading-record";
 import { READING_EXPLANATION_INDEX_VERSION, unassessedReadingTime, type ReadingExplanationIndex } from "../lib/reading-explanation-index";
 import { LOCAL_READING_SNAPSHOT_TAG } from "../lib/local-reading-record";
+import { buildReadingContextRecord, LOCAL_READING_CONTEXT_TAG, resolveReadingContext } from "../lib/local-reading-context";
 import { packReadingSnapshot } from "../lib/local-reading-snapshot-codec";
 import { ReadingSavedRecord } from "./reading-saved-record";
 import { loadReadingCaseReviewTargets } from "../lib/reading-case-review";
@@ -25,6 +26,8 @@ const caseName = "保存时人物 🌿 e\u0301";
 const original = "保存时原句\r\n保留否定：并非已经改善。\u200b e\u0301 <script>只是文字</script>";
 let revision: RevisionRecord, report: snapshotModule.MainRouteReadingReport, gapReport: snapshotModule.MainRouteReadingReport;
 let record: ResearchNoteRecord, gapRecord: ResearchNoteRecord, encoded: string;
+let annual: Awaited<ReturnType<typeof buildLocalAnnualOutlook>>;
+let annualIndex: ReadingExplanationIndex;
 
 function note(body: string, saved: snapshotModule.MainRouteReadingReport): ResearchNoteRecord {
   return { schemaVersion: "1.0.0", id: crypto.randomUUID(), caseId: revision.caseId, anchor: { kind: "revision", revisionId: revision.id }, bodyFormat: "markdown", body,
@@ -40,7 +43,7 @@ beforeAll(async () => {
     timeZone: "Asia/Shanghai", sex: "male", lunarLeapMonth: false, location: { label: "Synthetic frozen reader", latitude: null, longitude: null, precision: "unknown" }, sourceNote: "Synthetic engineering coverage only." }, WORKING_DEFAULT_RULE_PROFILE);
   revision = storedRevisionRecordSchema.parse({ ...calculated, schemaVersion: "1.0.0", id: crypto.randomUUID(), caseId: crypto.randomUUID(), revisionNumber: 1, createdAt: "2026-11-15T01:00:00.000Z" });
   const assessment = buildBaziPreliminaryAssessment(revision);
-  const annual = await buildLocalAnnualOutlook(revision, assessment, 2026);
+  annual = await buildLocalAnnualOutlook(revision, assessment, 2026);
   const first = annual.years[0]!.judgmentSegments[0]!;
   first.judgment.summary = `保存时年度原判断。${original}`;
   const index: ReadingExplanationIndex = { version: READING_EXPLANATION_INDEX_VERSION, generatedAt: "2026-11-15T01:30:00.000Z",
@@ -58,6 +61,7 @@ beforeAll(async () => {
       { id: "synthetic-reader-source", title: "保存时合成来源", url: "https://example.invalid/frozen", locator: "合成位置", excerpt: "保存时来源原文", interpretation: "仅作工程检验。" }],
     citationBindings: ["career", "wealth"].map(domain => ({ conclusionId: `${revision.id}/synthetic:${domain}`, sourceId: "synthetic-reader-source", producerField: "synthetic.reader", usageNote: "合成读取验证" })),
     uncertainty: unassessedReadingTime(revision), limitations: ["合成数据，不是预测验收。"] };
+  annualIndex = index;
   const build = async (withGap: boolean) => {
     const source = structuredClone(annual);
     if (withGap) source.years = source.years.filter(year => year.year !== 2027);
@@ -73,7 +77,71 @@ beforeAll(async () => {
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); resetPreparedFileDeliveryCoordinatorForTests(); window.history.replaceState({}, "", "/"); });
 
+// Exercise the real snapshot encoder and decoder with arbitrary frozen captions.
+// Reverse the source rows so an index-order lookup would put the wrong words
+// and postscript under a topic, especially across a handover.
+async function savedYear(labels: readonly string[], work: "student" | "retired" | "seeking_work" | "employed" | null) {
+  const year = work === "retired" ? 2028 : 2026;
+  const periods = annual.years.find(item => item.year === year)!.judgmentSegments;
+  const index = structuredClone(annualIndex);
+  if (work) {
+    const body = await buildReadingContextRecord(revision, null, { work, fromYear: 2026, toYear: 2028, notes: "",
+      relationship: work === "seeking_work" ? "separated" : "unspecified" });
+    const { latest } = await resolveReadingContext({ revision, records: [{ ...record, tags: [LOCAL_READING_CONTEXT_TAG], body, sourceRefs: [] }] });
+    const { ref, document } = latest!;
+    index.sourceSnapshot.context = { reference: ref, document, createdAt };
+    index.sourceSnapshot.sourceVersions.push(`context-record/${ref.noteId}/${ref.editVersion}/${ref.bodySha256}`);
+  }
+  const base = index.conclusions[0]!;
+  index.conclusions = periods.flatMap((period, n) => routeModule.annualDomains.map((domain, i): ReadingExplanationIndex["conclusions"][number] => ({
+    ...base, domain, origin: work ? "contextual" : "calculated", label: `${year}年 · ${labels[i]}`,
+    stableId: `${revision.id}/saved:${n}:${domain}`, text: `${domain} · 原句 ${n}\n第二行。`,
+    sourceVersions: index.sourceSnapshot.sourceVersions,
+    scope: { ...base.scope, year, startInstant: period.startInstant, endExclusiveInstant: period.endExclusiveInstant },
+    evidence: { ...base.evidence, facts: [`${domain} · 依据 ${n}`],
+      ...(i === 2 ? {} : { annualExplanation: `${domain} · 讲解 ${n}` }) }
+  }))).reverse();
+  index.citationBindings = index.conclusions.map(c => ({ ...index.citationBindings[0]!, conclusionId: c.stableId }));
+  const model = routeModule.buildMainRouteReading({ revision, annual, selectedYear: year, range: "year", explanationIndex: index });
+  const saved = await snapshotModule.buildMainRouteReadingReport({ revision, annual, index, model, caseName, createdAt,
+    reportId: crypto.randomUUID(), saveAttemptId: crypto.randomUUID() });
+  return note(await snapshotModule.encodeMainRouteReadingReport(saved), saved);
+}
+
 describe("saved main-route reader", () => {
+  it.each([
+    { work: null, labels: ["学习与活动", "时间与用品", "家人与同伴"] },
+    { work: "student", labels: ["学习与发展", "学习投入与日常开支", "感情"] },
+    { work: "retired", labels: ["退休与日常安排", "日常收支", "感情"] },
+    { work: "seeking_work", labels: ["求职与准备", "过渡期开支", "分开后的相处"] },
+    { work: "employed", labels: ["工作", "收入", "感情"] }
+  ] as const)("reopens each frozen topic and exact postscript interval for $work", async ({ work, labels }) => {
+    const saved = await savedYear(labels, work);
+    const before = JSON.stringify(saved);
+    const build = vi.spyOn(routeModule, "buildMainRouteReading");
+    vi.spyOn(researchRepository, "listResearchNotesByCase").mockResolvedValue([saved]);
+    render(<ReadingSavedRecord record={saved} article={work !== "student"} defaultOpen />);
+    const area = await screen.findByRole("region", { name: "保存时的主走势快照" });
+    const count = work === "retired" ? 2 : 1;
+    for (const [i, domain] of routeModule.annualDomains.entries()) {
+      const section = within(area.querySelector<HTMLElement>(`.reading-saved-year-topic[data-reading-domain="${domain}"]`)!);
+      await userEvent.click(section.getByText(`当时的${labels[i]}依据`));
+      const buttons = section.getAllByRole("button", { name: /写后记$/u });
+      expect(buttons).toHaveLength(count);
+      for (let n = 0; n < count; n++) {
+        expect(buttons[n]!.textContent).toContain(labels[i]);
+        expect(section.getByText(new RegExp(`${domain} · ${i === 2 ? "原句" : "讲解"} ${n}`))).toBeTruthy();
+        expect(await section.findByText(`${domain} · 依据 ${n}`)).toBeTruthy();
+      }
+      if (domain === "wealth") {
+        await userEvent.click(buttons[count - 1]!);
+        expect(await section.findByText(new RegExp(`wealth · 原句 ${count - 1}`), { selector: "blockquote" })).toBeTruthy();
+      }
+    }
+    expect(build).not.toHaveBeenCalled();
+    expect(JSON.stringify(saved)).toBe(before);
+  });
+
   it("binds notes to the saved report and exact conclusion, rejecting a mismatched revision", async () => {
     const targets = await loadReadingCaseReviewTargets(record);
     expect(targets.map(target => target.conclusion)).toEqual(report.index.conclusions);
